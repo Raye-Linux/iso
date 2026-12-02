@@ -20,6 +20,7 @@ ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
 	sh tests/test_tuning.sh
 	sh release/tuning/tests/test-laptop-wake.sh
 	sh release/tuning/tests/test-raye-vm-cursor.sh
+	sh release/tuning/tests/test-raye-vmwgfx.sh
 	sh release/tuning/tests/test-raye-amd-cursor.sh
 	sh release/tuning/tests/test-raye-amd-cursor-guard.sh
 	sh release/grub/tests/test-raye-update-grub.sh

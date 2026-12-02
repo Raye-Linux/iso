@@ -101,6 +101,7 @@ raye-system  release/dualboot/org.raye.boot-windows.policy     usr/share/polkit-
 raye-system  release/tuning/50-raye.conf           usr/lib/systemd/zram-generator.conf.d/50-raye.conf
 raye-system  release/tuning/90-raye.conf           usr/lib/sysctl.d/90-raye.conf
 raye-system  release/tuning/raye-ntsync.conf       usr/lib/modules-load.d/raye-ntsync.conf
+raye-system  release/tuning/raye-vmwgfx.conf       usr/lib/modprobe.d/raye-vmwgfx.conf
 raye-system  release/tuning/60-raye-laptop-wake.rules  usr/lib/udev/rules.d/60-raye-laptop-wake.rules
 raye-system  release/tuning/60-raye-ntsync.rules   usr/lib/udev/rules.d/60-raye-ntsync.rules
 raye-system  release/tuning/60-raye-iosched.rules  usr/lib/udev/rules.d/60-raye-iosched.rules

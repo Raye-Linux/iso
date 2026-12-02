@@ -207,6 +207,23 @@ expect "roblox: a player that became Rosemary after a first look is handed over"
 gone 406
 rm "$proc/mounts"
 
+# -------------------------------------------------------------- Horizon
+printf 'Horizon on /tmp/.mount_HorizonAbC123 type fuse.Horizon (ro,nosuid,nodev)\n' > "$proc/mounts"
+process 410 /tmp/.mount_HorizonAbC123/horizon-launcher --game-command /home/u/.local/share/horizon/game-files/horizon-client
+watch
+expect "horizon: the launcher alone is skipped even when it names the client" eval '! registered 410'
+process 411 "/home/Test User/.local/share/horizon/game-files/horizon-client"
+watch
+expect "horizon: the client is handed to GameMode" registered 411
+expect "horizon: it is listed for Settings as Horizon" has "$home/.local/state/raye/game-mode/games" "app:dev.playhorizon.Horizon	Horizon"
+expect "horizon: the watcher tracks the client" has "$xrt/raye-game-mode/watch" "411|app:dev.playhorizon.Horizon|"
+gone 411
+watch
+# GameMode detects the exit itself. The watcher drops its saved registration.
+expect "horizon: the exited client is removed from the watcher's registrations" hasnt "$xrt/raye-game-mode/watch" "411|"
+gone 410
+rm "$proc/mounts"
+
 # --------------------------------------------------------- your choices
 printf 'on=windows:notepad-plus-plus\n' > "$conf"
 watch

@@ -14,6 +14,7 @@
 #   Roblox     the player Quadra starts under Rosemary ("<rosemary>
 #              .../RobloxPlayer.app"), from the Store's AppImage or Flatpak;
 #              Quadra itself is a launcher
+#   Horizon    the horizon-client process started by the Horizon AppImage
 # The person's choices are in ~/.config/raye/game-mode.conf (game-mode.sh).
 # Games are listed for Settings in ~/.local/state/raye/game-mode/games.
 #
@@ -21,8 +22,9 @@
 #   raye-game-watch --once    looks once (tests)
 #
 # Every two seconds it reads a few small files. /proc is searched only
-# while Steam runs (for its games) or while a Windows program marked by
-# raye-run-windows runs: a grep over every process costs about 10 ms.
+# for Steam while Steam runs, for Windows around a run marked by
+# raye-run-windows, and for native games while an AppImage is mounted or
+# Quadra's Flatpak runs. A grep over every process costs about 10 ms.
 set -u
 . "${RAYE_GAME_LIB:-/usr/lib/raye/gaming/game-mode.sh}"
 exports=${RAYE_GAME_FLATPAK_EXPORTS:-"$HOME/.local/share/flatpak/exports/share/applications /var/lib/flatpak/exports/share/applications"}
@@ -181,28 +183,36 @@ store() {
     instances=$keep
 }
 
-# Roblox through Quadra. Looked for only while an AppImage is mounted (the
-# Store's Quadra is one) or Quadra's Flatpak runs: a grep over every
-# process costs about 10 ms.
+# Roblox through Quadra and Horizon. Search only while an AppImage is
+# mounted or Quadra's Flatpak runs.
 natives() {
     grep -qs '/\.mount_' "$proc/mounts" ||
         grep -qsx 'name=org.quadrahq.Quadra' "$xrt"/.flatpak/*/info || return 0
-    for f in $(grep -lsa 'RobloxPlayer\.app' "$proc"/[0-9]*/cmdline); do
+    for f in $(grep -lsa -e 'RobloxPlayer\.app' -e 'horizon-client' "$proc"/[0-9]*/cmdline); do
         pid=${f%/cmdline}; pid=${pid##*/}
         listed "$known" "$pid" && continue
         mine_has "$pid" && continue
-        a=$(args_of "$pid") found=""
-        set -f; ifs=$IFS; IFS=$nl
-        for w in $a; do
-            case $w in */RobloxPlayer.app|*/RobloxPlayer.app/) found=1 ;; esac
-        done
-        IFS=$ifs; set +f
-        # not remembered before it is the player: a shell or a wrapper that
-        # names it keeps its number when it becomes Rosemary
-        [ -n "$found" ] || continue
+        a=$(args_of "$pid")
+        exe=${a%%"$nl"*}
+        case ${exe##*/} in
+            horizon-client) key=app:dev.playhorizon.Horizon name=Horizon ;;
+            *)
+                key=""
+                set -f; ifs=$IFS; IFS=$nl
+                for w in $a; do
+                    case $w in
+                        */RobloxPlayer.app|*/RobloxPlayer.app/) key=app:com.roblox.RobloxPlayer; break ;;
+                    esac
+                done
+                IFS=$ifs; set +f
+                # A wrapper may keep its PID when it becomes the player.
+                [ -n "$key" ] || continue
+                name=Roblox
+                ;;
+        esac
         look "$pid"
-        wanted "app:com.roblox.RobloxPlayer" "" || continue
-        handover "$pid" "app:com.roblox.RobloxPlayer" "" "Roblox" || known=${known% "$pid"}
+        wanted "$key" "" || continue
+        handover "$pid" "$key" "" "$name" || known=${known% "$pid"}
     done
 }
 

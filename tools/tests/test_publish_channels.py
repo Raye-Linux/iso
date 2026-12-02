@@ -184,6 +184,16 @@ class ShrinkGuardTests(unittest.TestCase):
         with self.assertRaises(rp.PublishError):
             pr.promote(out, self.conf, "resolute-dev", "resolute-beta", keyring=self.keyring)
 
+    def test_new_versions_of_many_packages_are_not_a_loss(self):
+        # a release bumps most packages: the old versions leave, the names stay
+        out = self.tmp / "bump" / "apt"
+        many = self.full(out, "resolute-dev")
+        d = pathlib.Path(tempfile.mkdtemp(dir=self.tmp))
+        for n in many:
+            make_deb(d, n, "1.1", payload=n + " new")
+        pr.build(sorted(d.glob("*.deb")), out, pr.with_suite(self.conf, "resolute-dev"), keyring=self.keyring)
+        self.assertEqual(len(pr.published(out, pr.with_suite(self.conf, "resolute-dev"))), 12)
+
     def test_retiring_a_few_packages_still_works(self):
         out = self.tmp / "few" / "apt"
         many = self.full(out, "resolute")

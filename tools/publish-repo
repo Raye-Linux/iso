@@ -376,13 +376,17 @@ def keep_retired(new, out, conf, chosen, budget=None, now=None):
     return kept, sorted(pruned)
 
 
-def shrink_problem(gone, out, conf):
+def shrink_problem(files, out, conf):
     """--debs replaces a whole suite: a set that drops more than a quarter of
-    what the suite has (once: one kernel package left alone in every channel)
-    is a mistake until said otherwise."""
-    had = len({k[:2] for k in published(out, conf)})
-    if len(gone) > max(3, had // 4):
-        return (f"{conf['SUITE']} would lose {len(gone)} of its {had} packages "
+    the package names the suite has (once: one kernel package left alone in
+    every channel) is a mistake until said otherwise. A newer version of a
+    package is not a loss: names count, not versions."""
+    had = {k[0] for k in published(out, conf)}
+    # pool files are named <package>_<version>_<arch>.deb
+    kept = {pathlib.PurePosixPath(rel).name.split("_", 1)[0] for _, rel, _ in files}
+    lost = len(had - kept)
+    if lost > max(3, len(had) // 4):
+        return (f"{conf['SUITE']} would lose {lost} of its {len(had)} packages "
                 "(--debs replaces the whole suite: give every package it keeps); "
                 "--allow-shrink if that is meant")
     return None
@@ -393,7 +397,7 @@ def build(debs, out, conf, signed=True, keyring=rp.KEYRING, dscs=(), report=None
     files, gone = plan(debs, out, conf)
     if not files:
         raise rp.PublishError("no packages to publish")
-    problem = None if allow_shrink else shrink_problem(gone, out, conf)
+    problem = None if allow_shrink else shrink_problem(files, out, conf)
     if problem:
         raise rp.PublishError(problem)
     sources = plan_sources(dscs, conf)
@@ -541,7 +545,7 @@ def main(argv=None):
             pass
         elif args.dry_run:
             files, gone = plan(debs, out, conf)
-            problem = None if args.allow_shrink else shrink_problem(gone, out, conf)
+            problem = None if args.allow_shrink else shrink_problem(files, out, conf)
             if problem:
                 print(f"  refused   {problem}")
         else:

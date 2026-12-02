@@ -130,3 +130,62 @@ class PromotionTests(unittest.TestCase):
         pr.build(sorted(d.glob("*.deb")), out, pr.with_suite(self.conf, "resolute"), keyring=self.keyring)
         with self.assertRaises(rp.PublishError):
             pr.promote(out, self.conf, "resolute-beta", "resolute-public-beta", keyring=self.keyring)
+
+@unittest.skipIf(missing, f"missing {', '.join(missing)}")
+class ShrinkGuardTests(unittest.TestCase):
+    """--debs replaces a suite. Given one kernel package, it once left every
+    channel with that package alone (2026-11-29): a set that drops most of a
+    suite is refused unless asked for."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = pathlib.Path(tempfile.mkdtemp())
+        home, cls.keyring, sub = make_test_key(cls.tmp)
+        cls.conf = dict(rp.settings(), GNUPGHOME=str(home), SIGNING_KEY=sub)
+
+    @classmethod
+    def tearDownClass(cls):
+        subprocess.run(["gpgconf", "--kill", "gpg-agent"],
+                       env=dict(os.environ, GNUPGHOME=cls.conf["GNUPGHOME"]))
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def debs(self, *names):
+        d = pathlib.Path(tempfile.mkdtemp(dir=self.tmp))
+        for n in names:
+            make_deb(d, n, "1.0", payload=n)
+        return sorted(d.glob("*.deb"))
+
+    def full(self, out, suite):
+        many = [f"raye-p{i}" for i in range(12)]
+        pr.build(self.debs(*many), out, pr.with_suite(self.conf, suite), keyring=self.keyring)
+        return many
+
+    def test_one_package_over_a_full_suite_is_refused(self):
+        out = self.tmp / "shrink" / "apt"
+        self.full(out, "resolute-dev")
+        before = (out / "dists/resolute-dev/InRelease").read_bytes()
+        with self.assertRaises(rp.PublishError) as e:
+            pr.build(self.debs("linux-image-6.12.119-raye"), out,
+                     pr.with_suite(self.conf, "resolute-dev"), keyring=self.keyring)
+        self.assertIn("allow-shrink", str(e.exception))
+        self.assertEqual((out / "dists/resolute-dev/InRelease").read_bytes(), before)
+
+    def test_asked_for_it_goes_through(self):
+        out = self.tmp / "asked" / "apt"
+        self.full(out, "resolute-dev")
+        pr.build(self.debs("raye-p0"), out, pr.with_suite(self.conf, "resolute-dev"),
+                 keyring=self.keyring, allow_shrink=True)
+        self.assertEqual(len(pr.published(out, pr.with_suite(self.conf, "resolute-dev"))), 1)
+
+    def test_a_promotion_cannot_empty_the_channel_above(self):
+        out = self.tmp / "promo" / "apt"
+        self.full(out, "resolute-beta")
+        pr.build(self.debs("raye-p0"), out, pr.with_suite(self.conf, "resolute-dev"), keyring=self.keyring)
+        with self.assertRaises(rp.PublishError):
+            pr.promote(out, self.conf, "resolute-dev", "resolute-beta", keyring=self.keyring)
+
+    def test_retiring_a_few_packages_still_works(self):
+        out = self.tmp / "few" / "apt"
+        many = self.full(out, "resolute")
+        pr.build(self.debs(*many[:-2]), out, pr.with_suite(self.conf, "resolute"), keyring=self.keyring)
+        self.assertEqual(len(pr.published(out, pr.with_suite(self.conf, "resolute"))), 10)

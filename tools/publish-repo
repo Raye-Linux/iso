@@ -376,11 +376,26 @@ def keep_retired(new, out, conf, chosen, budget=None, now=None):
     return kept, sorted(pruned)
 
 
+def shrink_problem(gone, out, conf):
+    """--debs replaces a whole suite: a set that drops more than a quarter of
+    what the suite has (once: one kernel package left alone in every channel)
+    is a mistake until said otherwise."""
+    had = len({k[:2] for k in published(out, conf)})
+    if len(gone) > max(3, had // 4):
+        return (f"{conf['SUITE']} would lose {len(gone)} of its {had} packages "
+                "(--debs replaces the whole suite: give every package it keeps); "
+                "--allow-shrink if that is meant")
+    return None
+
+
 def build(debs, out, conf, signed=True, keyring=rp.KEYRING, dscs=(), report=None,
-          grace_budget=None, now=None):
+          grace_budget=None, now=None, allow_shrink=False):
     files, gone = plan(debs, out, conf)
     if not files:
         raise rp.PublishError("no packages to publish")
+    problem = None if allow_shrink else shrink_problem(gone, out, conf)
+    if problem:
+        raise rp.PublishError(problem)
     sources = plan_sources(dscs, conf)
     new = out.with_name(out.name + ".new")
     shutil.rmtree(new, ignore_errors=True)
@@ -418,7 +433,8 @@ def build(debs, out, conf, signed=True, keyring=rp.KEYRING, dscs=(), report=None
     return files, gone
 
 
-def promote(out, conf, source, target, signed=True, keyring=rp.KEYRING, report=None):
+def promote(out, conf, source, target, signed=True, keyring=rp.KEYRING, report=None,
+            allow_shrink=False):
     """Republishes the exact package set of channel `source` as channel
     `target`, one step up the line Dev -> Beta -> Public Beta -> Stable.
     The files are the ones already in the pool (nothing is built again);
@@ -451,7 +467,7 @@ def promote(out, conf, source, target, signed=True, keyring=rp.KEYRING, report=N
             shutil.copy2(deb, dest)
             copies.append(dest)
         return build(copies, out, with_suite(conf, target), signed=signed, keyring=keyring,
-                     report=report)
+                     report=report, allow_shrink=allow_shrink)
     finally:
         shutil.rmtree(hold, ignore_errors=True)
 
@@ -481,6 +497,8 @@ def main(argv=None):
     ap.add_argument("--from-suite", metavar="SUITE",
                     help="promote: publish --suite with the exact packages SUITE has now, one channel "
                          "up (Dev -> Beta -> Public Beta -> Stable); nothing is built again")
+    ap.add_argument("--allow-shrink", action="store_true",
+                    help="let the suite lose more than a quarter of its packages")
     args = ap.parse_args(argv)
     if args.from_suite and not args.suite:
         print("publish-repo: --from-suite needs --suite (the channel above it)", file=sys.stderr)
@@ -516,17 +534,21 @@ def main(argv=None):
             if not args.no_sign and not rp.have_key(conf):
                 raise rp.PublishError(f"no signing key {conf['SIGNING_KEY']} in {conf['GNUPGHOME']}")
             files, gone = promote(out, conf, args.from_suite, conf["SUITE"],
-                                  signed=not args.no_sign, report=report)
+                                  signed=not args.no_sign, report=report,
+                                  allow_shrink=args.allow_shrink)
         debs = [] if args.from_suite else find_debs(args.debs or [conf["DEBS"]])
         if args.from_suite:
             pass
         elif args.dry_run:
             files, gone = plan(debs, out, conf)
+            problem = None if args.allow_shrink else shrink_problem(gone, out, conf)
+            if problem:
+                print(f"  refused   {problem}")
         else:
             if not args.no_sign and not rp.have_key(conf):
                 raise rp.PublishError(f"no signing key {conf['SIGNING_KEY']} in {conf['GNUPGHOME']}")
             files, gone = build(debs, out, conf, signed=not args.no_sign, dscs=dscs,
-                                report=report)
+                                report=report, allow_shrink=args.allow_shrink)
     except (rp.PublishError, subprocess.CalledProcessError) as e:
         print(f"publish-repo: {e}", file=sys.stderr)
         return 1

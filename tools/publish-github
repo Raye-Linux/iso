@@ -54,7 +54,7 @@ def apt_job(conf, tree, stamp, r2_only=()):
                    for rel in r2_only)
     # one commit, pushed over the last one: the repo never grows with old packages
     return f"""set -eu
-export HOME=/root
+: "${{HOME:=/root}}"; export HOME
 work=$(mktemp -d /var/tmp/raye-pages.XXXXXX)
 trap 'rm -rf "$work"' EXIT
 cp -a {shlex.quote(str(tree))}/. "$work"/
@@ -75,8 +75,10 @@ git add -A
 git -c user.name={shlex.quote(name)} -c user.email={shlex.quote(mail.rstrip('>'))} \\
     commit -q -m {shlex.quote(f"Raye packages for {conf['RELEASE']} ({stamp})")}
 git push -q --force git@github.com:{repo}.git main
-gh api repos/{repo}/pages >/dev/null 2>&1 ||
-    gh api -X POST repos/{repo}/pages -f 'source[branch]=main' -f 'source[path]=/' >/dev/null
+if command -v gh >/dev/null; then
+    gh api repos/{repo}/pages >/dev/null 2>&1 ||
+        gh api -X POST repos/{repo}/pages -f 'source[branch]=main' -f 'source[path]=/' >/dev/null
+fi
 echo "pushed $(git rev-parse --short HEAD) to {repo}"
 """
 
@@ -89,7 +91,7 @@ def iso_job(conf, release, info):
     files += [release / n for n in ("SHA256SUMS", "SHA256SUMS.asc", "raye-archive.asc")] + notes
     quoted = " ".join(shlex.quote(str(f)) for f in files)
     return f"""set -eu
-export HOME=/root
+: "${{HOME:=/root}}"; export HOME
 if gh release view {tag} --repo {repo} >/dev/null 2>&1; then
     gh release upload {tag} --repo {repo} --clobber {quoted}
 else
@@ -102,12 +104,19 @@ echo "uploaded {len(files)} files to {info['urls']['github']}"
 
 
 def start(conf, jobdir, name, script):
-    """Writes the job and starts it on the GitHub machine as a transient unit."""
+    """Writes the job and starts it on the GitHub machine as a transient unit
+    (or here, as the GitHub user, with GITHUB_VM=local)."""
     jobdir.mkdir(parents=True, exist_ok=True)
     path, log, status = jobdir / f"{name}.sh", jobdir / f"{name}.log", jobdir / f"{name}.status"
     path.write_text(script)
+    os.chmod(path, 0o644)
     log.write_text("")
     status.write_text("starting\n")
+    if rp.github_local(conf):
+        code, out = rp.local_exec(conf, f"sh {shlex.quote(str(path))}", timeout=3 * 3600)
+        log.write_text(out)
+        status.write_text(f"done {code}\n")
+        return log, status
     wrapper = (f"sh {shlex.quote(str(path))} >{shlex.quote(str(log))} 2>&1; "
                f"echo \"done $?\" >{shlex.quote(str(status))}")
     code, out = rp.guest_exec(conf, f"systemd-run --quiet --collect --unit=raye-publish-{name} "
@@ -136,21 +145,30 @@ def check(conf, what):
     def orgrepo(r):
         return f"{conf['GITHUB_ORG']}/{r}"
 
-    script = ["export HOME=/root", "gh auth status >/dev/null 2>&1 && echo login=ok || echo login=no",
+    script = [': "${HOME:=/root}"; export HOME',
+              # no gh command on the local machine: the ssh key proves the login
+              "if command -v gh >/dev/null; then gh auth status >/dev/null 2>&1 && echo login=ok || echo login=no; "
+              "else ssh -T -o BatchMode=yes git@github.com 2>&1 | grep -q 'successfully authenticated' "
+              "&& echo login=ok || echo login=no; fi",
               "df -h /var/tmp | awk 'NR==2 {print \"free=\" $4}'"]
     repos = []
     if what in ("all", "apt"):
         repos.append(conf["GITHUB_PACKAGES"])
-        script.append(f"url=$(gh api repos/{orgrepo(conf['GITHUB_PACKAGES'])}/pages --jq .html_url"
-                      " 2>/dev/null) && echo pages=$url || echo pages=off")
+        script.append(f"if command -v gh >/dev/null; then url=$(gh api repos/{orgrepo(conf['GITHUB_PACKAGES'])}/pages"
+                      " --jq .html_url 2>/dev/null) && echo pages=$url || echo pages=off; else "
+                      f"[ \"$(curl -s -o /dev/null -w '%{{http_code}}' {conf['GITHUB_PAGES']}/)\" = 200 ]"
+                      f" && echo pages={conf['GITHUB_PAGES']}/ || echo pages=off; fi")
     if what in ("all", "iso"):
         repos.append(conf["GITHUB_RELEASES"])
         script.append(f"gh release view v{conf['RELEASE']} --repo {orgrepo(conf['GITHUB_RELEASES'])}"
                       " >/dev/null 2>&1 && echo release=exists || echo release=new")
     for r in repos:
-        script.append(f"gh repo view {orgrepo(r)} --json visibility,isEmpty "
+        script.append(f"if command -v gh >/dev/null; then gh repo view {orgrepo(r)} --json visibility,isEmpty "
                       f"--jq '\"repo {r}=\" + .visibility + \" empty=\" + (.isEmpty|tostring)'"
-                      f" 2>/dev/null || echo 'repo {r}=missing'")
+                      f" 2>/dev/null || echo 'repo {r}=missing'; else "
+                      # public repos answer without a login; a missing or private one does not
+                      f"[ \"$(curl -s -o /dev/null -w '%{{http_code}}' https://api.github.com/repos/{orgrepo(r)})\" = 200 ]"
+                      f" && echo 'repo {r}=PUBLIC empty=false' || echo 'repo {r}=missing'; fi")
     code, out = rp.guest_exec(conf, "\n".join(script))
     facts = dict(line.split("=", 1) for line in out.splitlines() if "=" in line)
     problems = []

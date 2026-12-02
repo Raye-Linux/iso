@@ -277,12 +277,29 @@ def audit_tree(tree, suite, keyring=KEYRING, signed=True):
 
 # ------------------------------------------------------ the GitHub machine
 
+def github_local(conf):
+    """GITHUB_VM=local: the GitHub key is on this machine, held by the user
+    GITHUB_USER (gh); jobs run as that user, no VM in between (since
+    2026-12-01 the GitHub VM 115 is gone, pushes leave from VM 114)."""
+    return str(conf.get("GITHUB_VM", "")).strip() == "local"
+
+
+def local_exec(conf, script, timeout=60):
+    """Runs a shell script as the GitHub user on this machine: (exit code, output)."""
+    user = conf.get("GITHUB_USER") or "gh"
+    p = subprocess.run(["sudo", "-u", user, "-H", "sh", "-c", script], stdin=subprocess.DEVNULL,
+                       capture_output=True, text=True, timeout=timeout, cwd="/")
+    return p.returncode, p.stdout + p.stderr
+
+
 def guest_exec(conf, script, timeout=60):
     """Runs a shell script on the GitHub VM through the Proxmox guest agent.
 
     Returns (exit code, output). There is no ssh into that VM: the guest
     agent on the host is the way in, and the GitHub login never leaves it.
     """
+    if github_local(conf):
+        return local_exec(conf, script, timeout)
     remote = (f"qm guest exec {int(conf['GITHUB_VM'])} --timeout {int(timeout)} -- "
               f"sh -c {shlex.quote(script)}")
     p = subprocess.run(["ssh", "-o", "BatchMode=yes", conf.get("GITHUB_HOST", "hypervisor"), remote],

@@ -1,3 +1,10 @@
+raye-base (1.0.7) resolute; urgency=medium
+
+  * Old package downloads, unused Flatpak runtimes, crash dumps and thumbnails
+    are cleaned once a week; /var/tmp keeps a week and the system log a month.
+
+ -- techoraye <190692880+techoraye@users.noreply.github.com>  Wed, 02 Dec 2026 20:43:50 +0000
+
 raye-base (1.0.6) resolute; urgency=medium
 
   * Virtual machines: Proxmox's VMware display no longer leaves a black screen.

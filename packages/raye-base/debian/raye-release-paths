@@ -173,6 +173,7 @@ raye-system  release/boot/raye-slim-initramfs       usr/share/initramfs-tools/ho
 raye-system  release/boot/intel-microcode          etc/default/intel-microcode  divert
 raye-system  release/boot/raye-update-screen        usr/share/initramfs-tools/scripts/init-bottom/raye-update-screen
 raye-system  release/boot/raye-binfmt-needed        usr/libexec/raye-binfmt-needed
+raye-system  release/boot/raye-wait-gpu             usr/libexec/raye-wait-gpu
 raye-system  ?release/boot/*.preset                usr/lib/systemd/system-preset
 raye-system  ?release/boot/initramfs-tools/conf.d  usr/share/initramfs-tools/conf.d
 raye-system  release/boot/*.d/*.conf               usr/lib/systemd/system

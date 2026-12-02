@@ -1,0 +1,44 @@
+#!/bin/sh
+# Waits, before the sign-in screen starts, for the computer's graphics
+# drivers to take their cards (at most RAYE_WAIT_GPU_SECONDS, 10 s).
+#
+# Found on an AMD laptop (2026-11-28): SDDM started while amdgpu was still
+# setting the card up. It opened the start-up framebuffer (simpledrm), which
+# went away under it: a black sign-in screen, then a black desktop. A
+# 2-second sleep before SDDM made it go away; this waits for the actual
+# thing instead, and for no longer than needed.
+#
+# A display card is ready when the kernel gave it a DRM card. A card that
+# no driver of this system knows (modprobe -R names no module) is not
+# waited for: it never will be ready. Whatever happens, SDDM starts: this
+# runs as ExecStartPre=- and gives up after the limit.
+sys=${RAYE_SYSFS:-/sys}
+modprobe=${RAYE_MODPROBE:-modprobe}
+limit=${RAYE_WAIT_GPU_SECONDS:-10}
+step=${RAYE_WAIT_GPU_STEP:-0.2}
+
+# prints the display cards still being set up, one per line
+pending() {
+    for dev in "$sys"/bus/pci/devices/*; do
+        [ -r "$dev/class" ] || continue
+        case $(cat "$dev/class") in 0x03*) ;; *) continue ;; esac
+        for card in "$dev"/drm/card*; do
+            [ -e "$card" ] && continue 2
+        done
+        alias=$(cat "$dev/modalias" 2>/dev/null) || continue
+        [ -n "$alias" ] || continue
+        [ -n "$("$modprobe" -R "$alias" 2>/dev/null)" ] || continue
+        echo "${dev##*/}"
+    done
+}
+
+ticks=$(awk -v l="$limit" -v s="$step" 'BEGIN { n = int(l / s); print (n < 1 ? 1 : n) }')
+i=0
+while [ "$i" -lt "$ticks" ]; do
+    left=$(pending)
+    [ -z "$left" ] && exit 0
+    sleep "$step"
+    i=$((i + 1))
+done
+echo "raye-wait-gpu: still not ready after ${limit} s: $(pending | tr '\n' ' ')" >&2
+exit 0

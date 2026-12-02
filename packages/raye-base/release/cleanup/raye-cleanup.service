@@ -1,0 +1,16 @@
+[Unit]
+Description=Weekly clean-up of caches and old crash dumps
+Documentation=file:/usr/libexec/raye-cleanup
+# after a start-up install, never during one
+After=raye-update-install.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/raye-cleanup
+# in the background only: no one should notice it running
+Nice=19
+CPUSchedulingPolicy=idle
+IOSchedulingClass=idle
+ProtectSystem=full
+PrivateTmp=yes
+TimeoutStartSec=1h

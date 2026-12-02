@@ -113,6 +113,12 @@ raye-system  release/tuning/raye-min-free          usr/libexec/raye-min-free
 raye-system  release/tuning/raye-min-free.service  usr/lib/systemd/system/raye-min-free.service
 raye-system  ?release/tuning/raye-net.conf          usr/lib/modules-load.d/raye-net.conf
 raye-system  release/tuning/journald.conf          usr/lib/systemd/journald.conf.d/50-raye.conf
+# Weekly clean-up (V1.1): package cache, unused Flatpak runtimes, old crash
+# dumps and thumbnails; /var/tmp after a week through systemd-tmpfiles.
+raye-system  release/cleanup/raye-cleanup          usr/libexec/raye-cleanup
+raye-system  release/cleanup/raye-cleanup.service  usr/lib/systemd/system/raye-cleanup.service  no-start
+raye-system  release/cleanup/raye-cleanup.timer    usr/lib/systemd/system/raye-cleanup.timer
+raye-system  release/cleanup/raye-cleanup.conf     usr/lib/tmpfiles.d/raye-cleanup.conf
 
 # Sleep that never wakes up (point 135): marked before each sleep, judged
 # at the next start, turned off after two failures or on a known model.

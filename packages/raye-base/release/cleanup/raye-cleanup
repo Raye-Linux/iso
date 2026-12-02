@@ -1,0 +1,267 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+from contextlib import ExitStack
+import fcntl
+import json
+import os
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import time
+
+DAY = 86400
+COREDUMP_DAYS = 7
+THUMBNAIL_DAYS = 90
+UID_MIN, UID_MAX = 1000, 60000
+ARCHIVES = "var/cache/apt/archives"
+COREDUMPS = "var/lib/systemd/coredump"
+UPDATE_STATE = "var/lib/raye-update/state.json"
+OFFLINE_LINK = "system-update"
+UPDATE_IDLE = ("idle", "paused")
+DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+UNITS = {"bytes": 1, "byte": 1, "kB": 1000, "MB": 1000 ** 2, "GB": 1000 ** 3, "TB": 1000 ** 4}
+
+
+class Skip(Exception):
+    pass
+
+
+def path(root, rel):
+    return os.path.join(root, rel)
+
+
+def human(n):
+    for unit in ("B", "kB", "MB", "GB"):
+        if n < 1000:
+            return f"{n:.0f} {unit}" if unit == "B" else f"{n:.1f} {unit}"
+        n /= 1000
+    return f"{n:.1f} TB"
+
+
+def update_waiting(root):
+    if os.path.lexists(path(root, OFFLINE_LINK)):
+        return True
+    try:
+        with open(path(root, UPDATE_STATE), encoding="utf-8") as f:
+            state = json.load(f)
+    except FileNotFoundError:
+        return False
+    except (OSError, ValueError):
+        return True
+    if not isinstance(state, dict):
+        return True
+    return state.get("phase") not in UPDATE_IDLE or bool(state.get("pending"))
+
+
+def scan(fd, names, apply, eligible):
+    freed = count = 0
+    for name in names:
+        st = os.stat(name, dir_fd=fd, follow_symlinks=False)
+        if stat.S_ISREG(st.st_mode) and eligible(name, st):
+            if apply:
+                os.unlink(name, dir_fd=fd)
+            freed += st.st_size
+            count += 1
+    return freed, count
+
+
+def open_dir(name, stack, parent=None):
+    fd = os.open(name, DIR_FLAGS, dir_fd=parent)
+    stack.callback(os.close, fd)
+    return fd
+
+
+def clean_apt(root, apply):
+    if update_waiting(root):
+        raise Skip("kept")
+    with ExitStack() as stack:
+        try:
+            fd = open_dir(path(root, ARCHIVES), stack)
+        except FileNotFoundError:
+            return 0, 0
+        if apply:
+            try:
+                lock = os.open("lock", os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW,
+                               0o640, dir_fd=fd)
+                stack.callback(os.close, lock)
+                fcntl.lockf(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError:
+                raise Skip("busy")
+            if update_waiting(root):
+                raise Skip("kept")
+        freed, count = scan(fd, os.listdir(fd), apply, lambda name, _: name.endswith(".deb"))
+        try:
+            partial = open_dir("partial", stack, fd)
+        except OSError:
+            return freed, count
+        size, files = scan(partial, os.listdir(partial), apply, lambda *_: True)
+        return freed + size, count + files
+
+
+def clean_coredumps(root, apply, now):
+    with ExitStack() as stack:
+        try:
+            fd = open_dir(path(root, COREDUMPS), stack)
+        except FileNotFoundError:
+            return 0, 0
+        return scan(fd, os.listdir(fd), apply,
+                    lambda name, st: not name.startswith(".") and st.st_mtime <= now - COREDUMP_DAYS * DAY)
+
+
+def people(root):
+    try:
+        with open(path(root, "etc/passwd"), encoding="utf-8", errors="replace") as f:
+            lines = f.read().splitlines()
+    except FileNotFoundError:
+        return
+    seen = set()
+    for line in lines:
+        fields = line.split(":")
+        if len(fields) < 7 or not fields[2].isdigit():
+            continue
+        uid, home = int(fields[2]), fields[5]
+        if not UID_MIN <= uid < UID_MAX or not home.startswith("/") or home in seen:
+            continue
+        seen.add(home)
+        yield uid, home
+
+
+def clean_thumbnails(root, apply, now):
+    freed = count = 0
+    limit = now - THUMBNAIL_DAYS * DAY
+    for uid, home in people(root):
+        with ExitStack() as stack:
+            try:
+                fd = open_dir(root, stack)
+                for part in home.split("/"):
+                    if part:
+                        fd = open_dir(part, stack, fd)
+                for name in (".cache", "thumbnails"):
+                    if os.fstat(fd).st_uid != uid:
+                        break
+                    fd = open_dir(name, stack, fd)
+                else:
+                    info = os.fstat(fd)
+                    if info.st_uid != uid:
+                        continue
+                    for _, dirs, files, child in os.fwalk(".", dir_fd=fd, follow_symlinks=False):
+                        if os.fstat(child).st_dev != info.st_dev:
+                            dirs.clear()
+                            continue
+                        size, removed = scan(child, files, apply,
+                                             lambda _, st: max(st.st_atime, st.st_mtime) <= limit)
+                        freed += size
+                        count += removed
+            except (FileNotFoundError, NotADirectoryError, PermissionError):
+                continue
+            except OSError as e:
+                print(f"raye-cleanup: thumbnails of {home}: {e.strerror}", file=sys.stderr)
+    return freed, count
+
+
+def size_of(text):
+    m = re.fullmatch(r"\s*([0-9]+(?:\.[0-9]+)?)\s*(\S+)\s*", text)
+    if not m or m.group(2) not in UNITS:
+        return 0
+    return int(float(m.group(1)) * UNITS[m.group(2)])
+
+
+def runtimes(flatpak):
+    r = subprocess.run([flatpak, "list", "--system", "--runtime", "--columns=ref,size"],
+                       stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120)
+    if r.returncode != 0:
+        raise RuntimeError("list failed")
+    out = {}
+    for line in r.stdout.splitlines():
+        ref, _, size = line.partition("\t")
+        if ref.count("/") == 2:
+            out[ref.strip()] = size_of(size)
+    return out
+
+
+def unused_runtimes(flatpak, installed):
+    r = subprocess.run([flatpak, "uninstall", "--unused", "--system"], input="n\n",
+                       capture_output=True, text=True, timeout=120)
+    gone = set()
+    for line in r.stdout.splitlines():
+        fields = [f.strip() for f in line.split("\t") if f.strip()]
+        if len(fields) >= 4 and re.fullmatch(r"\d+\.", fields[0]) and fields[-1] == "r":
+            gone.add((fields[-3], fields[-2]))
+    return [ref for ref in installed
+            if (ref.split("/")[0], ref.split("/")[2]) in gone]
+
+
+def clean_flatpak(flatpak, apply):
+    if not shutil.which(flatpak):
+        raise Skip("absent")
+    before = runtimes(flatpak)
+    if not apply:
+        refs = unused_runtimes(flatpak, before)
+        return sum(before[r] for r in refs), len(refs)
+    r = subprocess.run([flatpak, "uninstall", "--unused", "--system", "--noninteractive", "-y"],
+                       stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=1800)
+    after = runtimes(flatpak)
+    refs = [ref for ref in before if ref not in after]
+    if r.returncode != 0:
+        print(f"raye-cleanup: flatpak: {(r.stderr or r.stdout).strip()[-300:]}", file=sys.stderr)
+        raise RuntimeError("failed")
+    return sum(before[ref] for ref in refs), len(refs)
+
+
+def main(argv):
+    report = False
+    for arg in argv:
+        if arg in ("--report", "--dry-run"):
+            report = True
+        else:
+            print("usage: raye-cleanup [--report | --dry-run]", file=sys.stderr)
+            return 1
+    root = os.environ.get("RAYE_CLEANUP_ROOT") or "/"
+    if not root.startswith("/") or not os.path.isdir(root):
+        print("raye-cleanup: RAYE_CLEANUP_ROOT must be a folder", file=sys.stderr)
+        return 1
+    if root == "/" and not report and os.geteuid() != 0:
+        print("raye-cleanup: cleaning the system needs root (--report does not)", file=sys.stderr)
+        return 1
+    flatpak = os.environ.get("RAYE_FLATPAK") or "flatpak"
+    now = time.time()
+    apply = not report
+    parts = {
+        "apt": lambda: clean_apt(root, apply),
+        "flatpak": lambda: clean_flatpak(flatpak, apply),
+        "coredumps": lambda: clean_coredumps(root, apply, now),
+        "thumbnails": lambda: clean_thumbnails(root, apply, now),
+    }
+    status = 0
+    words = []
+    total = 0
+    for item, clean in parts.items():
+        try:
+            freed, count = clean()
+        except Skip as why:
+            words.append(f"{item}={why}")
+            if report:
+                print(f"skip\t{item}\t{why}")
+            continue
+        except (OSError, RuntimeError, subprocess.SubprocessError) as e:
+            status = 2
+            reason = getattr(e, "strerror", None) or str(e) or type(e).__name__
+            print(f"raye-cleanup: {item}: {reason}", file=sys.stderr)
+            words.append(f"{item}=failed")
+            if report:
+                print(f"error\t{item}\tfailed")
+            continue
+        total += freed
+        words.append(f"{item}={freed}")
+        if report:
+            print(f"size\t{item}\t{freed}\t{count}")
+    if not report:
+        print(f"raye-cleanup: freed {total} bytes ({human(total)}): " + " ".join(words),
+              flush=True)
+    return status
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

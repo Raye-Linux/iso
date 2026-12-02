@@ -1,0 +1,11 @@
+[Unit]
+Description=Weekly clean-up of caches and old crash dumps
+
+[Timer]
+OnCalendar=weekly
+RandomizedDelaySec=1h
+# a PC off at that moment cleans at its next start
+Persistent=true
+
+[Install]
+WantedBy=timers.target

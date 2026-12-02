@@ -97,7 +97,7 @@ English: https://dl.rayelinux.com/iso/1.0/release-notes-1.0.md
 
 ## Signaler un problème
 
-Dites-le-nous sur Discord, https://discord.gg/TrxhUkabyB, ou écrivez à
+Dites-le-nous sur Discord, https://discord.gg/rayelinux, ou écrivez à
 bonjour@rayelinux.com. Indiquez votre ordinateur, ce que vous avez fait, ce
 que vous attendiez et ce qui s'est passé. Une photo de l'écran aide.
 

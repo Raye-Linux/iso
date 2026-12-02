@@ -83,7 +83,7 @@ Français : https://dl.rayelinux.com/iso/1.0/release-notes-1.0.fr.md
 
 ## Report a problem
 
-Tell us on Discord, https://discord.gg/TrxhUkabyB, or write to
+Tell us on Discord, https://discord.gg/rayelinux, or write to
 bonjour@rayelinux.com. Say what computer you have, what you did, what you
 expected and what happened. A photo of the screen helps.
 

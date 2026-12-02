@@ -36,7 +36,8 @@ Package: raye-system
 Architecture: amd64
 Depends: raye-release,
          linux-generic-hwe-26.04 | raye-kernel-image,
-         linux-firmware, intel-microcode, amd64-microcode,
+         linux-firmware, firmware-sof-signed, alsa-ucm-conf,
+         intel-microcode, amd64-microcode,
          shim-signed, grub-efi-amd64-signed, grub-efi-amd64-bin, grub-pc-bin, efibootmgr, os-prober,
          grub-theme-raye, raye-kernel (>= ${source:Version}),
          initramfs-tools, zstd, plymouth, plymouth-label,

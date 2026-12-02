@@ -59,6 +59,7 @@ ready space keep their .raye-look.
 Run by raye-windows-prepare.timer a little after login, and every few
 hours after that. It always exits 0 so the timer just tries again later.
 """
+import contextlib
 import fcntl
 import hashlib
 import json
@@ -892,9 +893,63 @@ def rescan_icons(base, run=subprocess.run):
     write_atomic(stamp, ICONS_STAMP + "\n")
 
 
+def spaces_in_use(proc="/proc"):
+    """The spaces (WINEPREFIX) a running program of this account uses.
+    Other accounts' processes cannot be read, and cannot use our spaces."""
+    used = set()
+    try:
+        pids = [p for p in os.listdir(proc) if p.isdigit()]
+    except OSError:
+        return used
+    for pid in pids:
+        try:
+            with open(os.path.join(proc, pid, "environ"), "rb") as f:
+                env = f.read()
+        except OSError:
+            continue
+        for item in env.split(b"\0"):
+            if item.startswith(b"WINEPREFIX="):
+                used.add(os.path.normpath(os.fsdecode(item[len(b"WINEPREFIX="):])))
+    return used
+
+
+def finish_interrupted_setups(base, run=subprocess.run, in_use=spaces_in_use):
+    """A setup cut short (the PC went to sleep or off while it ran) left
+    its mark (.raye-setup-pending, raye-run-windows): its programs never got
+    their Start entries, and the Store did not see them installed. They get
+    them now, unless something still runs in that space (the setup itself,
+    after a sleep)."""
+    busy = None
+    done = False
+    for entry in sorted(os.listdir(base)):
+        space = os.path.join(base, entry)
+        mark = os.path.join(space, ".raye-setup-pending")
+        if entry.startswith(".") or not os.path.isdir(os.path.join(space, "drive_c")) or not os.path.isfile(mark):
+            continue
+        if busy is None:
+            busy = in_use()
+        if os.path.normpath(space) in busy:
+            continue
+        try:
+            run(["raye-windows", "scan", entry], stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=120)
+        except (OSError, subprocess.SubprocessError) as e:
+            log("setup of %s: %s" % (entry, e))
+            continue
+        with contextlib.suppress(OSError):
+            os.unlink(mark)
+        done = True
+    if done:
+        # and their place in the Windows programs folder of the home
+        with contextlib.suppress(OSError, subprocess.SubprocessError):
+            run(["raye-windows-programs"], stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=120)
+
+
 def prepare_locked(base):
     """prepare() once the space is ours; it holds the lock throughout."""
     rescan_icons(base)
+    finish_interrupted_setups(base)
     # left by an older version of this script when it was interrupted
     for entry in os.listdir(base):
         if entry.startswith((".template.broken.", ".template.old.")):

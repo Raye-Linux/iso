@@ -925,6 +925,70 @@ class Icons(unittest.TestCase):
             self.assertEqual(calls, [])
 
 
+class InterruptedSetup(unittest.TestCase):
+    """A setup cut short (the PC went to sleep or off) left its mark: its
+    programs get their Start entries at the next sign-in, once."""
+
+    def scan(self, marked, in_use=()):
+        p = load(PREPARE, "raye_windows_prepare")
+        with tempfile.TemporaryDirectory() as tmp:
+            base = pathlib.Path(tmp)
+            for space in ("fl-studio", "winrar", "minecraft", ".template"):
+                (base / space / "drive_c").mkdir(parents=True)
+            for space in marked:
+                (base / space / ".raye-setup-pending").write_text("1\n")
+            calls = []
+            run = lambda argv, **kw: calls.append(argv) or subprocess.CompletedProcess(argv, 0)
+            busy = {os.path.normpath(str(base / s)) for s in in_use}
+            p.finish_interrupted_setups(str(base), run=run, in_use=lambda: busy)
+            left = sorted(s for s in ("fl-studio", "winrar", "minecraft", ".template")
+                          if (base / s / ".raye-setup-pending").exists())
+            calls2 = []
+            run2 = lambda argv, **kw: calls2.append(argv) or subprocess.CompletedProcess(argv, 0)
+            p.finish_interrupted_setups(str(base), run=run2, in_use=lambda: busy)
+            return calls, left, calls2
+
+    def test_a_marked_space_is_scanned_then_the_mark_goes(self):
+        calls, left, again = self.scan(["fl-studio"])
+        self.assertEqual(calls, [["raye-windows", "scan", "fl-studio"], ["raye-windows-programs"]])
+        self.assertEqual(left, [])
+        self.assertEqual(again, [])
+
+    def test_unmarked_spaces_are_not_touched(self):
+        calls, left, _ = self.scan([])
+        self.assertEqual(calls, [])
+
+    def test_a_space_still_in_use_waits(self):
+        calls, left, again = self.scan(["fl-studio", "winrar"], in_use=["winrar"])
+        self.assertEqual(calls, [["raye-windows", "scan", "fl-studio"], ["raye-windows-programs"]])
+        self.assertEqual(left, ["winrar"])
+        self.assertEqual(again, [])
+
+    def test_the_template_is_never_scanned(self):
+        calls, _, _ = self.scan([".template"])
+        self.assertEqual(calls, [])
+
+    def test_processes_are_read_from_their_environment(self):
+        p = load(PREPARE, "raye_windows_prepare")
+        with tempfile.TemporaryDirectory() as tmp:
+            proc = pathlib.Path(tmp)
+            (proc / "12").mkdir()
+            (proc / "12" / "environ").write_bytes(b"HOME=/h\0WINEPREFIX=/h/sp/fl-studio/\0")
+            (proc / "13").mkdir()
+            (proc / "13" / "environ").write_bytes(b"HOME=/h\0")
+            (proc / "self").mkdir()
+            self.assertEqual(p.spaces_in_use(str(proc)), {"/h/sp/fl-studio"})
+
+    def test_the_launcher_marks_then_clears(self):
+        text = (WINDOWS / "raye-run-windows").read_text()
+        mark = text.index('date +%s > "$pending"')
+        setup = text.index('wine "$file"')
+        clear = text.index('rm -f "$pending"')
+        scan = text.index('raye-windows scan "$slug"')
+        self.assertLess(mark, setup)
+        self.assertLess(scan, clear)
+
+
 class Cleanup(unittest.TestCase):
     MIMEAPPS = ("[Default Applications]\n"
                 "text/plain=wine-extension-txt.desktop;org.kde.kate.desktop;\n"

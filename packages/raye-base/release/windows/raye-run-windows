@@ -551,6 +551,11 @@ fi
 # Windows starts a program in its own folder; a setup started from
 # Downloads would otherwise see the whole system as its current folder
 file=$(realpath "$file") && cd "$(dirname "$file")"
+# an installer cut short (the PC went to sleep or off) never reaches the
+# scan below: this mark asks raye-windows-prepare, at the next sign-in, to
+# give its programs their Start entries then
+pending=$WINEPREFIX/.raye-setup-pending
+date +%s > "$pending" 2>/dev/null
 # shellcheck disable=SC2086  # the setup's switches, one per word
 case "$lname" in
     *.msi) wine msiexec /i "$file" $setup_args ;;
@@ -569,4 +574,5 @@ fi
 command -v raye-windows >/dev/null && raye-windows scan "$slug" >/dev/null 2>&1
 # and a place in the Windows programs folder of the home
 command -v raye-windows-programs >/dev/null && raye-windows-programs >/dev/null 2>&1
+rm -f "$pending"
 exit $rc

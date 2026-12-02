@@ -1,3 +1,12 @@
+raye-base (1.0.4) resolute; urgency=medium
+
+  * The sign-in screen waits (at most 10 seconds) for the graphics driver,
+    so AMD PCs no longer get a black sign-in screen.
+  * A Windows program whose setup was cut short (the PC went to sleep or
+    off) gets its Start entries at the next sign-in.
+
+ -- techoraye <190692880+techoraye@users.noreply.github.com>  Wed, 02 Dec 2026 10:12:37 +0000
+
 raye-base (1.0~rc3) resolute; urgency=medium
 
   * The Raye kernel and its NVIDIA modules now come from the Raye archive

@@ -105,3 +105,17 @@ esac
         self.write(self.state, data="{not json")
         self.assertIn("apt=kept", self.cleanup())
         self.assertTrue(self.deb.exists())
+
+
+class TestScan(unittest.TestCase):
+    def test_file_gone_during_scan_is_skipped(self):
+        import runpy
+        scan = runpy.run_path(str(SCRIPT), run_name="lib")["scan"]
+        with tempfile.TemporaryDirectory() as d:
+            Path(d, "old").write_text("xy")
+            fd = os.open(d, os.O_RDONLY)
+            try:
+                self.assertEqual(scan(fd, ["gone", "old"], True, lambda *_: True), (2, 1))
+            finally:
+                os.close(fd)
+            self.assertFalse(Path(d, "old").exists())

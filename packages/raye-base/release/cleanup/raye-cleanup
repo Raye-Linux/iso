@@ -58,12 +58,16 @@ def update_waiting(root):
 def scan(fd, names, apply, eligible):
     freed = count = 0
     for name in names:
-        st = os.stat(name, dir_fd=fd, follow_symlinks=False)
-        if stat.S_ISREG(st.st_mode) and eligible(name, st):
+        try:
+            st = os.stat(name, dir_fd=fd, follow_symlinks=False)
+            if not (stat.S_ISREG(st.st_mode) and eligible(name, st)):
+                continue
             if apply:
                 os.unlink(name, dir_fd=fd)
-            freed += st.st_size
-            count += 1
+        except FileNotFoundError:
+            continue
+        freed += st.st_size
+        count += 1
     return freed, count
 
 

@@ -1,3 +1,10 @@
+raye-base (1.0.8) resolute; urgency=medium
+
+  * raye-kernel-setup can add Raye's key with Secure Boot off, so turning it on
+    later never stops the PC from starting.
+
+ -- techoraye <190692880+techoraye@users.noreply.github.com>  Thu, 03 Dec 2026 01:33:04 +0000
+
 raye-base (1.0.7) resolute; urgency=medium
 
   * Old package downloads, unused Flatpak runtimes, crash dumps and thumbnails

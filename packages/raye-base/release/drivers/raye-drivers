@@ -59,9 +59,14 @@ nvidia_driver_installed() {
     dpkg-query -W -f='${db:Status-Abbrev} ${Package}\n' 'nvidia-driver-*' 2>/dev/null | grep -q '^ii  *nvidia-driver-'
 }
 
+retry_nvidia_skip() {
+    on_raye_kernel && grep -qs '^skipped nvidia-driver-' "$done_file" && ! nvidia_driver_installed
+}
+
 if [ "${1:-}" = --needed ]; then
     [ -e "$done_file" ] || exit 0
     [ -e "$panel_file" ] && exit 0
+    retry_nvidia_skip && exit 0
     # done before the cards were kept (Raye 1.0 Beta and older): keep them now
     if [ ! -e "$hardware_file" ]; then
         record_cards
@@ -83,7 +88,11 @@ fi
 changed=
 cards_changed && changed=yes
 # --again: asked for from Raye Settings, look even if done once already
-[ "${1:-}" = --again ] || [ -n "$changed" ] || { [ -e "$done_file" ] && exit 0; }
+if retry_nvidia_skip; then
+    rm -f "$done_file" || exit 1
+elif [ "${1:-}" != --again ] && [ -z "$changed" ] && [ -e "$done_file" ]; then
+    exit 0
+fi
 command -v ubuntu-drivers >/dev/null || exit 0
 
 finish() { mkdir -p "$state"; echo "$1" > "$done_file"; record_cards; exit 0; }
@@ -96,9 +105,16 @@ fi
 
 getent hosts archive.ubuntu.com >/dev/null 2>&1 || exit 75
 
-recommended=$(ubuntu-drivers devices 2>/dev/null |
-    sed -n 's/^driver *: \([^ ]*\) .*recommended.*/\1/p' |
-    grep -E '^(nvidia-driver-[0-9]+(-open)?|bcmwl-kernel-source)$' | head -n 1)
+devices=$(ubuntu-drivers devices 2>/dev/null)
+selection=$(printf '%s\n' "$devices" | awk '
+    /^== / { device++ }
+    $1 == "driver" && $2 == ":" && $NF == "recommended" &&
+    $3 ~ /^(nvidia-driver-[0-9]+(-open)?|bcmwl-kernel-source)$/ {
+        print device + 0, $3
+        exit
+    }')
+recommended=${selection#* }
+device=${selection%% *}
 [ -n "$recommended" ] || finish "nothing to install"
 
 if on_raye_kernel; then
@@ -110,9 +126,30 @@ if on_raye_kernel; then
     apt-get update -q || exit 75
     modules=linux-modules-nvidia-${recommended#nvidia-driver-}-raye
     if ! apt-cache show "$modules" >/dev/null 2>&1; then
-        # not done: the next start looks again
-        echo "raye-drivers: no Raye kernel modules for $recommended yet" >&2
-        exit 0
+        preferred=
+        case $recommended in *-open) preferred=-open ;; esac
+        fallback=$(printf '%s\n' "$devices" | awk -v target="$device" -v preferred="$preferred" '
+            /^== / { device++ }
+            device + 0 == target && $1 == "driver" && $2 == ":" &&
+            $3 ~ /^nvidia-driver-[0-9]+(-open)?$/ {
+                branch = substr($3, length("nvidia-driver-") + 1)
+                flavour = branch ~ /-open$/ ? "-open" : ""
+                print branch + 0, flavour == preferred ? 1 : 0, branch
+            }' | sort -k1,1nr -k2,2nr | while read -r number match branch; do
+                if apt-cache show "linux-modules-nvidia-$branch-raye" >/dev/null 2>&1; then
+                    echo "nvidia-driver-$branch"
+                    break
+                fi
+            done)
+        if [ -z "$fallback" ]; then
+            echo "raye-drivers: no Raye kernel modules for $recommended or its alternatives yet" >&2
+            exit 0
+        fi
+        echo "raye-drivers: selected $fallback because $recommended has no Raye kernel modules" >&2
+        recommended=$fallback
+        modules=linux-modules-nvidia-${recommended#nvidia-driver-}-raye
+    else
+        echo "raye-drivers: selected recommended $recommended with Raye kernel modules" >&2
     fi
     DEBIAN_FRONTEND=noninteractive apt-get install -y -q "$recommended" "$modules" nvidia-settings || exit 1
     finish "installed $recommended $modules"

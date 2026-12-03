@@ -1,3 +1,9 @@
+raye-base (1.0.12) resolute; urgency=medium
+
+  * Fall back to compatible signed NVIDIA modules and retry old driver skips.
+
+ -- techoraye <190692880+techoraye@users.noreply.github.com>  Thu, 03 Dec 2026 10:12:00 -0000
+
 raye-base (1.0.11) resolute; urgency=medium
 
   * Remote Viewer comes with Raye: SPICE consoles (.vv files and spice://

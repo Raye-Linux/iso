@@ -5,6 +5,7 @@ runs, and a driver change gives the graphics ladder its normal level back.
 Every outside command is a stub on PATH that logs what it was asked."""
 import os
 import subprocess
+import pytest
 from pathlib import Path
 
 DRIVERS = Path(__file__).resolve().parents[1]
@@ -192,12 +193,60 @@ def test_on_the_raye_kernel_nvidia_comes_with_the_raye_kernel_s_own_modules(tmp_
 
 def test_on_the_raye_kernel_without_its_modules_nothing_yet(tmp_path):
     pc = PC(tmp_path)
-    raye_archive(pc, "linux-modules-nvidia-580-raye")
+    raye_archive(pc, "linux-modules-nvidia-580-server-raye")
     assert pc.drivers(release=RAYE).returncode == 0
     assert pc.apt_installs() == []
     # looked at again at the next start, once Raye has built them
     assert not (pc.state / "drivers-done").exists()
     assert pc.drivers("--needed", release=RAYE).returncode == 0
+
+
+@pytest.mark.parametrize("devices, available, expected", [
+    (DEVICES, ("580",), "580"),
+    ("""== RTX 4060 Ti ==
+driver : nvidia-driver-620-open - distro non-free recommended
+driver : nvidia-driver-580 - distro non-free
+driver : nvidia-driver-580-open - distro non-free
+driver : nvidia-driver-595 - distro non-free
+driver : nvidia-driver-595-open - distro non-free
+driver : nvidia-driver-610-server - distro non-free
+== Another device ==
+driver : nvidia-driver-615-open - distro non-free
+""", ("580", "580-open", "595", "595-open", "610-server", "615-open"), "595-open"),
+])
+def test_raye_falls_back_to_the_best_compatible_branch(tmp_path, devices, available, expected):
+    pc = PC(tmp_path)
+    (tmp_path / "devices").write_text(devices)
+    raye_archive(pc, *(f"linux-modules-nvidia-{branch}-raye" for branch in available))
+    result = pc.drivers(release=RAYE)
+    assert result.returncode == 0
+    [install] = pc.apt_installs()
+    assert install.endswith(f"nvidia-driver-{expected} linux-modules-nvidia-{expected}-raye nvidia-settings")
+    assert f"nvidia-driver-{expected}" in result.stderr
+
+
+@pytest.mark.parametrize("done, installed, retry", [
+    ("skipped nvidia-driver-595 (unsigned)", "", True),
+    ("skipped nvidia-driver-595 (unsigned)", "ii  nvidia-driver-595\n", False),
+    ("installed nvidia-driver-595", "", False),
+    ("nothing to install", "", False),
+])
+def test_raye_retries_only_old_nvidia_skips_without_an_installed_driver(tmp_path, done, installed, retry):
+    pc = PC(tmp_path, installed=installed)
+    pc.state.mkdir()
+    marker = pc.state / "drivers-done"
+    marker.write_text(done + "\n")
+    assert pc.drivers("--needed").returncode == 1
+    assert pc.drivers("--needed", release=RAYE).returncode == (0 if retry else 1)
+    if retry:
+        raye_archive(pc)
+        assert pc.drivers(release=RAYE).returncode == 0
+        assert not marker.exists()
+        assert pc.drivers("--needed", release=RAYE).returncode == 0
+        raye_archive(pc, "linux-modules-nvidia-580-raye")
+        assert pc.drivers(release=RAYE).returncode == 0
+        assert "installed nvidia-driver-580" in marker.read_text()
+        assert pc.drivers("--needed", release=RAYE).returncode == 1
 
 
 def test_on_the_raye_kernel_a_dkms_only_driver_is_left_alone(tmp_path):

@@ -27,9 +27,13 @@ write_stubs() {
 echo "mokutil $*" >> "$CALLS"
 case "$1" in
 --sb-state) [ -e "$CTL/sb" ] && echo "SecureBoot enabled" || echo "SecureBoot disabled" ;;
---test-key) [ -e "$CTL/enrolled" ] && echo "$2 is already enrolled" || echo "$2 is not enrolled" ;;
+--test-key)
+    if [ -e "$CTL/enrolled" ]; then echo "$2 is already enrolled"
+    elif [ -e "$CTL/key-queued" ]; then echo "$2 is already in the enrollment request"
+    else echo "$2 is not enrolled"; fi
+    ;;
 --generate-hash=*) echo '$6$salt$hash' ;;
---import) [ -e "$CTL/import-fails" ] && exit 1; exit 0 ;;
+--import) [ -e "$CTL/import-fails" ] && exit 1; : > "$CTL/key-queued" ;;
 --list-new) [ -e "$CTL/list-new" ] && cat "$CTL/list-new"; exit 0 ;;
 esac
 exit 0
@@ -358,6 +362,36 @@ check '! called "apt-get"' "nothing installed before the key is in"
 check '[ -e "$(logfile)" ] && [ "$(stat -c %a "$(logfile)")" = 640 ]' "log file, root and adm only"
 teardown
 
+setup "enroll-key: queue only the key with Secure Boot off"
+mkdir -p "$R/sys/firmware/efi"
+run enroll-key
+check '[ "$rc" = 1 ] && ! called "mokutil --import"' "Secure Boot on leaves the key alone"
+rm "$CTL/sb"
+rmdir "$R/sys/firmware/efi"
+run enroll-key
+check '[ "$rc" = 1 ] && ! called "mokutil --import"' "legacy BIOS leaves the key alone"
+mkdir "$R/sys/firmware/efi"
+run status key
+check 'out_is not-enrolled' "no key enrolled or pending"
+run enroll-key
+check '[ "$rc" = 0 ] && grep -qxE "[0-9]{6}" "$T/out"' "prints the six-digit code"
+check '[ -e "$(state key-pending)" ] && called "mokutil --import"' "key queued"
+run status key
+check 'out_is pending' "key is pending before the restart"
+run enroll-key
+check '[ "$rc" = 1 ] && [ ! -s "$T/out" ]' "no replacement code for a pending key"
+rm "$CTL/key-queued"
+run finish
+run status key
+check 'out_is not-enrolled && [ ! -e "$(state key-pending)" ]' "a skipped request clears at boot"
+run enroll-key
+: > "$CTL/enrolled"
+run finish
+check '! called "apt-get" && ! called "grub-reboot"' "key-only enrollment leaves the kernel alone"
+run status key
+check 'out_is enrolled' "enrolled after the restart"
+teardown
+
 setup "enroll: the firmware refuses the request"
 : > "$CTL/import-fails"
 run enroll
@@ -665,7 +699,7 @@ teardown
 # ================================================================ misc
 setup "root only"
 echo 1000 > "$CTL/uid"
-for c in enroll finish rebind remove; do
+for c in enroll enroll-key finish rebind remove; do
     run "$c"
     check '[ $rc = 1 ] && [ ! -s "$CALLS" ]' "$c refused for a user"
 done

@@ -8,6 +8,9 @@
 #                               (not-enrolled: not set up, key or not;
 #                               tpm-needs-password: the TPM no longer
 #                               opens an encrypted disk by itself)
+#   raye-kernel-setup status key
+#                               enrolled | pending | not-enrolled
+#   raye-kernel-setup enroll-key queue only the key with Secure Boot off
 #   raye-kernel-setup tpm-status
 #                               ok | stale | none: does the TPM open the
 #                               encrypted disks by itself. As root it
@@ -58,6 +61,7 @@ cert=$R/usr/share/raye/kernel/raye-boot.der
 debs=$R/usr/share/raye/kernel/debs
 state=$R/var/lib/raye-kernel
 pending=$state/pending
+key_pending=$state/key-pending
 trial=$state/trial
 failed=$state/failed
 keep_dir=$state/keys
@@ -481,9 +485,40 @@ root_only() {
     open_log "$1"
 }
 
+key_status() {
+    case "$(mokutil --test-key "$cert" 2>/dev/null)" in
+        *" is already enrolled") echo enrolled ;;
+        *" is already in the enrollment request") echo pending ;;
+        *) echo not-enrolled ;;
+    esac
+}
+
+queue_key() {
+    # six digits: MokManager only asks to type it, nothing to remember
+    code=$(od -An -N4 -tu4 /dev/urandom | tr -d ' ' | cut -c1-6)
+    while [ ${#code} -lt 6 ]; do code="0$code"; done
+    hash=$(mktemp) || return 1
+    result=
+    if mokutil --generate-hash="$code" > "$hash" 2>&3 &&
+        result=$(mokutil --import "$cert" --hash-file "$hash" 2>&3) &&
+        { [ "$1" = "$pending" ] || [ -z "$result" ]; }; then
+        rm -f "$hash"
+        [ -z "$result" ] || note "$result"
+    else
+        rm -f "$hash"
+        note "$result"
+        warn "could not queue the key"
+        return 1
+    fi
+    : > "$1" || return 1
+    note "key queued for the next restart"
+    echo "$code"
+}
+
 case "${1:-status}" in
 status)
-    if [ -f "$trial" ]; then echo trial
+    if [ "${2:-}" = key ]; then key_status
+    elif [ -f "$trial" ]; then echo trial
     elif [ -f "$failed" ]; then echo failed
     elif tpm_needs_password; then echo tpm-needs-password
     elif [ ! -f "$pending" ] && nvidia_blocks; then echo nvidia
@@ -537,21 +572,20 @@ enroll)
         install_kernel "$(kernel_packages)" && try_once
         exit $?
     fi
-    # six digits: MokManager only asks to type it, nothing to remember
-    code=$(od -An -N4 -tu4 /dev/urandom | tr -d ' ' | cut -c1-6)
-    while [ ${#code} -lt 6 ]; do code="0$code"; done
-    hash=$(mktemp) || exit 1
-    if mokutil --generate-hash="$code" > "$hash" 2>&3 &&
-        quietly mokutil --import "$cert" --hash-file "$hash"; then
-        rm -f "$hash"
-    else
-        rm -f "$hash"
-        warn "could not queue the key"
-        exit 1
-    fi
-    : > "$pending"
-    note "key queued for the next restart"
-    echo "$code"
+    queue_key "$pending"
+    ;;
+enroll-key)
+    root_only enroll-key
+    [ -d "$R/sys/firmware/efi" ] &&
+        mokutil --sb-state 2>/dev/null | grep -qx "SecureBoot disabled" || exit 1
+    mkdir -p "$state" || exit 1
+    exec 9< "$state"
+    flock -x 9 || exit 1
+    case "$(key_status)" in
+        enrolled) exit 0 ;;
+        pending) exit 1 ;;
+    esac
+    queue_key "$key_pending"
     ;;
 rebind)
     root_only rebind
@@ -582,6 +616,9 @@ rebind)
     ;;
 finish)
     root_only finish
+    if [ -f "$key_pending" ] && [ "$(key_status)" != pending ]; then
+        rm -f "$key_pending"
+    fi
     if [ -f "$trial" ]; then
         # run again on the boot that set it up (a package upgrade restarts
         # this unit, or someone ran it by hand): the trial boot is still ahead
@@ -660,7 +697,7 @@ remove)
     quietly update-grub
     ;;
 *)
-    echo "usage: raye-kernel-setup status|tpm-status|switch-due|enroll|finish|rebind|remove" >&2
+    echo "usage: raye-kernel-setup status|tpm-status|switch-due|enroll|enroll-key|finish|rebind|remove" >&2
     exit 2
     ;;
 esac

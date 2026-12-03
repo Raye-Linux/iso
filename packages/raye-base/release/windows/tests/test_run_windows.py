@@ -208,6 +208,24 @@ class RunWindows(unittest.TestCase):
         launch = self.run_it(str(exe))[-1]
         self.assertNotIn("C:\\", launch[3])
 
+    def test_stop_waits_for_only_the_selected_prefix(self):
+        data = self.home / "data"
+        prefix = data / "raye/windows/solo"
+        (prefix / "drive_c").mkdir(parents=True)
+        server_log = self.tmp / "server.log"
+        self.script(self.raye / "bin" / "wineserver",
+                    '#!/bin/sh\nprintf "%s %s\\n" "$WINEPREFIX" "$1" >> "$SERVER_LOG"\n')
+        self.run_it("--space", "solo", "--stop", XDG_DATA_HOME=str(data),
+                    SERVER_LOG=str(server_log))
+        self.assertEqual(server_log.read_text().splitlines(), [f"{prefix} -k", f"{prefix} -w"])
+        self.assertEqual(self.log.read_text(), "")
+        self.assertFalse((data / "applications").exists())
+
+        (prefix.parent / "linked").symlink_to(prefix, target_is_directory=True)
+        self.run_it("--space", "linked", "--stop", rc=1, XDG_DATA_HOME=str(data),
+                    SERVER_LOG=str(server_log))
+        self.assertEqual(len(server_log.read_text().splitlines()), 2)
+
     def test_uninstall_command_with_quotes(self):
         self.make_space("7-zip")
         launch = self.run_it("--space", "7-zip", "--uninstall",

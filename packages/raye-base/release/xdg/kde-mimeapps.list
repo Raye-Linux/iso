@@ -12,3 +12,6 @@ application/xhtml+xml=firefox.desktop
 x-scheme-handler/appstream=org.raye.store.desktop
 # a .deb opens the small installer of the Raye Store
 application/vnd.debian.binary-package=org.raye.store.install.desktop
+# SPICE consoles open in Remote Viewer
+application/x-virt-viewer=remote-viewer.desktop
+x-scheme-handler/spice=remote-viewer.desktop

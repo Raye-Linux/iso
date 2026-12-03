@@ -117,6 +117,20 @@ class Entries(unittest.TestCase):
 
 
 class Shipped(unittest.TestCase):
+    def test_spice_console_defaults(self):
+        control = PATHS.with_name("control").read_text()
+        desktop = control.split("Package: raye-desktop\n", 1)[1].split("\n\n", 1)[0]
+        depends = desktop.split("\nDepends:", 1)[1].split("\nDescription:", 1)[0]
+        packages = {item.strip() for item in depends.split(",")}
+        for package in ("virt-viewer", "gstreamer1.0-plugins-base",
+                        "gstreamer1.0-plugins-good", "gstreamer1.0-libav"):
+            self.assertIn(package, packages)
+
+        defaults = configparser.ConfigParser()
+        defaults.read(IDENTITY.parent / "xdg" / "kde-mimeapps.list")
+        for mime in ("application/x-virt-viewer", "x-scheme-handler/spice"):
+            self.assertEqual(defaults["Default Applications"][mime], "remote-viewer.desktop")
+
     def test_every_entry_takes_the_place_of_the_stock_file(self):
         self.assertRegex(
             PATHS.read_text(),

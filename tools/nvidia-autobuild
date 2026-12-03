@@ -1,0 +1,456 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Build signed NVIDIA modules for the Raye kernels in the published archive."""
+
+import argparse
+import fcntl
+import filecmp
+import gzip
+import lzma
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from datetime import datetime, timezone
+from typing import NamedTuple
+
+SUITES = ("resolute", "resolute-public-beta", "resolute-dev", "resolute-beta")
+TARGETS = SUITES[2:]
+LOCK = Path("/run/lock/raye-publish-repo.lock")
+LOG = Path("/var/log/raye-nvidia-autobuild.log")
+PUBLISH = Path(__file__).with_name("publish-repo").resolve()
+DEFAULT_BRANCHES = ("580", "580-open", "595-open", "620-open")
+BRANCH = r"[0-9]+(?:-open)?"
+MODULE = re.compile(rf"linux-modules-nvidia-({BRANCH})-(.+-raye|raye)")
+IMAGE = re.compile(r"linux-image-([a-z0-9][a-z0-9.+~-]*-raye)")
+ERRORS = (OSError, ValueError, KeyError, subprocess.CalledProcessError)
+
+
+class Deb(NamedTuple):
+    name: str
+    version: str
+    arch: str
+    path: Path
+
+
+def run(*command, capture=False):
+    return subprocess.run(command, check=True, text=True,
+                          stdout=subprocess.PIPE if capture else sys.stderr).stdout
+
+
+def chroot(args, *command, capture=False):
+    return run("chroot", args.chroot, *command, capture=capture)
+
+
+def select_branches(args):
+    config_exists = args.branches_file.is_file()
+    listed = args.branches_file.read_text().splitlines() if config_exists else list(DEFAULT_BRANCHES)
+    wanted = {line.strip() for line in listed if re.fullmatch(BRANCH, line.strip())}
+    ceiling = max((int(branch.split("-")[0]) for branch in wanted), default=0)
+    if not args.dry_run:
+        chroot(args, "apt-get", "update", "-q")
+    prefix = "nvidia-kernel-source-"
+    cache = ["apt-cache"]
+    if args.dry_run:
+        cache += ["-o", "Dir::Cache::pkgcache=", "-o", "Dir::Cache::srcpkgcache="]
+    names = chroot(args, *cache, "pkgnames", prefix, capture=True)
+    discovered = {name[len(prefix):] for name in names.splitlines()
+                  if re.fullmatch(prefix + r"[0-9]+-open", name)
+                  and int(name[len(prefix):].split("-")[0]) > ceiling}
+    candidates = {}
+    for branch in sorted(wanted | discovered):
+        policy = chroot(args, *cache, "policy", prefix + branch, capture=True)
+        candidate = re.search(r"^\s*Candidate:\s*(\S+)", policy, re.M)
+        if candidate:
+            version = candidate[1]
+            major = re.match(r"[0-9]+", version.split(":")[-1])
+            if major and major[0] == branch.split("-")[0]:
+                candidates[branch] = version
+    added = sorted(discovered & candidates.keys())
+    if not args.dry_run and (added or not config_exists):
+        args.branches_file.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(mode="w", dir=args.branches_file.parent,
+                                         delete=False) as config:
+            temporary = Path(config.name)
+            try:
+                config.write("\n".join([*listed, *added]) + "\n")
+                config.close()
+                if config_exists:
+                    temporary.chmod(args.branches_file.stat().st_mode & 0o777)
+                else:
+                    temporary.chmod(0o644)
+                temporary.replace(args.branches_file)
+            finally:
+                temporary.unlink(missing_ok=True)
+    return candidates, added
+
+
+def paragraphs(index):
+    for suffix, read in (("", Path.read_bytes), (".xz", lambda p: lzma.decompress(p.read_bytes())),
+                         (".gz", lambda p: gzip.decompress(p.read_bytes()))):
+        path = index.with_name(index.name + suffix)
+        if path.is_file():
+            break
+    else:
+        return []
+    records = []
+    for paragraph in re.split(r"\n\s*\n", read(path).decode()):
+        fields = {}
+        for line in paragraph.splitlines():
+            if line[:1].isspace():
+                fields[key] += "\n" + line.strip()
+            else:
+                key, _, value = line.partition(":")
+                fields[key] = value.strip()
+        if fields:
+            records.append(fields)
+    return records
+
+
+def indexes(tree, suite):
+    return tree / "dists" / suite / "main"
+
+
+def packages(tree, suite):
+    return paragraphs(indexes(tree, suite) / "binary-amd64" / "Packages")
+
+
+def source_paths(tree, suite):
+    for source in paragraphs(indexes(tree, suite) / "source" / "Sources"):
+        checksums = source.get("Checksums-Sha256") or source["Files"]
+        for line in checksums.splitlines():
+            if line.strip():
+                yield tree / source["Directory"] / line.split()[2]
+
+
+def kernel_targets(records):
+    for item in records:
+        if item["Package"] != "linux-image-raye":
+            continue
+        for dependency in re.split(r"[,|]", item["Depends"]):
+            name, *constraint = dependency.split()
+            match = IMAGE.fullmatch(name)
+            if match:
+                version = re.fullmatch(r"\(\s*=\s*(\S+)\s*\)", " ".join(constraint))
+                yield match[1], version[1] if version else item["Version"]
+
+
+def pool_debs(tree):
+    found = {}
+    for path in sorted((tree / "pool").rglob("*.deb")):
+        parts = path.stem.split("_")
+        if len(parts) == 3:
+            name, version, arch = parts
+            if arch == "amd64" and (MODULE.fullmatch(name) or
+                                    name.startswith(("linux-image-", "linux-headers-"))):
+                # Debian filenames conventionally omit the epoch. Recover it from control.
+                if ":" not in version and MODULE.fullmatch(name):
+                    version = run("dpkg-deb", "-f", path, "Version", capture=True).strip()
+                found[name, version, arch] = Deb(name, version, arch, path)
+    return found
+
+
+def newer(left, right):
+    result = subprocess.run(["dpkg", "--compare-versions", left, "gt", right])
+    if result.returncode > 1:
+        raise ValueError(f"Invalid Debian version: {left} or {right}")
+    return result.returncode == 0
+
+
+def rolling_latest(debs):
+    latest = {}
+    for deb in debs:
+        key = deb.name, deb.arch
+        if key not in latest or newer(deb.version, latest[key].version):
+            latest[key] = deb
+    return latest.values()
+
+
+def module_name(branch, release):
+    return f"linux-modules-nvidia-{branch}-{release}"
+
+
+def builds(pool, kernels, candidates):
+    for release in sorted(kernels):
+        for branch, version in candidates.items():
+            name = module_name(branch, release)
+            if not any(pkg == name and re.fullmatch(re.escape(version) + r"\+raye[0-9]+", ver)
+                       for pkg, ver, arch in pool):
+                yield release, branch, version
+
+
+def space_available(minimum):
+    return shutil.disk_usage("/").free >= minimum * 10**9
+
+
+def build_module(args, work, headers, release, branch, version, out):
+    inside = "/" + work.relative_to(args.chroot).as_posix()
+    shutil.copy2(headers, work / headers.name)
+    (work / "out").mkdir()
+    chroot(args, "sh", "-ec", 'cd "$1"; shift; exec apt-get download "$1"',
+           "sh", inside, f"nvidia-kernel-source-{branch}={version}")
+    sources = list(work.glob(f"nvidia-kernel-source-{branch}_*_amd64.deb"))
+    if len(sources) != 1:
+        raise ValueError(f"Expected one source package for {branch} {version}")
+    chroot(args, "env", f"KEYS={args.keys}", f"WORK={inside}/work", "NV_REV=1",
+           "sh", args.kernel_dir / "nvidia/build-nvidia-modules.sh",
+           f"{inside}/{headers.name}", f"{inside}/{sources[0].name}", f"{inside}/out")
+    name = module_name(branch, release)
+    binary = work / "out" / f"{name}_{version}+raye1_amd64.deb"
+    destination = out / binary.name
+    shutil.move(binary, destination)
+    return Deb(name, version + "+raye1", "amd64", destination)
+
+
+def meta_debs(args, work, release, version, pool, modules):
+    image = pool[f"linux-image-{release}", version, "amd64"].path
+    headers = pool[f"linux-headers-{release}", version, "amd64"].path
+    run("sh", args.chroot / args.kernel_dir.relative_to("/") / "meta/build-meta.sh",
+        work, image, headers, *(deb.path for deb in modules))
+    for path in sorted(work.glob("linux-modules-nvidia-*.deb")):
+        name, ver, arch = path.stem.split("_")
+        yield Deb(name, ver, arch, path)
+
+
+def composition(tree, suite, additions):
+    records = packages(tree, suite)
+    existing = [Deb(p["Package"], p["Version"], p["Architecture"], tree / p["Filename"])
+                for p in records]
+    present = {deb[:3] for deb in existing}
+    added = [deb for deb in rolling_latest(additions)
+             if deb[:3] not in present and not any(
+                 old.name == deb.name and old.arch == deb.arch and newer(old.version, deb.version)
+                 for old in existing)]
+    replaced = {(deb.name, deb.arch) for deb in added if MODULE.fullmatch(deb.name)}
+    pinned = set()
+    for record in records:
+        match = MODULE.fullmatch(record["Package"])
+        if match and match[2] == "raye" and (record["Package"], record["Architecture"]) not in replaced:
+            for name, version in re.findall(r"(linux-modules-nvidia-\S+)\s+\(=\s+(\S+)\)",
+                                            record.get("Depends", "")):
+                pinned.add((name, version))
+    kept = [deb for deb in existing
+            if (deb.name, deb.arch) not in replaced or deb[:2] in pinned]
+    return [*kept, *added], added
+
+
+def link_or_copy(source, dest):
+    try:
+        os.link(source, dest)
+    except OSError:
+        shutil.copy2(source, dest)
+
+
+def publish(tree, suite, files):
+    with tempfile.TemporaryDirectory(prefix=".nvauto-", dir=tree.parent) as tmp:
+        work = Path(tmp)
+        debs, sources, staged = (work / name for name in ("debs", "sources", "apt"))
+        debs.mkdir()
+        sources.mkdir()
+        for deb in files:
+            link_or_copy(deb.path, debs / deb.path.name)
+        for source in sorted(set(source_paths(tree, suite))):
+            link_or_copy(source, sources / source.name)
+        # publish-repo carries other suites' indexes and binaries, but omits their sources.
+        shutil.copytree(tree, staged, copy_function=link_or_copy)
+        command = [PUBLISH, "--suite", suite, "--debs", debs, "--out", staged]
+        if any(sources.iterdir()):
+            command += ["--sources", sources]
+        run(*command)
+        for other in SUITES:
+            if other == suite:
+                continue
+            for source in set(source_paths(tree, other)):
+                dest = staged / source.relative_to(tree)
+                if dest.exists():
+                    if not filecmp.cmp(source, dest, shallow=False):
+                        raise ValueError(f"Conflicting source file: {source}")
+                    continue
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                link_or_copy(source, dest)
+        run(PUBLISH, "--check", staged, "--suite", suite)
+        previous = tree.with_name(tree.name + ".previous")
+        shutil.rmtree(previous, ignore_errors=True)
+        tree.rename(previous)
+        try:
+            staged.rename(tree)
+        except OSError:
+            previous.rename(tree)
+            raise
+
+
+def plan_suite(tree, suite, modules, metas):
+    targets = set(kernel_targets(packages(tree, suite)))
+    additions = [*modules]
+    for target in sorted(targets):
+        additions.extend(metas.get(target, ()))
+    return composition(tree, suite, additions)
+
+
+def current_module(deb, candidates):
+    match = MODULE.fullmatch(deb.name)
+    if not match or match[2] == "raye" or match[1] not in candidates:
+        return False
+    return re.fullmatch(re.escape(candidates[match[1]]) + r"\+raye[0-9]+", deb.version) is not None
+
+
+def execute(args, output, errors, counts):
+    candidates, added_branches = select_branches(args)
+    print("Branches:", ", ".join(f"{b}={v}" for b, v in candidates.items()) or "none")
+    if added_branches:
+        print("New branches:", ", ".join(added_branches))
+    kernels = set()
+    for suite in SUITES:
+        kernels.update(kernel_targets(packages(args.tree, suite)))
+    releases = dict(sorted(kernels))
+    print("Kernels:", ", ".join(sorted(releases)) or "none")
+    pool = pool_debs(args.tree)
+    pending = list(builds(pool, releases, candidates))
+    for release, branch, version in pending:
+        print(f"Build {release} {branch} {version}")
+    prospective = []
+    new = []
+    for release, branch, version in pending:
+        name = module_name(branch, release)
+        if args.dry_run:
+            ver = version + "+raye1"
+            prospective.append(Deb(name, ver, "amd64", Path(f"{name}_{ver}_amd64.deb")))
+            continue
+        if not space_available(args.min_free_gb):
+            errors.append(f"Less than {args.min_free_gb:g} GB free on /; stopping builds")
+            counts["built"] = len(new)
+            return
+        try:
+            headers = pool[f"linux-headers-{release}", releases[release], "amd64"].path
+            parent = args.chroot / "build/nvauto"
+            parent.mkdir(parents=True, exist_ok=True)
+            with tempfile.TemporaryDirectory(prefix="build-", dir=parent) as folder:
+                new.append(build_module(args, Path(folder), headers, release, branch, version, output))
+        except ERRORS as error:
+            errors.append(f"{release} {branch}: {error}")
+    counts["built"] = len(new)
+
+    metas = {}
+    all_modules = [*pool.values(), *new, *prospective]
+    for release, version in sorted(kernels):
+        latest = list(rolling_latest(deb for deb in all_modules
+                      if (match := MODULE.fullmatch(deb.name)) and match[2] == release))
+        active = [deb for deb in latest if current_module(deb, candidates)]
+        if not active:
+            continue
+        predicted = []
+        for deb in active:
+            branch = MODULE.fullmatch(deb.name)[1]
+            name = module_name(branch, "raye")
+            upstream = candidates[branch].split("-", 1)[0]
+            ver = f"{version}+nv{upstream}"
+            predicted.append(Deb(name, ver, "amd64", Path(f"{name}_{ver}_amd64.deb")))
+        if args.dry_run:
+            metas[release, version] = [pool.get(deb[:3], deb) for deb in predicted]
+            continue
+        try:
+            missing = {deb[:3] for deb in predicted if deb[:3] not in pool}
+            available = []
+            for module, meta in zip(active, predicted):
+                if meta[:3] in pool:
+                    old = pool[meta[:3]]
+                    depends = run("dpkg-deb", "-f", old.path, "Depends", capture=True)
+                    if depends.split(",", 1)[0].strip() == f"{module.name} (= {module.version})":
+                        available.append(old)
+                    else:
+                        errors.append(f"{old.path.name} already exists for a different module version")
+            if missing:
+                folder = Path(tempfile.mkdtemp(prefix=f"{release}-", dir=output))
+                for deb in meta_debs(args, folder, release, version, pool, latest):
+                    if deb[:3] in missing:
+                        available.append(deb)
+                    else:
+                        deb.path.unlink()
+                for path in folder.glob("linux-*.deb"):
+                    if not MODULE.fullmatch(path.name.split("_", 1)[0]):
+                        path.unlink()
+            metas[release, version] = available
+        except ERRORS as error:
+            errors.append(f"{release} metapackages: {error}")
+
+    if args.no_publish and not args.dry_run:
+        return
+    current = [deb for deb in all_modules if current_module(deb, candidates)]
+    if args.dry_run:
+        for suite in TARGETS:
+            _, additions = plan_suite(args.tree, suite, current, metas)
+            print(f"{suite} additions:", ", ".join(deb.path.name for deb in additions) or "none")
+        return
+
+    with LOCK.open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        live_pool = pool_debs(args.tree)
+        available_modules = [live_pool.get(deb[:3], deb) for deb in current
+                             if deb[:3] in live_pool or deb in new]
+        for key, items in metas.items():
+            metas[key] = [live_pool.get(deb[:3], deb) for deb in items
+                          if deb[:3] in live_pool or not deb.path.is_relative_to(args.tree)]
+        # Keep inputs reachable even if Dev's publication prunes an unindexed pool file.
+        with tempfile.TemporaryDirectory(prefix=".nvauto-inputs-", dir=args.tree.parent) as folder:
+            held = {}
+            for deb in [*available_modules, *(deb for items in metas.values() for deb in items)]:
+                if deb.path.is_relative_to(args.tree) and deb not in held:
+                    dest = Path(folder) / deb.path.name
+                    link_or_copy(deb.path, dest)
+                    held[deb] = deb._replace(path=dest)
+            available_modules = [held.get(deb, deb) for deb in available_modules]
+            metas = {key: [held.get(deb, deb) for deb in items] for key, items in metas.items()}
+            for suite in TARGETS:
+                files, additions = plan_suite(args.tree, suite, available_modules, metas)
+                if additions:
+                    publish(args.tree, suite, files)
+                    counts["published"] += len(additions)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--chroot", type=Path, default=Path("/var/tmp/raye/agents"))
+    parser.add_argument("--branches-file", type=Path, default=Path("/etc/raye/nvidia-branches"))
+    parser.add_argument("--tree", type=Path, default=Path("/srv/raye-publish/apt"))
+    parser.add_argument("--kernel-dir", type=Path, default=Path("/build/noyau/kernel"))
+    parser.add_argument("--keys", type=Path, default=Path("/build/noyau-keys"))
+    parser.add_argument("--min-free-gb", type=float, default=8)
+    parser.add_argument("--dry-run", action="store_true", help="plan from cached APT candidates")
+    parser.add_argument("--no-publish", action="store_true", help="keep built packages in a temporary directory")
+    args = parser.parse_args(argv)
+    args.chroot = args.chroot.resolve()
+    args.tree = args.tree.resolve()
+    errors = []
+    counts = {"built": 0, "published": 0}
+    try:
+        if args.dry_run:
+            execute(args, None, errors, counts)
+        elif args.no_publish:
+            output = Path(tempfile.mkdtemp(prefix="raye-nvidia-"))
+            print(f"Output: {output}")
+            execute(args, output, errors, counts)
+        else:
+            with tempfile.TemporaryDirectory(prefix="raye-nvidia-") as folder:
+                execute(args, Path(folder), errors, counts)
+    except ERRORS as error:
+        errors.append(str(error))
+    summary = (f"nvidia-autobuild: {'dry run, ' if args.dry_run else ''}"
+               f"{counts['built']} modules built, {counts['published']} suite entries added, "
+               f"{len(errors)} errors")
+    if not args.dry_run:
+        try:
+            with LOG.open("a") as log:
+                print(datetime.now(timezone.utc).isoformat(), summary, file=log)
+        except OSError as error:
+            errors.append(str(error))
+    for error in errors:
+        print(f"nvidia-autobuild: {error}", file=sys.stderr)
+    print(summary)
+    return 2 if errors else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -489,7 +489,8 @@ key_status() {
     case "$(mokutil --test-key "$cert" 2>/dev/null)" in
         *" is already enrolled") echo enrolled ;;
         *" is already in the enrollment request") echo pending ;;
-        *) echo not-enrolled ;;
+        # MokNew is readable by root only: for a user, our marker says it
+        *) if [ -f "$key_pending" ]; then echo pending; else echo not-enrolled; fi ;;
     esac
 }
 
@@ -616,9 +617,10 @@ rebind)
     ;;
 finish)
     root_only finish
-    if [ -f "$key_pending" ] && [ "$(key_status)" != pending ]; then
-        rm -f "$key_pending"
-    fi
+    [ -f "$key_pending" ] && case "$(mokutil --test-key "$cert" 2>/dev/null)" in
+        *" is already in the enrollment request") ;;
+        *) rm -f "$key_pending" ;;
+    esac
     if [ -f "$trial" ]; then
         # run again on the boot that set it up (a package upgrade restarts
         # this unit, or someone ran it by hand): the trial boot is still ahead

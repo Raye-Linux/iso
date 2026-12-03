@@ -378,6 +378,10 @@ check '[ "$rc" = 0 ] && grep -qxE "[0-9]{6}" "$T/out"' "prints the six-digit cod
 check '[ -e "$(state key-pending)" ] && called "mokutil --import"' "key queued"
 run status key
 check 'out_is pending' "key is pending before the restart"
+rm "$CTL/key-queued"
+run status key
+check 'out_is pending' "pending for a user, who cannot read MokNew"
+: > "$CTL/key-queued"
 run enroll-key
 check '[ "$rc" = 1 ] && [ ! -s "$T/out" ]' "no replacement code for a pending key"
 rm "$CTL/key-queued"

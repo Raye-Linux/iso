@@ -309,6 +309,8 @@ raye-desktop  release/skel                    etc/skel
 raye-desktop  release/xdg/user-dirs.defaults  etc/xdg/user-dirs.defaults  divert
 # Light at idle (helpers that start only when they have something to do).
 raye-desktop  release/tuning/raye-start-if-needed  usr/libexec/raye-start-if-needed
+raye-desktop  release/tuning/raye-display-sanity  usr/libexec/raye-display-sanity
+raye-desktop  release/xdg/autostart/raye-display-sanity.desktop  etc/xdg/autostart/raye-display-sanity.desktop
 # Light mode on a PC with little memory (2 to 4 GB): effects and the file
 # index off at an account's first sign-in, and the Store and the Windows
 # space wait at start; raye-desktop.links makes it a system and a user

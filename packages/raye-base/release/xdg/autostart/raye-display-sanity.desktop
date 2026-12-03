@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=Raye Display Sanity
+Exec=/usr/libexec/raye-display-sanity
+OnlyShowIn=KDE;

@@ -1,6 +1,8 @@
 raye-base (1.0.12) resolute; urgency=medium
 
   * Fall back to compatible signed NVIDIA modules and retry old driver skips.
+  * A screen seen for the first time gets its largest mode, and a scale
+    that leaves less than 1280 pixels of width is lowered.
 
  -- techoraye <190692880+techoraye@users.noreply.github.com>  Thu, 03 Dec 2026 10:12:00 -0000
 

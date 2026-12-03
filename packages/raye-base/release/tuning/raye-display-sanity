@@ -1,0 +1,101 @@
+#!/usr/bin/python3
+import fcntl
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+
+
+def doctor(*args):
+    return subprocess.run(["kscreen-doctor", *args], stdout=subprocess.PIPE,
+                          stderr=subprocess.DEVNULL)
+
+
+def output_key(output):
+    edid = output.get("edid")
+    if isinstance(edid, str) and edid:
+        edid = {"hash": hashlib.sha256(edid.encode()).hexdigest()}
+    edid = edid if isinstance(edid, dict) else {}
+    fingerprint = (edid.get("hash") or output.get("edidHash")
+                   or edid.get("serial") or output.get("edidSerial")
+                   or output.get("serial"))
+    return json.dumps([output["name"], fingerprint])
+
+
+def pixel_area(mode):
+    return mode["size"]["width"] * mode["size"]["height"]
+
+
+def larger_mode(output, current):
+    modes = output["modes"]
+    largest_area = max(map(pixel_area, modes))
+    if largest_area <= pixel_area(current):
+        return None
+
+    largest = [mode for mode in modes if pixel_area(mode) == largest_area]
+    preferred_ids = output.get("preferredModes") or []
+    preferred = [mode for mode in largest
+                 if mode.get("preferred") is True or mode["id"] in preferred_ids]
+    if preferred:
+        return max(preferred, key=lambda mode: mode["refreshRate"])
+
+    # Treat fractional variants such as 59.94 and 60 Hz as one family.
+    ceiling = round(current["refreshRate"])
+    return max((mode for mode in largest if round(mode["refreshRate"]) <= ceiling),
+               key=lambda mode: mode["refreshRate"], default=None)
+
+
+def settings(output):
+    current = next(mode for mode in output["modes"]
+                   if mode["id"] == output["currentModeId"])
+    mode = larger_mode(output, current)
+    scale = float(output["scale"])
+    return current, mode, scale
+
+
+def main():
+    state = Path.home() / ".local/state/raye/display-seen"
+    try:
+        result = doctor("--json")
+        if result.returncode:
+            return
+        outputs = json.loads(result.stdout)["outputs"]
+        if not isinstance(outputs, list):
+            return
+
+        state.parent.mkdir(parents=True, exist_ok=True)
+        with state.open("a+", encoding="utf-8") as seen_file:
+            fcntl.flock(seen_file, fcntl.LOCK_EX)
+            seen_file.seek(0)
+            seen = set(seen_file.read().splitlines())
+            for output in outputs:
+                if not isinstance(output, dict) or output.get("enabled") is not True:
+                    continue
+                try:
+                    key = output_key(output)
+                    if key in seen:
+                        continue
+                    current, mode, scale = settings(output)
+                    width = current["size"]["width"]
+                    if mode is not None:
+                        mode_width = mode["size"]["width"]
+                except (KeyError, TypeError, ValueError, StopIteration, OverflowError):
+                    continue
+
+                # Record the first encounter before attempting changes.
+                seen_file.write(key + "\n")
+                seen_file.flush()
+                seen.add(key)
+
+                target = f'output.{output["name"]}'
+                if mode is not None and doctor(f'{target}.mode.{mode["id"]}').returncode == 0:
+                    width = mode_width
+                if scale > 1 and width / scale < 1280:
+                    new_scale = max(4, width * 4 // 1280) / 4
+                    doctor(f"{target}.scale.{new_scale:g}")
+    except (OSError, ValueError, KeyError, TypeError):
+        return
+
+
+if __name__ == "__main__":
+    main()

@@ -105,3 +105,9 @@ def test_missing_doctor(monkeypatch, tmp_path):
                             check=True, capture_output=True)
     assert result.stdout == result.stderr == b""
     assert not (tmp_path / ".local/state/raye/display-seen").exists()
+
+
+def test_autostart_is_hidden_from_startup_apps():
+    lines = (RELEASE / "xdg/autostart/raye-display-sanity.desktop").read_text().splitlines()
+    assert "NoDisplay=true" in lines
+    assert "Hidden=true" not in lines

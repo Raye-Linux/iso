@@ -277,9 +277,9 @@ stop_space() {
     timeout 20 "$WINESERVER" -w
 }
 
-if [ -n "$stop$uninstall" ]; then
+if [ -n "$stop" ]; then
     stop_space || exit 1
-    [ -z "$stop" ] || exit 0
+    exit 0
 fi
 
 # raye-wine's share picker names the program from this application id; a

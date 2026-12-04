@@ -226,6 +226,16 @@ class RunWindows(unittest.TestCase):
                     SERVER_LOG=str(server_log))
         self.assertEqual(len(server_log.read_text().splitlines()), 2)
 
+    def test_uninstall_does_not_stop_the_shared_space(self):
+        self.make_space("shared")
+        server_log = self.tmp / "server.log"
+        self.script(self.raye / "bin" / "wineserver",
+                    '#!/bin/sh\nprintf "%s\\n" "$1" >> "$SERVER_LOG"\n')
+        launch = self.run_it("--space", "shared", "--uninstall", r"C:\uninstall.exe",
+                             SERVER_LOG=str(server_log))[-1]
+        self.assertEqual(launch[3], r"C:\uninstall.exe")
+        self.assertNotIn("-k", server_log.read_text().splitlines())
+
     def test_uninstall_command_with_quotes(self):
         self.make_space("7-zip")
         launch = self.run_it("--space", "7-zip", "--uninstall",

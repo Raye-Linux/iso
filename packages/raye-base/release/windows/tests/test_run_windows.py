@@ -743,6 +743,17 @@ class RunWindows(unittest.TestCase):
         self.run_it(RAYE_WINDOWS_SETTLE="1")
         self.assertEqual((self.tmp / "calls.log.server").read_text().split(), ["-w"])
 
+    def test_line_installer_fetches_native_gdiplus(self):
+        private = self.tmp / "private"
+        private.mkdir()
+        self.script(private / "winetricks", '#!/bin/sh\necho "$*" > "%s"\n' % (self.tmp / "tricks"))
+        line_exe = self.tmp / "LineInst.exe"
+        line_exe.write_bytes(b"MZ")
+        self.run_it(str(line_exe),
+                    PATH="%s:/usr/bin:/bin" % self.system,
+                    RAYE_WINDOWS_PROFILES_PATH=str(HERE.parent / "profiles"))
+        self.assertEqual((self.tmp / "tricks").read_text(), "-q gdiplus\n")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -111,3 +111,32 @@ def test_autostart_is_hidden_from_startup_apps():
     lines = (RELEASE / "xdg/autostart/raye-display-sanity.desktop").read_text().splitlines()
     assert "NoDisplay=true" in lines
     assert "Hidden=true" not in lines
+
+
+def test_never_switches_144hz_preferred_1080p_to_fake_4k_60hz(login):
+    # BenQ EX2510 / HDMI 2.0 gaming monitors expose a non-preferred 4K@59.94Hz
+    # console downscale mode alongside their native 1080p@144Hz preferred mode.
+    screen = output(
+        mode("native144", 1920, 1080, 144, preferred=True),
+        mode("native60", 1920, 1080, 60),
+        mode("fake4k", 3840, 2160, 59.94),
+    )
+    assert login(screen) == []
+
+
+def test_heals_monitor_stuck_on_fake_4k_back_to_native_144hz(login):
+    screen = output(
+        mode("fake4k", 3840, 2160, 59.94),
+        mode("native144", 1920, 1080, 144),
+        mode("native60", 1920, 1080, 60, preferred=True),
+    )
+    assert login(screen) == ["output.HDMI-A-1.mode.native144"]
+
+
+def test_never_downgrades_high_refresh_without_preferred_flag(login):
+    screen = output(
+        mode("fast", 1920, 1080, 144),
+        mode("fake4k", 3840, 2160, 59.94),
+    )
+    assert login(screen) == []
+

@@ -19,30 +19,61 @@ def output_key(output):
     fingerprint = (edid.get("hash") or output.get("edidHash")
                    or edid.get("serial") or output.get("edidSerial")
                    or output.get("serial"))
-    return json.dumps([output["name"], fingerprint])
+    return json.dumps(["v2", output["name"], fingerprint])
 
 
 def pixel_area(mode):
     return mode["size"]["width"] * mode["size"]["height"]
 
 
+def preferred_modes(output):
+    preferred_ids = output.get("preferredModes") or []
+    return [mode for mode in output["modes"]
+            if mode.get("preferred") is True or mode["id"] in preferred_ids]
+
+
 def larger_mode(output, current):
     modes = output["modes"]
+    preferred = preferred_modes(output)
+    if preferred:
+        pref_area = max(map(pixel_area, preferred))
+        best_preferred = max(
+            (m for m in preferred if pixel_area(m) == pref_area),
+            key=lambda mode: mode["refreshRate"],
+        )
+        # Same resolution as native preferred: also consider higher-refresh modes
+        # at that exact native resolution (e.g. 1080p@144 when EDID marks 1080p@60 preferred).
+        same_res_best = max(
+            (m for m in modes if pixel_area(m) == pref_area),
+            key=lambda mode: mode["refreshRate"],
+        )
+        current_area = pixel_area(current)
+        if current_area < pref_area:
+            return best_preferred
+        # Never push a native/preferred display up to a fake console-downscale
+        # 4K@59.94Hz EDID mode. If a previous run already left it on such a
+        # non-preferred oversized mode with a lower refresh rate, heal it back.
+        is_current_preferred = any(m["id"] == current["id"] for m in preferred)
+        if (not is_current_preferred
+                and current_area > pref_area
+                and round(same_res_best["refreshRate"]) > round(current["refreshRate"])):
+            return same_res_best
+        return None
+
     largest_area = max(map(pixel_area, modes))
     if largest_area <= pixel_area(current):
         return None
 
     largest = [mode for mode in modes if pixel_area(mode) == largest_area]
-    preferred_ids = output.get("preferredModes") or []
-    preferred = [mode for mode in largest
-                 if mode.get("preferred") is True or mode["id"] in preferred_ids]
-    if preferred:
-        return max(preferred, key=lambda mode: mode["refreshRate"])
-
     # Treat fractional variants such as 59.94 and 60 Hz as one family.
     ceiling = round(current["refreshRate"])
-    return max((mode for mode in largest if round(mode["refreshRate"]) <= ceiling),
-               key=lambda mode: mode["refreshRate"], default=None)
+    # Never downgrade a high-refresh display (>75 Hz) to a slower 59.94/60 Hz mode.
+    floor = ceiling if ceiling > 75 else 0
+    return max(
+        (mode for mode in largest if floor <= round(mode["refreshRate"]) <= ceiling),
+        key=lambda mode: mode["refreshRate"],
+        default=None,
+    )
 
 
 def settings(output):

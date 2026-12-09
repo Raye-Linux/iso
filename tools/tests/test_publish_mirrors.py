@@ -86,6 +86,18 @@ class MirrorTests(unittest.TestCase):
         self.sync(r, if_changed=True)
         self.assertEqual(r.calls, ["publish-r2", "publish-github"])
 
+    def test_a_tree_changed_only_on_an_insider_channel_is_sent_again(self):
+        # Dev is published alone, Stable untouched: the mirrors must still
+        # take the tree (only Stable's InRelease was looked at, and a Dev
+        # release stayed on the machine while --if-changed said all was sent)
+        self.sync(Runner())
+        dev = pr.with_suite(self.conf, pr.channel_suites(self.conf)[-1])
+        make_deb(self.debs, "raye-demo", "1.2")
+        pr.build(sorted(self.debs.glob("*.deb")), self.stage / "apt", dev, keyring=self.keyring)
+        r = Runner()
+        self.sync(r, if_changed=True)
+        self.assertEqual(r.calls, ["publish-r2", "publish-github"])
+
     def test_a_refused_tree_goes_nowhere(self):
         fake_iso(self.stage / "apt/pool/main/r/raye-demo/index.html")
         r = Runner()

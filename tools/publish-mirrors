@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import argparse
 import fcntl
+import hashlib
 import json
 import os
 import pathlib
@@ -41,11 +42,16 @@ LOCK = "/run/lock/raye-publish-mirrors.lock"
 
 
 def tree_stamp(tree, conf):
-    """sha256 of InRelease: it names every index, which name every package.
+    """sha256 of every channel's InRelease: each names its indexes, which
+    name every package. Stable's alone missed a release to an Insider
+    channel (Dev, Beta) published by itself.
 
     The folder pages are not in it; they only change when the tree does.
     """
-    return rp.sha256(tree / "dists" / conf["SUITE"] / "InRelease")
+    h = hashlib.sha256()
+    for inrelease in sorted((tree / "dists").glob("*/InRelease")):
+        h.update(f"{inrelease.parent.name} {rp.sha256(inrelease)}\n".encode())
+    return h.hexdigest()
 
 
 def read_state(path):

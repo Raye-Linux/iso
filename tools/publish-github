@@ -52,10 +52,13 @@ def apt_job(conf, tree, stamp, r2_only=()):
     # packages of 100 MB or more stay on R2 only: git refuses them
     drop = "".join(f'rm -f "$work"/{shlex.quote(rel)}\necho "left on R2 only: {rel}"\n'
                    for rel in r2_only)
+    # the copy (about twice the tree) is made by the GitHub user, who has no
+    # root reserve: PAGES_TMPDIR in release.local.conf puts it on a larger disk
+    tmpdir = str(conf.get("PAGES_TMPDIR", "") or "/var/tmp")
     # one commit, pushed over the last one: the repo never grows with old packages
     return f"""set -eu
 : "${{HOME:=/root}}"; export HOME
-work=$(mktemp -d /var/tmp/raye-pages.XXXXXX)
+work=$(mktemp -d {shlex.quote(tmpdir)}/raye-pages.XXXXXX)
 trap 'rm -rf "$work"' EXIT
 cp -a {shlex.quote(str(tree))}/. "$work"/
 touch "$work/.nojekyll"

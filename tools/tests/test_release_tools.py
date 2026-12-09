@@ -220,6 +220,15 @@ class GitHubTests(unittest.TestCase):
         self.assertIn("repos/Raye-Linux/packages/pages", job)
         self.assertIn("190692880+techoraye@users.noreply.github.com", job)
 
+    def test_pages_copy_is_made_where_the_machine_says(self):
+        # the copy is ~2x the tree, made by the GitHub user (no root reserve):
+        # a machine whose /var/tmp is small points it at a larger disk
+        default = gh.apt_job(self.conf(), pathlib.Path("/srv/publish/apt"), "2026-11-02")
+        self.assertIn("mktemp -d /var/tmp/raye-pages.XXXXXX", default)
+        conf = dict(self.conf(), PAGES_TMPDIR="/var/tmp/raye/big disk")
+        job = gh.apt_job(conf, pathlib.Path("/srv/publish/apt"), "2026-11-02")
+        self.assertIn("mktemp -d '/var/tmp/raye/big disk'/raye-pages.XXXXXX", job)
+
     def test_release_job_uploads_parts_checksums_key_and_notes(self):
         info = {"release": "0.1-beta", "title": "Raye Linux 0.1 Beta",
                 "parts": [{"name": "r.iso.part1"}, {"name": "r.iso.part2"}],

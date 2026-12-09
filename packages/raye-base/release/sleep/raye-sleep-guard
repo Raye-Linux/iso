@@ -11,7 +11,10 @@ turns sleep off; closing the lid then locks the PC and turns the screen off.
     raye-sleep-guard pre <mode>    systemd-sleep hook, before sleep: writes a
                                    mark on disk and syncs it
     raye-sleep-guard post <mode>   after waking: takes the mark away; a wake
-                                   clears the count of failed sleeps
+                                   clears the count of failed sleeps, and
+                                   leaves a "woke" mark for 10 minutes
+    raye-sleep-guard settle        10 minutes after a wake: takes it away
+    raye-sleep-guard shutdown      at a clean shutdown: takes it away
     raye-sleep-guard boot          at every start, as root, before sign-in:
                                    a mark left from an earlier start means
                                    that sleep never came back
@@ -28,7 +31,14 @@ The rule, decided at boot:
     3 hours old): then nothing is counted, either way;
   - the first failed sleep only warns: "if it happens again, sleep is
     turned off";
-  - a second failed sleep in a row turns sleep off;
+  - a "woke" mark left by an earlier start is a failed sleep too: the PC
+    came out of sleep but never back to its user (a black screen, seen on a
+    ThinkPad X1 Carbon and a Dell on 2026-12-09), and the power button was
+    held within 10 minutes;
+  - a second failed sleep in a row on a PC that sleeps in "deep" (suspend
+    to RAM) and also offers s2idle moves it to s2idle first, and says so;
+    two more failures turn sleep off;
+  - a second failed sleep in a row turns sleep off otherwise;
   - any wake from sleep resets the count;
   - a PC of the known list (no-sleep.list) has sleep off from the start;
   - "Turn sleep back on" in Settings wins over the list; the count starts
@@ -52,6 +62,9 @@ STATE_DIR = "var/lib/raye/sleep-guard"
 MARK = STATE_DIR + "/sleeping"
 STATE = STATE_DIR + "/state.json"
 DROPIN = "run/systemd/sleep.conf.d/50-raye-sleep-guard.conf"
+WOKE = STATE_DIR + "/woke"
+MODE_DROPIN = "run/systemd/sleep.conf.d/40-raye-sleep-mode.conf"
+MEM_SLEEP = "sys/power/mem_sleep"
 LIST = "usr/share/raye/sleep-guard/no-sleep.list"
 DMI = "sys/class/dmi/id"
 SUPPLIES = "sys/class/power_supply"
@@ -62,6 +75,14 @@ WATCHED = {"suspend", "hybrid-sleep", "suspend-then-hibernate"}
 FLAT_BATTERY = 5          # percent: at or below, the battery may have run out
 UNKNOWN_BATTERY_AGE = 3 * 3600
 FAILURES_TO_TURN_OFF = 2
+SETTLE_SECONDS = 10 * 60   # a wake is proven once the PC stayed on this long
+
+MODE_DROPIN_TEXT = """\
+# Written by Raye at every start: this PC did not wake up from deep sleep.
+# Settings > System > Power ("Turn sleep back on") puts it back.
+[Sleep]
+MemorySleepMode=s2idle
+"""
 
 DROPIN_TEXT = """\
 # Written by Raye at every start: sleep does not work on this PC.
@@ -146,7 +167,8 @@ def sync_dir(folder):
         os.close(fd)
 
 
-DEFAULT_STATE = {"failures": 0, "status": "ok", "reason": "", "event": 0, "user_on": False}
+DEFAULT_STATE = {"failures": 0, "status": "ok", "reason": "", "event": 0, "user_on": False,
+                 "lighter": False}
 
 
 def load_state(root):
@@ -157,7 +179,7 @@ def load_state(root):
             value = data.get(key, default)
             if isinstance(value, type(default)):
                 state[key] = value
-    if state["status"] not in ("ok", "warned", "off"):
+    if state["status"] not in ("ok", "warned", "switched", "off"):
         state["status"] = "ok"
     return state
 
@@ -229,12 +251,21 @@ def judge(mark, battery_now, now):
     return "failed"
 
 
-def after_failure(state):
+def lighter_possible(root):
+    """True when the PC sleeps in "deep" and also offers s2idle."""
+    modes = (read_text(root / MEM_SLEEP) or "").split()
+    return "[deep]" in modes and "s2idle" in modes
+
+
+def after_failure(state, lighter=False):
     state["failures"] += 1
     if state["status"] == "off":
         return
     if state["failures"] >= FAILURES_TO_TURN_OFF:
-        state.update(status="off", reason="failed")
+        if lighter and not state["lighter"]:
+            state.update(status="switched", lighter=True, failures=0)
+        else:
+            state.update(status="off", reason="failed")
         state["event"] += 1
     elif state["status"] == "ok":
         state["status"] = "warned"
@@ -245,6 +276,8 @@ def pre(root, mode):
     if mode not in WATCHED:
         return 0
     mains, battery = power(root)
+    # a new sleep proves the last wake came back to its user
+    proven(root)
     mark = {"boot": boot_id(root), "time": int(time.time()), "mode": mode,
             "ac": mains, "battery": battery}
     write_synced(root / MARK, json.dumps(mark, sort_keys=True) + "\n")
@@ -256,13 +289,47 @@ def pre(root, mode):
 def post(root, mode):
     if mode not in WATCHED:
         return 0
-    removed = remove_synced(root / MARK)
+    remove_synced(root / MARK)
+    # out of sleep is not yet back to the user: a black screen and the
+    # power button held soon after must count as a failed sleep too, so
+    # the count is only cleared once the wake is proven (proven())
+    write_synced(root / WOKE, json.dumps({"boot": boot_id(root), "time": int(time.time())}) + "\n")
+    if root == pathlib.Path("/"):
+        schedule_settle()
+    return 0
+
+
+def schedule_settle():
+    try:
+        subprocess.run(["systemd-run", "--quiet", "--collect", "--no-block",
+                        "--on-active=%d" % SETTLE_SECONDS,
+                        "--unit=raye-sleep-settle-%d" % int(time.time()),
+                        "/usr/libexec/raye-sleep-guard", "settle"],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+
+
+def proven(root):
+    """The last wake came back to its user: the count of failed sleeps
+    starts again (a PC moved to s2idle stays there)."""
+    if not remove_synced(root / WOKE):
+        return
     state = load_state(root)
-    if removed or state["failures"]:
+    if state["failures"] or state["status"] == "warned":
         state["failures"] = 0
         if state["status"] == "warned":
             state["status"] = "ok"
         save_state(root, state)
+
+
+def settle(root):
+    proven(root)
+    return 0
+
+
+def shutdown(root):
+    proven(root)
     return 0
 
 
@@ -274,13 +341,22 @@ def boot(root, now=None, log=print):
         _, battery = power(root)
         verdict = judge(mark, battery, now)
         if verdict == "failed":
-            after_failure(state)
+            after_failure(state, lighter_possible(root))
             log("the last sleep (%s) never came back: %d in a row" % (mark.get("mode"), state["failures"]))
         else:
             log("the last sleep did not come back, but the battery may have run out: not counted")
         remove_synced(root / MARK)
     elif mark is None and (root / MARK).exists():
         remove_synced(root / MARK)      # unreadable: written halfway
+
+    woke = read_json(root / WOKE)
+    if woke is not None and woke.get("boot") != boot_id(root):
+        after_failure(state, lighter_possible(root))
+        log("the PC woke from sleep but was turned off soon after, never back to its user: "
+            "%d in a row" % state["failures"])
+        remove_synced(root / WOKE)
+    elif woke is None and (root / WOKE).exists():
+        remove_synced(root / WOKE)
 
     vendor, product = machine(root)
     listed = known_bad(root, vendor, product)
@@ -296,15 +372,21 @@ def boot(root, now=None, log=print):
         write_synced(root / DROPIN, DROPIN_TEXT)
     else:
         remove_synced(root / DROPIN)
+    if state["lighter"]:
+        write_synced(root / MODE_DROPIN, MODE_DROPIN_TEXT)
+    else:
+        remove_synced(root / MODE_DROPIN)
     save_state(root, state)
     return 0
 
 
 def enable(root):
     state = load_state(root)
-    state.update(status="ok", reason="", failures=0, user_on=True)
+    state.update(status="ok", reason="", failures=0, user_on=True, lighter=False)
     remove_synced(root / MARK)
+    remove_synced(root / WOKE)
     remove_synced(root / DROPIN)
+    remove_synced(root / MODE_DROPIN)
     save_state(root, state)
     return 0
 
@@ -325,6 +407,8 @@ WORDS = {
         "page_battery": "Power & battery",
         "page": "Power",
         "open": "Open Settings",
+        "lighter_title": 'Raye changed how this PC sleeps',
+        "lighter_body": "This PC didn't wake up from sleep twice, so Raye moved it to a lighter sleep that uses a little more power. If it still doesn't wake up, Raye will turn sleep off on this PC.",
     },
     "fr": {
         "app": "Alimentation",
@@ -339,6 +423,8 @@ WORDS = {
         "page_battery": "Alimentation et batterie",
         "page": "Alimentation",
         "open": "Ouvrir les Paramètres",
+        "lighter_title": 'Raye a changé la façon dont ce PC se met en veille',
+        "lighter_body": "Ce PC ne s'est pas réveillé de la mise en veille deux fois, alors Raye l'a passé à une veille plus légère qui consomme un peu plus d'énergie. S'il ne se réveille toujours pas, Raye désactivera la mise en veille sur ce PC.",
     },
     "es": {
         "app": "Energía",
@@ -353,6 +439,8 @@ WORDS = {
         "page_battery": "Energía y batería",
         "page": "Energía",
         "open": "Abrir Configuración",
+        "lighter_title": 'Raye cambió cómo se suspende este PC',
+        "lighter_body": 'Este PC no salió de la suspensión dos veces, así que Raye lo pasó a una suspensión más ligera que usa un poco más de energía. Si sigue sin despertar, Raye desactivará la suspensión en este PC.',
     },
     "de": {
         "app": "Energie",
@@ -367,6 +455,8 @@ WORDS = {
         "page_battery": "Energie und Akku",
         "page": "Energie",
         "open": "Einstellungen öffnen",
+        "lighter_title": 'Raye hat geändert, wie dieser PC in den Energiesparmodus wechselt',
+        "lighter_body": 'Dieser PC ist zweimal nicht aus dem Energiesparmodus aufgewacht, daher hat Raye ihn auf einen leichteren Energiesparmodus umgestellt, der etwas mehr Strom verbraucht. Wenn er weiterhin nicht aufwacht, deaktiviert Raye den Energiesparmodus auf diesem PC.',
     },
     "pt": {
         "app": "Energia",
@@ -381,6 +471,8 @@ WORDS = {
         "page_battery": "Energia e bateria",
         "page": "Energia",
         "open": "Abrir Configurações",
+        "lighter_title": 'O Raye mudou a forma como este PC entra em suspensão',
+        "lighter_body": 'Este PC não voltou da suspensão duas vezes, então o Raye o mudou para uma suspensão mais leve, que usa um pouco mais de energia. Se ele ainda não voltar, o Raye desativará a suspensão neste PC.',
     },
     "it": {
         "app": "Alimentazione",
@@ -395,6 +487,8 @@ WORDS = {
         "page_battery": "Alimentazione e batteria",
         "page": "Alimentazione",
         "open": "Apri Impostazioni",
+        "lighter_title": 'Raye ha cambiato il modo in cui questo PC va in sospensione',
+        "lighter_body": "Questo PC non si è riattivato dalla sospensione due volte, quindi Raye lo ha passato a una sospensione più leggera che consuma un po' più di energia. Se ancora non si riattiva, Raye disattiverà la sospensione su questo PC.",
     },
 }
 
@@ -427,6 +521,8 @@ def message(state, words, lid, battery):
             parts.append(words["off_lid"])
         parts.append(words["off_where"].format(page=page))
         return words["off_title"], " ".join(parts)
+    if state["status"] == "switched":
+        return words["lighter_title"], words["lighter_body"]
     if state["status"] == "warned":
         parts = [words["warn_body"]]
         if lid:
@@ -549,6 +645,10 @@ def main(argv):
             return (pre if cmd == "pre" else post)(root, mode)
         if cmd == "boot":
             return boot(root)
+        if cmd == "settle":
+            return settle(root)
+        if cmd == "shutdown":
+            return shutdown(root)
         if cmd == "enable":
             return enable(root)
         if cmd == "notice":
@@ -560,7 +660,8 @@ def main(argv):
         print("raye-sleep-guard: %s" % err, file=sys.stderr)
         # a sleep hook never stands in the way of sleep
         return 0 if cmd in ("pre", "post") else 1
-    print("usage: raye-sleep-guard pre|post <mode> | boot | enable | notice | status", file=sys.stderr)
+    print("usage: raye-sleep-guard pre|post <mode> | boot | settle | shutdown | enable | notice | status",
+          file=sys.stderr)
     return 2
 
 

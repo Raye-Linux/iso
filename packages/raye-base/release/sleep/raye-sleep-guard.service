@@ -9,6 +9,8 @@ After=local-fs.target
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/libexec/raye-sleep-guard boot
+# a clean shutdown proves the last wake came back to its user
+ExecStop=/usr/libexec/raye-sleep-guard shutdown
 
 [Install]
 WantedBy=multi-user.target

@@ -70,8 +70,10 @@ class Machine:
 
     # the life of the PC
     def sleep_ok(self, mode="suspend"):
+        """a sleep, a wake, and the PC used for 10 minutes after it"""
         g.pre(self.root, mode)
         g.post(self.root, mode)
+        g.settle(self.root)
 
     def sleep_frozen(self, mode="suspend"):
         """pre, then nothing: the power button is held, the PC starts again."""
@@ -409,6 +411,114 @@ class Command(unittest.TestCase):
         self.assertEqual(res.returncode, 0)
 
 
+class Resume(unittest.TestCase):
+    """A PC that wakes up but never comes back to the user (black screen,
+    the power button held a few minutes later), and the step to s2idle."""
+
+    def setUp(self):
+        self.m = Machine()
+        self.addCleanup(self.m.close)
+
+    def wake_then_held(self):
+        g.pre(self.m.root, "suspend")
+        g.post(self.m.root, "suspend")
+        self.m.new_boot()
+        self.m.boot()
+
+    def test_a_wake_followed_by_a_forced_power_off_is_a_failure(self):
+        self.wake_then_held()
+        s = self.m.state()
+        self.assertEqual((s["status"], s["failures"]), ("warned", 1))
+        self.assertFalse((self.m.root / g.WOKE).exists())
+        self.assertTrue(any("woke" in line for line in self.m.logs))
+
+    def test_a_wake_that_settled_is_not(self):
+        g.pre(self.m.root, "suspend")
+        g.post(self.m.root, "suspend")
+        self.assertTrue((self.m.root / g.WOKE).exists(), "a wake leaves a mark until it settles")
+        g.settle(self.m.root)
+        self.m.new_boot()
+        self.m.boot()
+        self.assertFalse((self.m.root / g.STATE).exists())
+
+    def test_a_clean_shutdown_after_a_wake_is_not(self):
+        g.pre(self.m.root, "suspend")
+        g.post(self.m.root, "suspend")
+        g.shutdown(self.m.root)
+        self.m.new_boot()
+        self.m.boot()
+        self.assertFalse((self.m.root / g.STATE).exists())
+
+    def test_a_new_sleep_proves_the_last_wake(self):
+        g.pre(self.m.root, "suspend")
+        g.post(self.m.root, "suspend")
+        g.pre(self.m.root, "suspend")
+        self.assertFalse((self.m.root / g.WOKE).exists())
+
+    def test_a_mark_of_this_same_start_is_left(self):
+        g.pre(self.m.root, "suspend")
+        g.post(self.m.root, "suspend")
+        self.m.boot()          # the boot service started again, same start
+        self.assertTrue((self.m.root / g.WOKE).exists())
+        self.assertFalse((self.m.root / g.STATE).exists())
+
+    def test_deep_steps_down_to_s2idle_before_sleep_goes_off(self):
+        self.m.write("sys/power/mem_sleep", "s2idle [deep]\n")
+        self.m.sleep_frozen()
+        self.wake_then_held()
+        s = self.m.state()
+        self.assertEqual((s["status"], s["failures"], s["event"]), ("switched", 0, 2))
+        self.assertFalse(self.m.dropin(), "the step to s2idle keeps sleep on")
+        text = (self.m.root / g.MODE_DROPIN).read_text()
+        self.assertIn("MemorySleepMode=s2idle", text)
+        # it stays at every start, then two more failures turn sleep off
+        self.m.new_boot()
+        self.m.boot()
+        self.assertTrue((self.m.root / g.MODE_DROPIN).exists())
+        self.m.sleep_frozen()
+        self.m.sleep_frozen()
+        self.assertEqual(self.m.state()["status"], "off")
+        self.assertTrue(self.m.dropin())
+
+    def test_a_wake_keeps_the_step_to_s2idle(self):
+        self.m.write("sys/power/mem_sleep", "s2idle [deep]\n")
+        self.m.sleep_frozen()
+        self.m.sleep_frozen()
+        self.m.sleep_ok()
+        self.assertEqual(self.m.state()["status"], "switched")
+        self.m.new_boot()
+        self.m.boot()
+        self.assertTrue((self.m.root / g.MODE_DROPIN).exists())
+
+    def test_a_pc_without_deep_goes_straight_to_off(self):
+        self.m.write("sys/power/mem_sleep", "[s2idle]\n")
+        self.m.sleep_frozen()
+        self.m.sleep_frozen()
+        self.assertEqual(self.m.state()["status"], "off")
+        self.assertFalse((self.m.root / g.MODE_DROPIN).exists())
+
+    def test_turn_back_on_forgets_the_step(self):
+        self.m.write("sys/power/mem_sleep", "s2idle [deep]\n")
+        self.m.sleep_frozen()
+        self.m.sleep_frozen()
+        g.enable(self.m.root)
+        self.m.new_boot()
+        self.m.boot()
+        self.assertFalse((self.m.root / g.MODE_DROPIN).exists())
+        self.assertEqual(self.m.state()["status"], "ok")
+
+    def test_the_step_is_said_once(self):
+        self.m.write("sys/power/mem_sleep", "s2idle [deep]\n")
+        self.m.sleep_frozen()
+        self.m.sleep_frozen()
+        words = g.WORDS["en"]
+        title, body = g.message(self.m.state(), words, True, True)
+        self.assertEqual(title, "Raye changed how this PC sleeps")
+        self.assertIn("If it still doesn't wake up", body)
+        for lang in ("fr", "es", "de", "pt", "it"):
+            self.assertTrue(g.message(self.m.state(), g.WORDS[lang], True, True)[0])
+
+
 class Shipped(unittest.TestCase):
     def test_list_names_the_latitude_5490(self):
         m = Machine()
@@ -419,6 +529,7 @@ class Shipped(unittest.TestCase):
         boot = (HERE.parent / "raye-sleep-guard.service").read_text()
         self.assertIn("Before=display-manager.service", boot)
         self.assertIn("ExecStart=/usr/libexec/raye-sleep-guard boot", boot)
+        self.assertIn("ExecStop=/usr/libexec/raye-sleep-guard shutdown", boot)
         user = (HERE.parent / "raye-sleep-notice.service").read_text()
         self.assertIn("ConditionPathExists=/var/lib/raye/sleep-guard/state.json", user)
         self.assertIn("raye-sleep-guard notice", user)

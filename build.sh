@@ -723,7 +723,7 @@ clean_image() {
 # picking it needs no network. Only what the live system lacks is fetched,
 # which is what the installed system lacks too. About 5 MB.
 gather_desktop_pool() {
-    say "Gathering the Hyprland desktop for Setup"
+    say "Gathering the Hyprland and KDE Plasma (standard) desktops for Setup"
     local pool=$WORK/desktops cache=/var/cache/raye-desktops
     rm -rf "$pool" "${root:?}$cache"
     mkdir -p "$pool" "$root$cache/partial"
@@ -733,7 +733,7 @@ gather_desktop_pool() {
     mkdir -p "$root/run/systemd/resolve"
     cp -L /etc/resolv.conf "$root/run/systemd/resolve/stub-resolv.conf"
     in_root apt-get install -q -y --no-install-recommends --download-only \
-        -o Dir::Cache::archives="$cache" raye-hyprland
+        -o Dir::Cache::archives="$cache" raye-hyprland raye-plasma-standard
     mv "$root$cache"/*.deb "$pool/"
     rm -rf "${root:?}$cache"
     # Raye's own packages come from a file: source when LOCAL_REPO=1, and apt
@@ -741,9 +741,14 @@ gather_desktop_pool() {
     if ! ls "$pool"/raye-hyprland_*.deb >/dev/null 2>&1; then
         cp "$WORK"/debs/raye-hyprland_*.deb "$pool/"
     fi
+    if ! ls "$pool"/raye-plasma-standard_*.deb >/dev/null 2>&1; then
+        cp "$WORK"/debs/raye-plasma-standard_*.deb "$pool/"
+    fi
     (cd "$pool" && dpkg-scanpackages --multiversion . /dev/null > Packages 2>/dev/null)
     grep -qx 'Package: raye-hyprland' "$pool/Packages" ||
         die "raye-hyprland is not in the desktop pool: Setup would offer a Hyprland it cannot install offline"
+    grep -qx 'Package: raye-plasma-standard' "$pool/Packages" ||
+        die "raye-plasma-standard is not in the desktop pool: Setup would offer a KDE Plasma it cannot install offline"
     echo "ok: desktop pool, $(grep -c '^Package:' "$pool/Packages") packages, $(du -sh "$pool" | cut -f1)"
 }
 

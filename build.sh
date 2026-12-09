@@ -744,11 +744,17 @@ gather_desktop_pool() {
     if ! ls "$pool"/raye-plasma-standard_*.deb >/dev/null 2>&1; then
         cp "$WORK"/debs/raye-plasma-standard_*.deb "$pool/"
     fi
+    # KDE's Dolphin for KDE Plasma (standard), from raye/desktop
+    if ! ls "$pool"/raye-kde-dolphin_*.deb >/dev/null 2>&1; then
+        cp "$WORK"/debs/raye-kde-dolphin_*.deb "$pool/"
+    fi
     (cd "$pool" && dpkg-scanpackages --multiversion . /dev/null > Packages 2>/dev/null)
     grep -qx 'Package: raye-hyprland' "$pool/Packages" ||
         die "raye-hyprland is not in the desktop pool: Setup would offer a Hyprland it cannot install offline"
     grep -qx 'Package: raye-plasma-standard' "$pool/Packages" ||
         die "raye-plasma-standard is not in the desktop pool: Setup would offer a KDE Plasma it cannot install offline"
+    grep -qx 'Package: raye-kde-dolphin' "$pool/Packages" ||
+        die "raye-kde-dolphin is not in the desktop pool: KDE Plasma (standard) would install offline without its Dolphin"
     echo "ok: desktop pool, $(grep -c '^Package:' "$pool/Packages") packages, $(du -sh "$pool" | cut -f1)"
 }
 

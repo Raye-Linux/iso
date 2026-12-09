@@ -111,6 +111,7 @@ raye-system  release/tuning/60-raye-powerdevil.conf  usr/lib/environment.d/60-ra
 raye-system  release/tuning/raye-mglru.conf        usr/lib/tmpfiles.d/raye-mglru.conf
 raye-system  release/tuning/raye-min-free          usr/libexec/raye-min-free
 raye-system  release/tuning/raye-min-free.service  usr/lib/systemd/system/raye-min-free.service
+raye-system  release/tuning/raye-bbr3.service       usr/lib/systemd/system/raye-bbr3.service
 raye-system  ?release/tuning/raye-net.conf          usr/lib/modules-load.d/raye-net.conf
 raye-system  release/tuning/journald.conf          usr/lib/systemd/journald.conf.d/50-raye.conf
 # Weekly clean-up (V1.1): package cache, unused Flatpak runtimes, old crash

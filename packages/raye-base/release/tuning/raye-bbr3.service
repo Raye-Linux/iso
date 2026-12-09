@@ -1,0 +1,16 @@
+[Unit]
+Description=Use BBRv3 when the kernel has it
+Documentation=https://github.com/Raye-Linux/handbook
+DefaultDependencies=no
+After=systemd-sysctl.service
+Before=sysinit.target shutdown.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecCondition=/usr/bin/grep -qw bbr3 /proc/sys/net/ipv4/tcp_available_congestion_control
+ExecStart=/usr/sbin/sysctl -q -w net.ipv4.tcp_congestion_control=bbr3
+
+[Install]
+WantedBy=sysinit.target

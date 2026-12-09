@@ -1,3 +1,10 @@
+raye-base (1.0.17) resolute; urgency=medium
+
+  * Raye Community is no longer installed on every PC: the Store offers it.
+    A PC that has it keeps it.
+
+ -- techoraye <190692880+techoraye@users.noreply.github.com>  Wed, 09 Dec 2026 20:43:16 +0000
+
 raye-base (1.0.16) resolute; urgency=medium
 
   * Sleep: a PC that wakes up to a black screen and is turned off within

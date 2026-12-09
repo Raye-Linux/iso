@@ -70,7 +70,7 @@ Depends: raye-system (>= ${source:Version}), raye-theme,
          sddm, sddm-theme-raye, kde-config-sddm, libpam-kwallet5, breeze, breeze-gtk-theme, kde-config-gtk-style,
          plasma-nm, plasma-pa, bluedevil, powerdevil, kscreen, kinfocenter,
          python3,
-         systemsettings, btrfs-assistant, raye-settings, raye-account, raye-community, raye-update, raye-store, raye-gaming,
+         systemsettings, btrfs-assistant, raye-settings, raye-account, raye-update, raye-store, raye-gaming,
          raye-calendar, raye-clock, raye-graphics, raye-controlpanel, raye-regedit, kmenuedit, kde-cli-tools, milou, kactivitymanagerd,
          ksystemstats, polkit-kde-agent-1,
          kde-config-screenlocker, plasma-integration, frameworkintegration6,
@@ -138,6 +138,7 @@ Depends: raye-system (>= ${source:Version}), raye-theme,
 #        raye-killer-helper,
          spice-vdagent, open-vm-tools-desktop, virtualbox-guest-x11,
          ${misc:Depends}
+Suggests: raye-community
 Description: Raye Linux desktop
  The Plasma desktop as Raye Linux ships it, with the everyday apps,
  printing, audio and Bluetooth. Nothing else.

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Waits, before the sign-in screen starts, for the computer's graphics
-# drivers to take their cards (at most RAYE_WAIT_GPU_SECONDS, 10 s).
+# drivers to take their cards (at most RAYE_WAIT_GPU_SECONDS, 15 s).
 #
 # Found on an AMD laptop (2026-11-28): SDDM started while amdgpu was still
 # setting the card up. It opened the start-up framebuffer (simpledrm), which
@@ -14,7 +14,7 @@
 # runs as ExecStartPre=- and gives up after the limit.
 sys=${RAYE_SYSFS:-/sys}
 modprobe=${RAYE_MODPROBE:-modprobe}
-limit=${RAYE_WAIT_GPU_SECONDS:-10}
+limit=${RAYE_WAIT_GPU_SECONDS:-15}
 step=${RAYE_WAIT_GPU_STEP:-0.2}
 
 # prints the display cards still being set up, one per line

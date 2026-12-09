@@ -90,3 +90,20 @@ def test_the_dropin_never_blocks_sddm():
     lines = [l.strip() for l in DROPIN.read_text().splitlines()]
     assert "[Service]" in lines
     assert "ExecStartPre=-/usr/libexec/raye-wait-gpu" in lines
+
+
+def test_simpledrm_alone_does_not_count_as_the_card(tmp_path):
+    # the start-up framebuffer has a DRM card of its own, outside the PCI
+    # device: SDDM must still wait for the real driver of the display card
+    sys = tmp_path / "sys"
+    card(sys, "0000:01:00.0", cls="0x030200", alias="pci:v000010DEd00002560")
+    (sys / "class" / "drm" / "card0").mkdir(parents=True)
+    (sys / "devices" / "platform" / "simple-framebuffer.0" / "drm" / "card0").mkdir(parents=True)
+    done, took = run(sys, fake_modprobe(tmp_path, known=("pci:v000010DE",)), limit="0.5")
+    assert took >= 0.45, took
+    assert "0000:01:00.0" in done.stderr
+
+
+def test_waits_15_seconds_at_most_by_default():
+    text = HELPER.read_text()
+    assert "limit=${RAYE_WAIT_GPU_SECONDS:-15}" in text

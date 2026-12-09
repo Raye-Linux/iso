@@ -54,6 +54,7 @@ software-properties-common
 # announced on the network, admin folders
 kio-gdrive
 kde-zeroconf
+kio-admin
 
 # A terminal that drops down over the desktop
 yakuake
@@ -61,9 +62,13 @@ yakuake
 # Sound: the ALSA, JACK and PulseAudio faces of the audio server, and
 # cameras for programs that only know V4L2
 pipewire-alsa
+pipewire-audio
 pipewire-jack
 pipewire-pulse
 pipewire-v4l2
+
+# What Flatpak apps may reach, in KDE's own System Settings
+kde-config-flatpak
 
 # Snapshots of the disk, and the filesystem tools behind them
 btrfs-assistant

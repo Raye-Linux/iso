@@ -13,7 +13,9 @@ import pytest
 HERE = pathlib.Path(__file__).resolve().parent
 CONF = HERE.parent / "52raye-unattended-upgrades"
 # raye-update's source, when the whole tree is checked out next to iso
-UPDATE = HERE.parents[5] / "update" / "src" / "raye_update.py"
+# (the package build tree is shallower: then the tests that need it skip)
+UPDATE = (HERE.parents[5] / "update" / "src" / "raye_update.py" if len(HERE.parents) > 5
+          else pathlib.Path("/nonexistent/raye_update.py"))
 LISTS = os.environ.get("RAYE_APT_LISTS", "/var/lib/apt/lists")
 
 HELD = ["libc6", "libc6-i386", "locales", "libnss-systemd", "libnss-resolve",

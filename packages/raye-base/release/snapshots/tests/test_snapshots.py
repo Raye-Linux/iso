@@ -124,5 +124,20 @@ class Daily(Base):
         self.assertTrue(any(" create " in f" {c} " for c in calls))
 
 
+class FirstBootOrder(unittest.TestCase):
+    """D1 (2026-12-09): on the first start snapperd started before the setup
+    wrote its config, kept an empty list, and no restore point was made."""
+
+    def test_the_setup_runs_before_snapper(self):
+        unit = (HERE / "raye-snapshots.service").read_text()
+        before = " ".join(l.split("=", 1)[1] for l in unit.splitlines() if l.startswith("Before="))
+        self.assertIn("snapperd.service", before)
+        self.assertIn("snapper-boot.service", before)
+
+    def test_a_snapperd_already_running_reads_the_new_config(self):
+        script = SETUP.read_text()
+        self.assertIn("systemctl try-restart snapperd.service", script)
+
+
 if __name__ == "__main__":
     unittest.main()

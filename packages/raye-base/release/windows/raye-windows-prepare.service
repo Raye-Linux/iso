@@ -1,6 +1,8 @@
 [Unit]
 Description=Prepare the Windows space programs start from
 Documentation=https://github.com/Raye-Linux/handbook
+# not in the live session: it took the installer's CPU (D2)
+ConditionKernelCommandLine=!boot=casper
 
 [Service]
 Type=oneshot

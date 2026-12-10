@@ -171,6 +171,7 @@ raye-system  ?release/recovery/raye-recovery-boot.service usr/lib/systemd/system
 
 # "Scanning and repairing drive" (GP-3).
 raye-system  release/fsck/systemd-fsck@.service.d  usr/lib/systemd/system/systemd-fsck@.service.d
+raye-system  release/boot/casper-md5check.service.d/raye-idle.conf  usr/lib/systemd/system/casper-md5check.service.d/raye-idle.conf
 raye-system  release/fsck/raye-fsck-message        usr/libexec/raye-fsck-message
 
 # Boot trim (KP-4): presets, unit drop-ins, initramfs settings.

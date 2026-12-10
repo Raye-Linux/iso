@@ -66,6 +66,17 @@ def test_watcher_runs_in_every_session():
     assert c["Unit"]["PartOf"] == "graphical-session.target"
 
 
+def test_the_game_scheduler_stays_in_performance_mode():
+    # Its default "autopilot" picks the mode from the load: a game held back
+    # by the graphics card leaves the processor lightly loaded, autopilot
+    # went to powersave after a few minutes and the game dropped to 20 FPS
+    # (reported on Roblox, 2026-12-10). It only runs while a game does.
+    argv = unit("raye-game-scheduler.service")["Service"]["ExecStart"].split()
+    assert argv[0] == "/usr/bin/scx_lavd"
+    assert "--performance" in argv
+    assert not {"--autopilot", "--powersave", "--balanced", "--autopower"} & set(argv)
+
+
 RULES = (GAMING / "50-raye-game-scheduler.rules").read_text()
 
 

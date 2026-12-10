@@ -53,6 +53,18 @@ class Entries(unittest.TestCase):
         self.assertFalse((IDENTITY.parent / "xdg" / "autostart" / "org.kde.kgpg.desktop").exists())
         self.assertNotIn("autostart/org.kde.kgpg.desktop", PATHS.read_text(encoding="utf-8"))
 
+    def test_screen_recordings_default_to_h264(self):
+        # Spectacle's own default is WebM/VP9, which nearly every PC encodes on
+        # the processor, slowly: a long recording then stays on "Spectacle is
+        # Finishing the Recording" for hours (reported 2026-12-10). H.264 goes
+        # to the graphics card when it can, x264 otherwise. Not locked: a
+        # person who picks WebM keeps it. 2 is VideoPlatform::MP4_H264.
+        rc = IDENTITY.parent / "xdg" / "spectaclerc"
+        text = rc.read_text(encoding="utf-8")
+        self.assertIn("[VideoSave]", text)
+        self.assertIn("preferredVideoFormat=2", text.splitlines())
+        self.assertNotIn("[$i]", text)
+
     def test_kgpg_never_asks_or_starts_by_itself(self):
         # the owner's photo after Beta 2: the KGpg Assistant open over the
         # desktop. The assistant shows at KGpg's first start (and again at

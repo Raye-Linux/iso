@@ -1,3 +1,14 @@
+raye-base (1.0.19) resolute; urgency=medium
+
+  * Games: the game scheduler stays in its performance mode. Its automatic
+    mode read a game held back by the graphics card as a light load and
+    moved to power saving after a few minutes (Roblox down to 20 FPS).
+  * Screen recordings are made in MP4/H.264 by default, on the graphics card
+    when it can: WebM/VP9 is encoded on the processor and a long recording
+    could stay on "Finishing the Recording" for hours.
+
+ -- techoraye <190692880+techoraye@users.noreply.github.com>  Thu, 10 Dec 2026 11:45:00 +0000
+
 raye-base (1.0.18) resolute; urgency=medium
 
   * Raye Community is no longer installed on every PC: the Store offers it.

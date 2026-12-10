@@ -3,4 +3,7 @@ Types: deb
 URIs: https://packages.mozilla.org/apt
 Suites: mozilla
 Components: main
+# Mozilla publishes amd64 and arm64 only: without this line apt, with
+# i386 enabled for Steam and Wine, notes on each update that it skips i386.
+Architectures: amd64
 Signed-By: /usr/share/keyrings/mozilla-archive-keyring.asc

@@ -1,3 +1,12 @@
+raye-base (1.0.22) resolute; urgency=medium
+
+  * apt update no longer ends with "Skipping acquire of configured file
+    'main/binary-i386/Packages' ... mozilla": Firefox's source now names
+    amd64, the only architecture Raye uses from Mozilla's archive. i386
+    stays on for Steam and Wine.
+
+ -- techoraye <190692880+techoraye@users.noreply.github.com>  Thu, 10 Dec 2026 14:00:00 +0000
+
 raye-base (1.0.21) resolute; urgency=medium
 
   * Boot menu: other Linux systems on the PC are listed again when os-prober

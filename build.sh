@@ -788,6 +788,11 @@ make_iso() {
     echo "Raye Linux $version - amd64 ($stamp)" > "$iso/.disk/info"
     touch "$iso/.disk/base_installable"
     echo "full_cd/single" > "$iso/.disk/cd_type"
+    # Read back by grub.cfg: placed after every other file (--sort-weight -1
+    # below), it reads back only from a copy that reached the end of the
+    # image. A Ventoy copy that never finished otherwise fails on GRUB's
+    # "invalid magic number" (tests/test_damaged_copy.sh).
+    echo 'set raye_complete=1' > "$iso/.disk/raye-complete"
 
     # Secure Boot chain: Microsoft-signed shim, then the signed CD GRUB
     if [ -f "$root/usr/lib/shim/shimx64.efi.signed.latest" ]; then
@@ -847,6 +852,7 @@ make_iso() {
         -b /boot/grub/i386-pc/eltorito.img -no-emul-boot -boot-load-size 4 -boot-info-table --grub2-boot-info \
         -eltorito-alt-boot \
         -e --interval:appended_partition_2:all:: -no-emul-boot \
+        --sort-weight -1 /.disk/raye-complete \
         "$iso"
 
     (cd "$OUT" && sha256sum "$name.iso" > "$name.iso.sha256")

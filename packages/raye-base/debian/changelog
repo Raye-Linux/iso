@@ -1,3 +1,15 @@
+raye-base (1.0.23) resolute; urgency=medium
+
+  * New raye-fps-check: measures how smoothly a game runs. With no options
+    it starts Quadra and records 3 minutes of Roblox; "raye-fps-check -- CMD"
+    does the same for any game. It writes average FPS, 1 % and 0.1 % lows,
+    the stutters, and what the PC was doing in each stutter's second
+    (processor speed, temperatures, game scheduler, power mode, the busiest
+    other programs) to ~/raye-fps-check. MangoHud records with its overlay
+    hidden, only for that game; nothing stays on.
+
+ -- techoraye <190692880+techoraye@users.noreply.github.com>  Thu, 10 Dec 2026 23:59:00 +0000
+
 raye-base (1.0.22) resolute; urgency=medium
 
   * apt update no longer ends with "Skipping acquire of configured file

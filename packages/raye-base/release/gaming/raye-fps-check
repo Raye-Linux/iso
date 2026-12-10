@@ -1,0 +1,491 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Measures how smoothly a game runs on this PC, and what was going on at
+each stutter.
+
+    raye-fps-check                 starts Roblox's launcher (Quadra), records
+                                   3 minutes of play, then writes the report
+    raye-fps-check -m 5 -- CMD...  records 5 minutes of any game started by CMD
+    raye-fps-check --info          only the system part, nothing is started
+    raye-fps-check --compare A B   two earlier runs side by side
+
+MangoHud logs every frame with its overlay hidden; nothing stays on after
+the run. Each second the clocks, temperatures, the game scheduler, the
+power mode, pressure on the processor, disk and memory, and the busiest
+other programs are noted, so a stutter can be matched with that second.
+
+Everything goes to ~/raye-fps-check/<date>/: report.md to read or send,
+system.txt, samples.tsv and the MangoHud log. Nothing is sent anywhere.
+"""
+import argparse
+import glob
+import json
+import os
+import shutil
+import signal
+import statistics
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+QUADRA = "~/.local/share/raye-store/appimages/org.quadrahq.Quadra.AppImage"
+PROC = os.environ.get("RAYE_FPS_PROC", "/proc")
+SYS = os.environ.get("RAYE_FPS_SYS", "/sys")
+# a frame slower than this many times the median is a stutter
+STUTTER_FACTOR = 2.0
+# environment of the game worth seeing: graphics drivers, layers, Wine
+ENV_PREFIXES = ("MESA", "RADV", "AMD_", "__GL", "__NV", "NV_", "VK_", "DXVK",
+                "VKD3D", "WINE", "PROTON", "MANGOHUD", "LD_PRELOAD", "SDL_",
+                "KWIN", "GAMEMODE", "ENABLE_", "DISABLE_", "vblank", "DRI_")
+TICK = os.sysconf("SC_CLK_TCK")
+# Quadra settings that change how Roblox draws
+QUADRA_KEYS = ("renderer", "refresh_rate", "presentation_mode", "opengl_swap_interval",
+               "launch_wrapper", "cpu_core_limit", "fast_flags")
+# GPU and CPU temperature sensors worth a column
+SENSORS = ("k10temp", "coretemp", "zenpower", "amdgpu", "nouveau")
+
+
+# ---- reading ------------------------------------------------------------
+def read(path, default=""):
+    try:
+        with open(path) as f:
+            return f.read().strip()
+    except OSError:
+        return default
+
+
+def run(cmd, timeout=10):
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        return (p.stdout + p.stderr).strip()
+    except (OSError, subprocess.SubprocessError) as e:
+        return f"({cmd[0]}: {e.__class__.__name__})"
+
+
+def read_mangohud(path):
+    """(frame times in ms, seconds since the log began of each frame) of a
+    MangoHud CSV: a system block, then a header that starts with
+    fps,frametime, then one row a frame."""
+    times, elapsed, col, ecol = [], [], None, None
+    for line in Path(path).read_text(errors="replace").splitlines():
+        cells = [c.strip() for c in line.split(",")]
+        if col is None:
+            if "frametime" in cells and "fps" in cells:
+                col = cells.index("frametime")
+                ecol = cells.index("elapsed") if "elapsed" in cells else None
+            continue
+        try:
+            t = float(cells[col])
+        except (IndexError, ValueError):
+            continue
+        if t <= 0:
+            continue
+        times.append(t)
+        try:
+            # nanoseconds
+            elapsed.append(float(cells[ecol]) / 1e9 if ecol is not None else None)
+        except (IndexError, ValueError):
+            elapsed.append(None)
+    return times, elapsed
+
+
+def frame_stats(times):
+    """avg FPS = frames / time; 1 % and 0.1 % low = FPS of the 99th and
+    99.9th percentile frame time; a stutter = a frame over twice the
+    median."""
+    if not times:
+        return None
+    srt = sorted(times)
+    med = statistics.median(srt)
+
+    def pct(p):
+        return srt[min(len(srt) - 1, int(len(srt) * p))]
+    return {
+        "frames": len(times),
+        "seconds": round(sum(times) / 1000.0, 1),
+        "avg_fps": round(1000.0 * len(times) / sum(times), 1),
+        "low1_fps": round(1000.0 / pct(0.99), 1),
+        "low01_fps": round(1000.0 / pct(0.999), 1),
+        "median_ms": round(med, 2),
+        "max_ms": round(srt[-1], 2),
+        "stutters": sum(1 for t in times if t > STUTTER_FACTOR * med),
+    }
+
+
+def stutter_seconds(times, elapsed):
+    """{second of the log: [frame times of the stutters in it]}."""
+    if not times:
+        return {}
+    med = statistics.median(times)
+    out, clock = {}, 0.0
+    for t, e in zip(times, elapsed):
+        clock += t / 1000.0
+        if t > STUTTER_FACTOR * med:
+            out.setdefault(int(e if e is not None else clock), []).append(round(t, 1))
+    return out
+
+
+# ---- the system, once ---------------------------------------------------
+def gpu_cards(sys_root=SYS):
+    """[(card folder, driver name)] of the graphics cards."""
+    return [(card, os.path.basename(os.path.realpath(f"{card}/device/driver")))
+            for card in sorted(glob.glob(f"{sys_root}/class/drm/card[0-9]"))]
+
+
+def cpu_policy(sys_root=SYS):
+    base = f"{sys_root}/devices/system/cpu/cpu0/cpufreq"
+    no_turbo = read(f"{sys_root}/devices/system/cpu/intel_pstate/no_turbo")
+    boost = read(f"{sys_root}/devices/system/cpu/cpufreq/boost") or \
+        {"0": "1", "1": "0"}.get(no_turbo, "")
+    return {
+        "driver": read(f"{base}/scaling_driver"),
+        "governor": read(f"{base}/scaling_governor"),
+        "epp": read(f"{base}/energy_performance_preference"),
+        "boost": boost,
+        "amd_pstate": read(f"{sys_root}/devices/system/cpu/amd_pstate/status"),
+    }
+
+
+def scx_state(sys_root=SYS):
+    state = read(f"{sys_root}/kernel/sched_ext/state", "none")
+    ops = read(f"{sys_root}/kernel/sched_ext/root/ops")
+    return f"{state} {ops}".strip()
+
+
+def game_env(pid, proc=PROC):
+    try:
+        raw = Path(f"{proc}/{pid}/environ").read_bytes()
+    except OSError:
+        return []
+    return sorted(t for t in (i.decode(errors="replace") for i in raw.split(b"\0"))
+                  if t.startswith(ENV_PREFIXES))
+
+
+def system_report():
+    parts = []
+
+    def add(title, text):
+        parts.append(f"## {title}\n{text.strip() or '(nothing)'}\n")
+    add("Raye", read("/etc/os-release").split("\n")[0] + "\n" +
+        run(["dpkg-query", "-W", "raye-base", "raye-scx", "gamemode", "mangohud",
+             "kwin-wayland", "libgl1-mesa-dri", "mesa-vulkan-drivers"]))
+    add("Kernel", run(["uname", "-r"]) + "\n" + read("/proc/cmdline"))
+    model = next((l for l in read("/proc/cpuinfo").splitlines() if l.startswith("model name")), "")
+    add("Processor", f"{model}\n{json.dumps(cpu_policy())}")
+    add("Graphics cards", run(["sh", "-c", "lspci -nnk | grep -A3 -E 'VGA|3D|Display'"]))
+    add("OpenGL", run(["glxinfo", "-B"]))
+    add("Vulkan", run(["vulkaninfo", "--summary"]))
+    for card, drv in gpu_cards():
+        dev = f"{card}/device"
+        add(f"{os.path.basename(card)} ({drv})", "\n".join(
+            f"{name}: {read(f'{dev}/{name}')}" for name in
+            ("power_dpm_force_performance_level", "pp_power_profile_mode")
+            if os.path.exists(f"{dev}/{name}")))
+    if shutil.which("nvidia-smi"):
+        add("NVIDIA", run(["nvidia-smi", "-q", "-d", "PERFORMANCE,CLOCK,POWER"]))
+    add("Power", "profile: " + run(["powerprofilesctl", "get"]) +
+        "\nplatform: " + read(f"{SYS}/firmware/acpi/platform_profile") + "\n" +
+        run(["sh", "-c", "grep -H . /sys/class/power_supply/*/online /sys/class/power_supply/*/status"]))
+    add("Game scheduler", scx_state())
+    add("GameMode", run(["gamemoded", "-s"]))
+    add("Screens", run(["kscreen-doctor", "-o"]))
+    info = run(["qdbus6", "org.kde.KWin", "/KWin", "org.kde.KWin.supportInformation"], 20)
+    add("KWin", "\n".join([l for l in info.splitlines() if any(k in l.lower() for k in (
+        "compositing", "tearing", "vrr", "adaptive", "scanout", "maxfps", "latency",
+        "renderer", "opengl", "platform", "loaded"))][:80]))
+    add("Transparent huge pages", read(f"{SYS}/kernel/mm/transparent_hugepage/enabled") +
+        " / defrag " + read(f"{SYS}/kernel/mm/transparent_hugepage/defrag"))
+    # Quadra's own choices: renderer, refresh rate it tells Roblox, present mode
+    quadra = read(os.path.expanduser("~/.config/quadra/config.toml"))
+    add("Quadra", "\n".join(l for l in quadra.splitlines() if l.split("=")[0].strip() in QUADRA_KEYS) +
+        "\n" + run(["sh", "-c", "du -sh ~/.local/share/quadra/logs ~/.cache/rosemary 2>/dev/null"]))
+    add("Shader caches", run(["sh", "-c", "du -sh ~/.cache/mesa_shader_cache* ~/.cache/nvidia ~/.nv 2>/dev/null"]))
+    return "\n".join(parts)
+
+
+# ---- every second -------------------------------------------------------
+def proc_stats(proc=PROC):
+    """{pid: (name, parent pid, cpu ticks)} of every process."""
+    out = {}
+    for entry in os.listdir(proc):
+        if not entry.isdigit():
+            continue
+        stat = read(f"{proc}/{entry}/stat")
+        end = stat.rfind(")")
+        if end < 0:
+            continue
+        fields = stat[end + 2:].split()
+        try:
+            out[int(entry)] = (stat[stat.find("(") + 1:end], int(fields[1]),
+                               int(fields[11]) + int(fields[12]))
+        except (IndexError, ValueError):
+            continue
+    return out
+
+
+def descendants(root, stats):
+    """root and every process under it, from proc_stats()."""
+    children = {}
+    for pid, (_, parent, _) in stats.items():
+        children.setdefault(parent, []).append(pid)
+    out, todo = set(), [root]
+    while todo:
+        pid = todo.pop()
+        if pid not in out:
+            out.add(pid)
+            todo += children.get(pid, [])
+    return out
+
+
+def busiest(before, after, skip, count=3):
+    """The programs, other than the game's own processes, that used the
+    most processor time between two proc_stats(): [(name, ms)]."""
+    used = {}
+    for pid, (name, _, ticks) in after.items():
+        if pid in skip:
+            continue
+        ms = (ticks - before[pid][2] if pid in before else ticks) * 1000 // TICK
+        if ms > 0:
+            used[name] = used.get(name, 0) + ms
+    return sorted(used.items(), key=lambda x: (-x[1], x[0]))[:count]
+
+
+def cpu_mhz(sys_root=SYS):
+    freqs = []
+    for f in glob.glob(f"{sys_root}/devices/system/cpu/cpu[0-9]*/cpufreq/scaling_cur_freq"):
+        value = read(f)
+        if value.isdigit():
+            freqs.append(int(value) // 1000)
+    return (round(statistics.mean(freqs)), max(freqs)) if freqs else ("", "")
+
+
+def temps(sys_root=SYS):
+    out = {}
+    for hw in sorted(glob.glob(f"{sys_root}/class/hwmon/hwmon*")):
+        name = read(f"{hw}/name")
+        value = read(f"{hw}/temp1_input")
+        if name in SENSORS and name not in out and value.isdigit():
+            out[name] = int(value) // 1000
+    return out
+
+
+def amd_gpu(sys_root=SYS):
+    """'busy% clock' of the first amdgpu card."""
+    for card, drv in gpu_cards(sys_root):
+        if drv == "amdgpu":
+            sclk = next((l.split()[1] for l in read(f"{card}/device/pp_dpm_sclk").splitlines()
+                         if l.endswith("*")), "")
+            return f"{read(f'{card}/device/gpu_busy_percent')}% {sclk}".strip()
+    return ""
+
+
+def pressure(kind, proc=PROC):
+    """'some' avg10 of /proc/pressure/<kind>."""
+    for line in read(f"{proc}/pressure/{kind}").splitlines():
+        if line.startswith("some"):
+            return line.split()[1].split("=")[1]
+    return ""
+
+
+class NvidiaWatch:
+    """One nvidia-smi for the whole run, a line a second."""
+    def __init__(self):
+        self.last, self.p = "", None
+        if shutil.which("nvidia-smi"):
+            self.p = subprocess.Popen(
+                ["nvidia-smi", "--query-gpu=utilization.gpu,clocks.gr,temperature.gpu,"
+                 "power.draw,clocks_throttle_reasons.active", "--format=csv,noheader,nounits", "-l", "1"],
+                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+            os.set_blocking(self.p.stdout.fileno(), False)
+
+    def read(self):
+        if self.p:
+            for line in self.p.stdout:
+                self.last = line.strip()
+        return self.last
+
+    def stop(self):
+        if self.p:
+            self.p.terminate()
+
+
+# ---- a run --------------------------------------------------------------
+def find_logs(folder):
+    return sorted(glob.glob(f"{folder}/*.csv"), key=os.path.getsize, reverse=True)
+
+
+def pick_log(logs):
+    """The game's log: Roblox's if there is one, else the longest."""
+    for log in logs:
+        if "roblox" in os.path.basename(log).lower():
+            return log
+    return logs[0] if logs else None
+
+
+HEADER = ["time", "cpu_avg_mhz", "cpu_max_mhz", "epp", "temps", "gpu", "nvidia",
+          "scheduler", "power", "psi_cpu", "psi_io", "psi_mem", "gamemode", "busiest"]
+
+
+def sample(prev, now, mine, nv):
+    avg, top = cpu_mhz()
+    return [
+        f"{time.time():.0f}", avg, top,
+        read(f"{SYS}/devices/system/cpu/cpu0/cpufreq/energy_performance_preference"),
+        " ".join(f"{k}={v}" for k, v in temps().items()),
+        amd_gpu(), nv.read(), scx_state(),
+        read(f"{SYS}/firmware/acpi/platform_profile"),
+        pressure("cpu"), pressure("io"), pressure("memory"),
+        "on" if os.path.exists(f"{os.environ.get('XDG_RUNTIME_DIR', '')}/raye-game-mode/active") else "off",
+        " ".join(f"{n}:{ms}ms" for n, ms in busiest(prev, now, mine)),
+    ]
+
+
+def record(cmd, minutes, out, quadra=False):
+    """Runs cmd under MangoHud and samples the system each second. For
+    Quadra only the Vulkan layer: Rosemary may run on its own bundled C
+    library, where a preloaded host library has no place."""
+    seconds = int(minutes * 60)
+    logdir = out / "mangohud"
+    logdir.mkdir(parents=True)
+    env = dict(os.environ)
+    # logging starts by itself once the game shows its first frame; no overlay
+    env["MANGOHUD_CONFIG"] = (f"autostart_log=1,log_duration={seconds},log_interval=0,"
+                              f"output_folder={logdir},no_display")
+    env["MANGOHUD"] = "1"
+    wrapped = list(cmd) if quadra else (["mangohud"] if shutil.which("mangohud") else []) + cmd
+    print(f"Starting {os.path.basename(cmd[0])}. Join a game and play normally: recording "
+          f"stops by itself {minutes:g} min after the game shows up. Ctrl+C ends it early.")
+    game = subprocess.Popen(wrapped, env=env, start_new_session=True,
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    nv = NvidiaWatch()
+    rows, env_seen, started = [], [], None
+    prev = proc_stats()
+    deadline = time.time() + seconds + 900
+    try:
+        while time.time() < deadline:
+            time.sleep(1)
+            now = proc_stats()
+            mine = descendants(game.pid, now)
+            if not env_seen:
+                env_seen = next((game_env(p) for p in sorted(mine)
+                                 if "roblox" in now.get(p, ("",))[0].lower()), [])
+            rows.append(sample(prev, now, mine, nv))
+            prev = now
+            if started is None and find_logs(logdir):
+                started = time.time()
+                print("The game is drawing: recording.")
+            if game.poll() is not None and not (mine - {game.pid}):
+                break
+            if started and time.time() > started + seconds + 3:
+                break
+    except KeyboardInterrupt:
+        print("\nStopped early.")
+    finally:
+        nv.stop()
+        with open(out / "samples.tsv", "w") as f:
+            f.write("\t".join(HEADER) + "\n")
+            f.writelines("\t".join(str(c) for c in r) + "\n" for r in rows)
+    return rows, env_seen, game
+
+
+def report(out, rows, env, log):
+    lines = [f"# raye-fps-check {out.name}\n"]
+    times, elapsed = read_mangohud(log) if log else ([], [])
+    stats = frame_stats(times)
+    if not stats:
+        lines.append("No frames were logged: the game did not start, or it draws "
+                     "through something MangoHud cannot see.\n")
+    else:
+        lines += [
+            "| frames | seconds | avg FPS | 1 % low | 0.1 % low | median ms | worst ms | stutters |",
+            "|---|---|---|---|---|---|---|---|",
+            f"| {stats['frames']} | {stats['seconds']} | {stats['avg_fps']} | {stats['low1_fps']} | "
+            f"{stats['low01_fps']} | {stats['median_ms']} | {stats['max_ms']} | {stats['stutters']} |\n",
+        ]
+        # the log's last frame was written when the file last changed
+        start = os.path.getmtime(log) - elapsed[-1] if elapsed and elapsed[-1] else None
+        by_time = {int(r[0]): r for r in rows}
+        worst = sorted(stutter_seconds(times, elapsed).items(), key=lambda x: -max(x[1]))[:15]
+        if worst:
+            lines.append("## Worst stutters, and that second\n")
+            lines.append("| at | frames (ms) | " + " | ".join(HEADER[1:]) + " |")
+            lines.append("|---" * (len(HEADER) + 1) + "|")
+            for second, frames in sorted(worst):
+                row = None
+                if start:
+                    row = next((by_time[int(start) + second + d] for d in (0, 1, -1)
+                                if int(start) + second + d in by_time), None)
+                cells = [str(c) for c in row[1:]] if row else [""] * (len(HEADER) - 1)
+                lines.append(f"| {second}s | {' '.join(map(str, frames[:6]))} | " + " | ".join(cells) + " |")
+            lines.append("")
+    if rows:
+        def col(name):
+            return [r[HEADER.index(name)] for r in rows if r[HEADER.index(name)] != ""]
+        lines.append("## Over the run\n")
+        mhz = [int(x) for x in col("cpu_avg_mhz")]
+        if mhz:
+            lines.append(f"- processor: {min(mhz)}-{max(mhz)} MHz on average across cores")
+        for name in ("scheduler", "power", "epp", "gamemode"):
+            lines.append(f"- {name}: {', '.join(sorted(set(col(name)))) or '-'}")
+        lines.append("")
+    if env:
+        lines.append("## Game environment\n\n```\n" + "\n".join(env) + "\n```\n")
+    lines.append(f"Log: {log or '-'}\n")
+    (out / "report.md").write_text("\n".join(lines))
+    return stats
+
+
+def compare(a, b):
+    def numbers(folder):
+        log = pick_log(find_logs(Path(folder) / "mangohud"))
+        return frame_stats(read_mangohud(log)[0]) if log else None
+    sa, sb = numbers(a), numbers(b)
+    if not sa or not sb:
+        print("One of the two runs has no frames.")
+        return 1
+    print(f"{'':12} {'before':>10} {'after':>10}")
+    for k in ("avg_fps", "low1_fps", "low01_fps", "median_ms", "max_ms", "stutters"):
+        print(f"{k:12} {sa[k]:>10} {sb[k]:>10}")
+    return 0
+
+
+def main(argv):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("-m", "--minutes", type=float, default=3)
+    ap.add_argument("--info", action="store_true")
+    ap.add_argument("--compare", nargs=2, metavar=("BEFORE", "AFTER"))
+    ap.add_argument("cmd", nargs=argparse.REMAINDER)
+    opts = ap.parse_args(argv)
+    if opts.compare:
+        return compare(*opts.compare)
+    out = Path.home() / "raye-fps-check" / time.strftime("%Y%m%d-%H%M%S")
+    out.mkdir(parents=True)
+    (out / "system.txt").write_text(system_report())
+    if opts.info:
+        print(f"Written: {out / 'system.txt'}")
+        return 0
+    cmd = [c for c in opts.cmd if c != "--"]
+    if not cmd:
+        quadra = os.path.expanduser(QUADRA)
+        if not os.path.exists(quadra):
+            print("Quadra is not installed (Store > Quadra); or name the game: raye-fps-check -- COMMAND")
+            return 2
+        if run(["pgrep", "-f", "org.quadrahq.Quadra"]):
+            print("Quadra is already open: close it and Roblox, then run this again.")
+            return 2
+        cmd = [quadra]
+    rows, env, game = record(cmd, opts.minutes, out, quadra=not opts.cmd)
+    stats = report(out, rows, env, pick_log(find_logs(out / "mangohud")))
+    if stats:
+        print(f"avg {stats['avg_fps']} FPS, 1 % low {stats['low1_fps']}, "
+              f"0.1 % low {stats['low01_fps']}, {stats['stutters']} stutters")
+    print(f"Report: {out / 'report.md'}")
+    if game.poll() is None:
+        print("The game is still open; close it when you are done.")
+    return 0
+
+
+if __name__ == "__main__":
+    signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+    sys.exit(main(sys.argv[1:]))

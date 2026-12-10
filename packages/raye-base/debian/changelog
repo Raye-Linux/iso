@@ -1,3 +1,12 @@
+raye-base (1.0.21) resolute; urgency=medium
+
+  * Boot menu: other Linux systems on the PC are listed again when os-prober
+    cannot read them (btrfs with subvolumes: Fedora, openSUSE, another Raye).
+    Their entry starts their own boot loader, signed shim first; the menu
+    opens for 3 seconds when there is a choice.
+
+ -- techoraye <190692880+techoraye@users.noreply.github.com>  Thu, 10 Dec 2026 13:35:00 +0000
+
 raye-base (1.0.20) resolute; urgency=medium
 
   * Games: the cursor no longer grows when the mouse moves fast while a game

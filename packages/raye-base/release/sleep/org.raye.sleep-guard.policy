@@ -10,12 +10,16 @@
     <description xml:lang="de">Energie sparen wieder aktivieren</description>
     <description xml:lang="pt_BR">Reativar a suspensão</description>
     <description xml:lang="it">Riattiva la sospensione</description>
+    <description xml:lang="ru">Снова включить спящий режим</description>
+    <description xml:lang="uk">Знову ввімкнути режим сну</description>
     <message>Turning sleep back on needs your password</message>
     <message xml:lang="fr">Réactiver la mise en veille demande votre mot de passe</message>
     <message xml:lang="es">Para volver a activar la suspensión se necesita tu contraseña</message>
     <message xml:lang="de">Zum Reaktivieren von „Energie sparen“ ist Ihr Kennwort erforderlich</message>
     <message xml:lang="pt_BR">Reativar a suspensão exige sua senha</message>
     <message xml:lang="it">Per riattivare la sospensione serve la tua password</message>
+    <message xml:lang="ru">Для повторного включения спящего режима требуется ваш пароль</message>
+    <message xml:lang="uk">Для повторного ввімкнення режиму сну потрібен ваш пароль</message>
     <defaults>
       <allow_any>auth_admin</allow_any>
       <allow_inactive>auth_admin</allow_inactive>

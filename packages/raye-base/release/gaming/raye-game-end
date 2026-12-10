@@ -7,7 +7,7 @@ set -u
 . "${RAYE_GAME_LIB:-/usr/lib/raye/gaming/game-mode.sh}"
 if [ -r "$runtime/effects" ]; then
     while read -r effect; do
-        listed "$pausable" "$effect" && kwin loadEffect s "$effect" >/dev/null 2>&1
+        listed "$pausable $cursor_effects" "$effect" && kwin loadEffect s "$effect" >/dev/null 2>&1
     done < "$runtime/effects"
 fi
 [ -e "$runtime/scheduler" ] &&

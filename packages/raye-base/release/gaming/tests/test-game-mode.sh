@@ -269,9 +269,24 @@ expect "end: the game scheduler stops" has "$log" "systemctl --no-ask-password s
 expect "end: nothing is left behind" test ! -e "$xrt/raye-game-mode/effects"
 expect "end: Settings no longer says on now" test ! -e "$xrt/raye-game-mode/active"
 
+# the cursor that grows when the mouse moves fast: never in a game
+printf 'shakecursor\nraye_windows\n' > "$work/kwin"
+run_start
+expect "start: the cursor no longer grows when the mouse moves fast" eval '! grep -qx shakecursor "$work/kwin"'
+run_end
+expect "end: the growing cursor comes back" grep -qx shakecursor "$work/kwin"
+printf 'shakecursor\n' > "$work/kwin"
+printf 'effects=false\n' > "$conf"
+run_start
+expect "start: the growing cursor stops even with effects kept" eval '! grep -qx shakecursor "$work/kwin"'
+run_end
+expect "end: and comes back" grep -qx shakecursor "$work/kwin"
+rm "$conf"
+
 printf 'raye_windows\n' > "$work/kwin"
 run_start; run_end
 expect "end: an effect that was off before stays off" eval '! grep -qx blur "$work/kwin"'
+expect "end: the growing cursor stays off if it was off" eval '! grep -qx shakecursor "$work/kwin"'
 printf 'blur\ncontrast\n' > "$work/kwin"
 printf 'effects=false\nscheduler=false\n' > "$conf"
 run_start

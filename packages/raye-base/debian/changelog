@@ -1,3 +1,11 @@
+raye-base (1.0.20) resolute; urgency=medium
+
+  * Games: the cursor no longer grows when the mouse moves fast while a game
+    runs. KDE's "shake to find the pointer" took a quick flick for someone
+    looking for the cursor; it pauses in every game and comes back after.
+
+ -- techoraye <190692880+techoraye@users.noreply.github.com>  Thu, 10 Dec 2026 12:00:00 +0000
+
 raye-base (1.0.19) resolute; urgency=medium
 
   * Games: the game scheduler stays in its performance mode. Its automatic

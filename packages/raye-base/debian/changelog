@@ -4,7 +4,14 @@ raye-base (1.0.25) resolute; urgency=medium
     its first start no longer downloads two Windows 7 service packs to
     take one file out of them, a file FL Studio never uses.
 
- -- techoraye <techoraye@users.noreply.github.com>  Thu, 11 Dec 2026 05:00:00 +0000
+ -- techoraye <techoraye@users.noreply.github.com>  Fri, 11 Dec 2026 12:00:00 +0000
+
+raye-base (1.0.24.1) resolute; urgency=medium
+
+  * Raye Linux 2.0: Settings › About, the sign-in screen and apt's software
+    sources say "Raye Linux 2.0".
+
+ -- techoraye <techoraye@users.noreply.github.com>  Fri, 11 Dec 2026 11:34:20 +0000
 
 raye-base (1.0.24) resolute; urgency=medium
 

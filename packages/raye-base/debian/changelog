@@ -6,6 +6,7 @@ raye-base (1.0.24) resolute; urgency=medium
   * Raye Linux 2.0 Beta: Settings › About, the login screen and apt's
     software sources now say "Raye Linux 2.0 Beta" on the Dev, Beta and
     Public Beta channels.
+  * raye-fps-check is removed.
 
  -- techoraye <techoraye@users.noreply.github.com>  Thu, 11 Dec 2026 03:00:00 +0000
 

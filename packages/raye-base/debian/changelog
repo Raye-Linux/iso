@@ -1,3 +1,63 @@
+raye-base (1.0.23) resolute; urgency=medium
+
+  * New raye-fps-check: measures how smoothly a game runs. With no options
+    it starts Quadra and records 3 minutes of Roblox; "raye-fps-check -- CMD"
+    does the same for any game. It writes average FPS, 1 % and 0.1 % lows,
+    the stutters, and what the PC was doing in each stutter's second
+    (processor speed, temperatures, game scheduler, power mode, the busiest
+    other programs) to ~/raye-fps-check. MangoHud records with its overlay
+    hidden, only for that game; nothing stays on.
+
+ -- techoraye <190692880+techoraye@users.noreply.github.com>  Thu, 10 Dec 2026 23:59:00 +0000
+
+raye-base (1.0.22) resolute; urgency=medium
+
+  * apt update no longer ends with "Skipping acquire of configured file
+    'main/binary-i386/Packages' ... mozilla": Firefox's source now names
+    amd64, the only architecture Raye uses from Mozilla's archive. i386
+    stays on for Steam and Wine.
+
+ -- techoraye <190692880+techoraye@users.noreply.github.com>  Thu, 10 Dec 2026 14:00:00 +0000
+
+raye-base (1.0.21) resolute; urgency=medium
+
+  * Boot menu: other Linux systems on the PC are listed again when os-prober
+    cannot read them (btrfs with subvolumes: Fedora, openSUSE, another Raye).
+    Their entry starts their own boot loader, signed shim first; the menu
+    opens for 3 seconds when there is a choice.
+
+ -- techoraye <190692880+techoraye@users.noreply.github.com>  Thu, 10 Dec 2026 13:35:00 +0000
+
+raye-base (1.0.20) resolute; urgency=medium
+
+  * Games: the cursor no longer grows when the mouse moves fast while a game
+    runs. KDE's "shake to find the pointer" took a quick flick for someone
+    looking for the cursor; it pauses in every game and comes back after.
+
+ -- techoraye <190692880+techoraye@users.noreply.github.com>  Thu, 10 Dec 2026 12:00:00 +0000
+
+raye-base (1.0.19) resolute; urgency=medium
+
+  * Games: the game scheduler stays in its performance mode. Its automatic
+    mode read a game held back by the graphics card as a light load and
+    moved to power saving after a few minutes (Roblox down to 20 FPS).
+  * Screen recordings are made in MP4/H.264 by default, on the graphics card
+    when it can: WebM/VP9 is encoded on the processor and a long recording
+    could stay on "Finishing the Recording" for hours.
+
+ -- techoraye <190692880+techoraye@users.noreply.github.com>  Thu, 10 Dec 2026 11:45:00 +0000
+
+raye-base (1.0.18) resolute; urgency=medium
+
+  * Raye Community is no longer installed on every PC: the Store offers it.
+    A PC that has it keeps it.
+  * Restore points: the first boot sets them up before Snapper starts, so the
+    first one is really made.
+  * Live session: its disk check runs at idle priority and the Windows
+    programs space is not prepared there, so the installer stays responsive.
+
+ -- techoraye <190692880+techoraye@users.noreply.github.com>  Wed, 09 Dec 2026 23:30:00 +0000
+
 raye-base (1.0.17) resolute; urgency=medium
 
   * Network: use BBRv3 on kernels that have it (Raye 7.3); older kernels

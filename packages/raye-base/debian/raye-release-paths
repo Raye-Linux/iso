@@ -154,6 +154,7 @@ raye-system  release/grub/raye-graphics-ok.service usr/lib/systemd/system/raye-g
 raye-system  release/grub/raye-graphics-trial.service usr/lib/systemd/system/raye-graphics-trial.service
 raye-system  ?release/grub/30_raye_windows       etc/grub.d/30_raye_windows
 raye-system  release/grub/31_raye_menu_wait      etc/grub.d/31_raye_menu_wait
+raye-system  release/grub/32_raye_other_systems  etc/grub.d/32_raye_other_systems
 raye-system  release/grub/raye-update-grub       usr/sbin/update-grub  divert
 raye-system  release/grub/raye-grub-titles       usr/libexec/raye-grub-titles
 raye-system  release/grub/raye-boot-ok.service   usr/lib/systemd/system/raye-boot-ok.service  no-start
@@ -171,6 +172,7 @@ raye-system  ?release/recovery/raye-recovery-boot.service usr/lib/systemd/system
 
 # "Scanning and repairing drive" (GP-3).
 raye-system  release/fsck/systemd-fsck@.service.d  usr/lib/systemd/system/systemd-fsck@.service.d
+raye-system  release/boot/casper-md5check.service.d/raye-idle.conf  usr/lib/systemd/system/casper-md5check.service.d/raye-idle.conf
 raye-system  release/fsck/raye-fsck-message        usr/libexec/raye-fsck-message
 
 # Boot trim (KP-4): presets, unit drop-ins, initramfs settings.
@@ -271,6 +273,7 @@ raye-gaming  release/gaming/50-raye-game-scheduler.rules        usr/share/polkit
 # Raye Proton itself is its own package (packages/raye-proton, GE-Proton
 # built by Raye), pulled in by raye-gaming; its benchmark stays here
 raye-gaming  release/proton/raye-proton-bench                  usr/bin/raye-proton-bench
+raye-gaming  release/gaming/raye-fps-check                     usr/bin/raye-fps-check
 raye-gaming  release/proton/tools.tsv                          usr/share/raye/proton-bench/tools.tsv
 
 # ---------------------------------------------------------------- desktop

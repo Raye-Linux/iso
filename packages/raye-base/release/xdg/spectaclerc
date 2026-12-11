@@ -1,0 +1,5 @@
+# Raye: screen recordings in MP4/H.264 by default (encoded on the graphics card
+# when it can). Spectacle's WebM/VP9 is encoded on the processor and a long
+# recording could stay on "Finishing the Recording" for hours. Not locked.
+[VideoSave]
+preferredVideoFormat=2

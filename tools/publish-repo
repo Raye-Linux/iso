@@ -356,7 +356,7 @@ def keep_retired(new, out, conf, chosen, budget=None, now=None):
     young = {rel for rel, _, _ in candidates}
     for rel, src, at in candidates:
         size = src.stat().st_size
-        if size >= rp.GITHUB_FILE_LIMIT:
+        if rp.stays_on_r2(rel, size):
             size = 0   # R2 only: the GitHub copy does not carry it
         if size > room:
             pruned.append(rel)

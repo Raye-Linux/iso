@@ -1,0 +1,150 @@
+#!/bin/sh
+# The other Linux systems of the PC, in Raye's boot menu.
+#
+# os-prober (30_os-prober) finds a Linux by reading its root for kernels.
+# On btrfs with subvolumes (Raye, Fedora, openSUSE...) it finds nothing,
+# and a Raye installed next to such a system dropped it from every menu
+# (install test 5, D6). Every one of those systems keeps its own boot
+# loader on an EFI partition: the entry here starts that loader, which
+# shows the system's own menu, its own kernels and its own options.
+#
+# - Windows is left to os-prober, and so is any system os-prober found.
+# - Raye's own loader (EFI/ubuntu on the EFI partition mounted on
+#   /boot/efi) is not listed; another Raye on another EFI partition is.
+# - A signed shim is preferred: with Secure Boot on, shim checks the
+#   other system's loader the same way the firmware would.
+# - Nothing is written anywhere: the other EFI partitions are mounted
+#   read-only for the time of the scan, and only when nothing has them.
+# - GRUB_DISABLE_OS_PROBER=true turns this off too.
+set -e
+
+[ "${GRUB_DISABLE_OS_PROBER:-false}" = true ] && exit 0
+[ -d "${RAYE_OTHER_EFI:-/sys/firmware/efi}" ] || exit 0
+
+ESP_TYPE=c12a7328-f81f-11d2-ba4b-00a0c93ec93b
+parts=$(lsblk -rnpo NAME,PARTTYPE,FSTYPE,UUID,LABEL 2>/dev/null) || exit 0
+own=$(findmnt -no SOURCE /boot/efi 2>/dev/null || true)
+
+work=$(mktemp -d)
+mounted=
+cleanup() {
+    for m in $mounted; do umount "$m" 2>/dev/null || true; done
+    rm -rf "$work"
+}
+trap cleanup EXIT INT TERM
+
+# where the files of an EFI partition can be read
+esp_dir() {
+    if [ -n "${RAYE_OTHER_ESPS:-}" ]; then
+        echo "$RAYE_OTHER_ESPS/${1##*/}"
+        return
+    fi
+    at=$(findmnt -rno TARGET -S "$1" 2>/dev/null | head -n 1)
+    if [ -n "$at" ]; then
+        echo "$at"
+        return
+    fi
+    at=$work/${1##*/}
+    mkdir -p "$at"
+    mount -t vfat -o ro,nodev,nosuid,noexec "$1" "$at" 2>/dev/null || return 1
+    mounted="$mounted $at"
+    echo "$at"
+}
+
+# the label of the partition with this UUID (lsblk escapes spaces)
+label_of() {
+    printf '%s\n' "$parts" | awk -v u="$1" '$4 == u { print $5; exit }'
+}
+
+pretty() { # folder on the EFI partition, the partition's files
+    case $1 in
+        ubuntu)
+            # Raye's folder is "ubuntu" too: its boot partition says which
+            u=$(sed -n 's/^search\.fs_uuid \([^ ]*\) .*/\1/p' "$2/EFI/$1/grub.cfg" 2>/dev/null | head -n 1)
+            case $(label_of "$u") in
+                raye*) echo "Raye Linux" ;;
+                *) echo "Ubuntu" ;;
+            esac ;;
+        fedora) echo "Fedora" ;;
+        opensuse) echo "openSUSE" ;;
+        debian) echo "Debian" ;;
+        arch|GRUB) echo "Arch Linux" ;;
+        manjaro) echo "Manjaro" ;;
+        endeavouros) echo "EndeavourOS" ;;
+        pop) echo "Pop!_OS" ;;
+        neon) echo "KDE neon" ;;
+        elementary) echo "elementary OS" ;;
+        nixos) echo "NixOS" ;;
+        gentoo) echo "Gentoo" ;;
+        rocky) echo "Rocky Linux" ;;
+        almalinux) echo "AlmaLinux" ;;
+        centos) echo "CentOS" ;;
+        kali) echo "Kali Linux" ;;
+        zorin) echo "Zorin OS" ;;
+        *) echo "$1" ;;
+    esac
+}
+
+key() { printf '%s' "$1" | tr 'A-Z' 'a-z' | tr -cd 'a-z0-9'; }
+
+found=$work/found
+: > "$found"
+printf '%s\n' "$parts" | while read -r node type fs uuid label; do
+    [ "$type" = "$ESP_TYPE" ] && [ "$fs" = vfat ] && [ -n "$uuid" ] || continue
+    dir=$(esp_dir "$node") || continue
+    [ -d "$dir/EFI" ] || continue
+    for sub in "$dir"/EFI/*/; do
+        [ -d "$sub" ] || continue
+        name=${sub%/}
+        name=${name##*/}
+        case $name in BOOT|Boot|boot|Microsoft) continue ;; esac
+        [ "$node" = "$own" ] && [ "$name" = ubuntu ] && continue
+        loader=
+        for f in shimx64.efi shim.efi grubx64.efi; do
+            if [ -f "$sub$f" ]; then loader=$f; break; fi
+        done
+        [ -n "$loader" ] || continue
+        title=$(pretty "$name" "$dir")
+        [ "$title" = "Raye Linux" ] && title="Raye Linux (other)"
+        printf '%s\t%s\t%s\t%s\n' "$uuid" "$name" "$loader" "$title" >> "$found"
+    done
+done
+[ -s "$found" ] || exit 0
+
+# what os-prober already lists is not listed twice
+known=$(os-prober 2>/dev/null | awk -F: '$4 == "linux" { print $3 }' || true)
+
+added=
+while IFS="$(printf '\t')" read -r uuid name loader title; do
+    k=$(key "$title")
+    k=${k%other}
+    skip=
+    for s in $known; do
+        s=$(key "$s")
+        [ -n "$s" ] || continue
+        case $k in "$s"*) skip=1 ;; esac
+        case $s in "$k"*) skip=1 ;; esac
+    done
+    [ -z "$skip" ] || continue
+    echo "Found $title on an EFI partition ($uuid)" >&2
+    class=$(key "${title%% *}")
+    cat <<GRUB
+menuentry '$title' --class $class --class gnu-linux --class os \$menuentry_id_option 'raye-other-$uuid-$name' {
+	insmod part_gpt
+	insmod fat
+	search --no-floppy --fs-uuid --set=root $uuid
+	chainloader /EFI/$name/$loader
+}
+GRUB
+    added=1
+done < "$found"
+
+# a hidden menu (50-raye.cfg) opens for 3 seconds when there is a choice,
+# unless the wait was set by hand
+if [ -n "$added" ] && [ "${GRUB_TIMEOUT:-}" = 0 ]; then
+    cat <<'GRUB'
+set timeout_style=menu
+if [ "${timeout}" = 0 ]; then set timeout=3; fi
+GRUB
+fi
+exit 0

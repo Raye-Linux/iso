@@ -179,7 +179,8 @@ def as_user():
 
 def theme_colors_dir():
     for cand in (os.environ.get("RAYE_THEME_COLORS"),
-                 str(RAYE_BASE.parents[2] / "theme" / "colors"),
+                 # the theme repo next to this tree (absent in the package build tree)
+                 str(RAYE_BASE.parents[2] / "theme" / "colors") if len(RAYE_BASE.parents) > 2 else None,
                  "/usr/share/color-schemes"):
         if cand and os.path.isfile(os.path.join(cand, "RayeNight.colors")):
             return cand

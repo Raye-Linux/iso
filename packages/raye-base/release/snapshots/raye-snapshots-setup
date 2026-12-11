@@ -44,5 +44,11 @@ if [ -z "$root" ]; then
     systemctl enable raye-snapshots-daily.timer snapper-cleanup.timer 2>/dev/null || true
 fi
 
+# a snapperd started before this script keeps the list it read then (empty):
+# have it read the new config
+if [ -z "$root" ]; then
+    systemctl try-restart snapperd.service 2>/dev/null || true
+fi
+
 mkdir -p "$(dirname "$stamp")"
 : > "$stamp"

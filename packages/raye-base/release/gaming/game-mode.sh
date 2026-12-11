@@ -20,6 +20,10 @@ runtime=$xrt/raye-game-mode
 conf=${RAYE_GAME_CONF:-${XDG_CONFIG_HOME:-$HOME/.config}/raye/game-mode.conf}
 # the compositor's blur and see-through backgrounds
 pausable=${RAYE_GAME_EFFECTS:-blur contrast}
+# the cursor that grows when the mouse moves fast (KDE's "shake to find"):
+# in a game a quick flick is aiming, not someone looking for the pointer,
+# so it pauses in every game whatever "effects" says
+cursor_effects=${RAYE_GAME_CURSOR_EFFECTS:-shakecursor}
 statedir=${RAYE_GAME_STATE:-${XDG_STATE_HOME:-$HOME/.local/state}/raye/game-mode}
 
 read_conf() {

@@ -1,3 +1,11 @@
+raye-base (1.0.25) resolute; urgency=medium
+
+  * FL Studio installs about 1.4 GB lighter and several minutes faster:
+    its first start no longer downloads two Windows 7 service packs to
+    take one file out of them, a file FL Studio never uses.
+
+ -- techoraye <techoraye@users.noreply.github.com>  Thu, 11 Dec 2026 05:00:00 +0000
+
 raye-base (1.0.24) resolute; urgency=medium
 
   * Windows programs: a program's own .raye-windows.conf can say

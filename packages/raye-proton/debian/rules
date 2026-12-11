@@ -30,6 +30,8 @@ override_dh_auto_install:
 	tar -C $(TOOLS) --no-same-owner -xzf $(UP)/raye-proton.tar.gz
 	test -x $(TOOLS)/raye-proton/proton
 	sh raye/raye-proton-name $(TOOLS)/raye-proton
+	# Direct3D on OpenGL on GPUs DXVK cannot use (Proton reads it before each game)
+	install -m 644 raye/user_settings.py $(TOOLS)/raye-proton/user_settings.py
 	tar -C $(PKG)/usr/share/doc/raye-proton --no-same-owner -xzf $(UP)/raye-proton-licenses.tar.gz
 	mv $(PKG)/usr/share/doc/raye-proton/raye-proton-licenses $(PKG)/usr/share/doc/raye-proton/licenses
 	install -m 755 raye/raye-proton-setup raye/raye-proton-default $(PKG)/usr/libexec/

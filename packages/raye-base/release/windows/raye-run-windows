@@ -23,7 +23,8 @@
 #
 # Programs run on raye-wine, Raye's own build of the layer in
 # /opt/raye-wine. It brings Mono and Gecko itself, and raye-wine-gpu tells
-# whether Direct3D can use Vulkan on this computer. engine=system in
+# whether Direct3D can use Vulkan on this computer; direct3d=opengl (or
+# vulkan) in windows.conf or in a space's .raye-windows.conf forces it. engine=system in
 # /etc/raye/windows.conf or ~/.config/raye/windows.conf (or
 # RAYE_WINDOWS_ENGINE=system) picks another Wine on the PATH instead, when
 # there is one. debug=on there (or RAYE_WINDOWS_DEBUG=on) lets Wine and
@@ -136,11 +137,6 @@ if [ "$engine" = raye ]; then
     PATH=$raye_wine/bin:$PATH
     WINESERVER=$raye_wine/bin/wineserver
     export WINESERVER
-    # read, never run: only these two answers are taken
-    gpu=$("$raye_wine/bin/raye-wine-gpu" --env 2>/dev/null)
-    gpu_overrides=$(printf '%s\n' "$gpu" |
-        sed -n "s/^RAYE_WINE_OVERRIDES='\([A-Za-z0-9_.,;=-]*\)'\$/\1/p" | tail -n 1)
-    printf '%s\n' "$gpu" | grep -qx 'DXVK_ENABLE_NVAPI=1' && export DXVK_ENABLE_NVAPI=1
 fi
 # winetricks lives here, off everyone's PATH; it finds "wine" above
 PATH=$PATH:${RAYE_WINDOWS_BIN:-/usr/lib/raye/windows/bin}
@@ -265,6 +261,17 @@ export WINEPREFIX="${XDG_DATA_HOME:-$HOME/.local/share}/raye/windows/$slug"
 if [ -n "$space" ] && [ ! -d "$WINEPREFIX/drive_c" ]; then
     echo "raye-run-windows: there is no space $space" >&2
     exit 3
+fi
+# Direct3D on Vulkan or on OpenGL, as raye-wine-gpu says for this GPU and
+# for this space (direct3d= in its .raye-windows.conf); a raye-wine older
+# than --space is asked without it. Read, never run: only these two
+# answers are taken
+if [ "$engine" = raye ]; then
+    gpu=$("$raye_wine/bin/raye-wine-gpu" --env --space "$WINEPREFIX" 2>/dev/null)
+    [ -n "$gpu" ] || gpu=$("$raye_wine/bin/raye-wine-gpu" --env 2>/dev/null)
+    gpu_overrides=$(printf '%s\n' "$gpu" |
+        sed -n "s/^RAYE_WINE_OVERRIDES='\([A-Za-z0-9_.,;=-]*\)'\$/\1/p" | tail -n 1)
+    printf '%s\n' "$gpu" | grep -qx 'DXVK_ENABLE_NVAPI=1' && export DXVK_ENABLE_NVAPI=1
 fi
 
 stop_space() {

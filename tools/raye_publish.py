@@ -120,6 +120,8 @@ POOL_SUFFIXES = (".deb", ".dsc", ".tar.gz", ".tar.xz", ".tar.bz2", ".tar.zst",
 FILE_LIMIT = 2 * 1000 * 1000 * 1000   # no package file this big, on any mirror
 GITHUB_FILE_LIMIT = 100 * 1000 * 1000 # GitHub refuses a file this big: such a package stays on R2
 TREE_LIMIT = 1000 * 1000 * 1000       # the GitHub Pages copy stays under 1 GB
+R2_ONLY_POOLS = ("raye-wine",)        # Raye WinLayer: its big packages stay on R2 only
+R2_ONLY_MIN = 10 * 1000 * 1000        # from this size, for the folders above
 SECRET_MARKERS = (b"PRIVATE KEY BLOCK-----", b"PRIVATE KEY-----",
                   b"OPENSSH PRIVATE KEY", b"R2_SECRET_ACCESS_KEY")
 SECRET_PARTS = {"private-keys-v1.d", "openpgp-revocs.d", "pubring.kbx", "trustdb.gpg",
@@ -171,23 +173,34 @@ def channel_suites(suite):
 
 
 def r2_only(tree):
-    """The package files GitHub cannot hold (100 MB or more), relative to
-    the tree: the GitHub Pages copy leaves them out, R2 keeps them. A PC
-    reads R2 first; while R2 is down, only these few fail to download."""
+    """The package files the GitHub copy leaves out (stays_on_r2), relative
+    to the tree: R2 keeps them. A PC reads R2 first; while R2 is down,
+    only these few fail to download."""
     tree = pathlib.Path(tree)
     pool = tree / "pool"
     if not pool.is_dir():
         return []
-    return sorted(p.relative_to(tree).as_posix() for p in pool.rglob("*")
-                  if p.is_file() and p.stat().st_size >= GITHUB_FILE_LIMIT)
+    return sorted(rel for rel, size in _files(tree) if stays_on_r2(rel, size))
+
+
+def stays_on_r2(rel, size):
+    """True for a pool file the GitHub Pages copy leaves out: 100 MB or more,
+    or one of Raye WinLayer's big packages (R2_ONLY_POOLS, R2_ONLY_MIN)."""
+    parts = rel.split("/")
+    if parts[0] != "pool":
+        return False
+    return size >= GITHUB_FILE_LIMIT or (size >= R2_ONLY_MIN and len(parts) > 3
+                                         and parts[3] in R2_ONLY_POOLS)
+
+
+def _files(tree):
+    tree = pathlib.Path(tree)
+    return [(p.relative_to(tree).as_posix(), p.stat().st_size) for p in tree.rglob("*") if p.is_file()]
 
 
 def github_size(tree):
     """What the GitHub Pages copy of the tree weighs: the tree without r2_only()."""
-    tree = pathlib.Path(tree)
-    return sum(p.stat().st_size for p in tree.rglob("*")
-               if p.is_file() and not (p.stat().st_size >= GITHUB_FILE_LIMIT
-                                       and p.relative_to(tree).parts[0] == "pool"))
+    return sum(size for rel, size in _files(tree) if not stays_on_r2(rel, size))
 
 
 def audit_channels(tree, conf, keyring=None):
@@ -233,7 +246,7 @@ def audit_tree(tree, suite, keyring=KEYRING, signed=True):
         if not path.is_file():
             continue
         size = path.stat().st_size
-        if not (size >= GITHUB_FILE_LIMIT and rel.startswith("pool/")):
+        if not stays_on_r2(rel, size):
             total += size   # what the GitHub copy weighs: r2_only() stays out of it
         if low.endswith((".iso", ".img", ".qcow2")) or ".iso." in parts[-1]:
             problems.append(f"{rel}: an image file name")

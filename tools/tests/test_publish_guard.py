@@ -263,3 +263,61 @@ class LargePackageTests(unittest.TestCase):
         self.assertIn(f'rm -f "$work"/{big[0]}', job)
         self.assertIn("-size +99999999c", job)
         self.assertLess(job.index("rm -f"), job.index("git push"))   # dropped before the push
+
+
+@unittest.skipIf(missing, f"missing {', '.join(missing)}")
+class WinLayerOnR2Tests(unittest.TestCase):
+    """Raye WinLayer's big packages (pool/.../raye-wine/) stay on R2 only,
+    whatever their size, so the GitHub Pages copy stays under 1 GB; its
+    small ones, and every other package, still go to both."""
+
+    setUpClass = classmethod(GuardTests.setUpClass.__func__)
+    tearDownClass = classmethod(GuardTests.tearDownClass.__func__)
+
+    def setUp(self):
+        self.work = pathlib.Path(tempfile.mkdtemp(dir=self.tmp))
+        debs = self.work / "debs"
+        debs.mkdir()
+        payload = os.urandom(300_000).hex()
+        names = {"wine": make_deb(debs, "raye-wine", "1.0", payload=payload),
+                 "compat": make_deb(debs, "raye-wine-compat", "1.0"),
+                 "other": make_deb(debs, "raye-demo", "1.0", payload=payload)}
+        self.out = self.work / "apt"
+        for suite in reversed(pr.channel_suites(self.conf)):
+            pr.build(sorted(debs.glob("*.deb")), self.out, pr.with_suite(self.conf, suite),
+                     keyring=self.keyring)
+        self.rel = {k: next((self.out / "pool").rglob(v.name)).relative_to(self.out).as_posix()
+                    for k, v in names.items()}
+        self.min = rp.R2_ONLY_MIN
+        rp.R2_ONLY_MIN = (self.out / self.rel["wine"]).stat().st_size
+
+    def tearDown(self):
+        rp.R2_ONLY_MIN = self.min
+
+    def test_a_big_winlayer_package_stays_on_r2(self):
+        self.assertEqual(rp.r2_only(self.out), [self.rel["wine"]])
+
+    def test_a_big_winlayer_package_does_not_count_against_the_github_copy(self):
+        size = (self.out / self.rel["wine"]).stat().st_size
+        with_it = sum(p.stat().st_size for p in self.out.rglob("*") if p.is_file())
+        self.assertEqual(rp.github_size(self.out), with_it - size)
+        rp.TREE_LIMIT, limit = rp.github_size(self.out) + 1, rp.TREE_LIMIT
+        try:
+            self.assertEqual(rp.audit_tree(self.out, self.conf["SUITE"], self.keyring), [])
+        finally:
+            rp.TREE_LIMIT = limit
+
+    def test_small_winlayer_and_other_packages_go_to_github(self):
+        r2 = rp.r2_only(self.out)
+        self.assertNotIn(self.rel["compat"], r2)
+        self.assertNotIn(self.rel["other"], r2)
+
+    def test_the_github_job_drops_the_winlayer_package(self):
+        job = pg.apt_job(self.conf, self.out, "today", rp.r2_only(self.out))
+        self.assertIn(f'rm -f "$work"/{self.rel["wine"]}', job)
+        self.assertEqual(job.count('rm -f "$work"/'), 1)
+
+    def test_a_retired_winlayer_package_needs_no_github_room(self):
+        self.assertTrue(rp.stays_on_r2(self.rel["wine"], rp.R2_ONLY_MIN))
+        self.assertFalse(rp.stays_on_r2(self.rel["other"], rp.R2_ONLY_MIN))
+        self.assertFalse(rp.stays_on_r2("dists/resolute/raye-wine/x", rp.GITHUB_FILE_LIMIT))

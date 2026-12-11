@@ -3,6 +3,9 @@ raye-base (1.0.24) resolute; urgency=medium
   * Windows programs: a program's own .raye-windows.conf can say
     direct3d=opengl or vulkan; the launcher tells raye-wine-gpu which
     program's space it starts, and still works with an older raye-wine.
+  * Raye Linux 2.0 Beta: Settings › About, the login screen and apt's
+    software sources now say "Raye Linux 2.0 Beta" on the Dev, Beta and
+    Public Beta channels.
 
  -- techoraye <techoraye@users.noreply.github.com>  Thu, 11 Dec 2026 03:00:00 +0000
 

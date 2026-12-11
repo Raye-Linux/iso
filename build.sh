@@ -782,12 +782,12 @@ make_iso() {
     fi
 
     say "Packing the squashfs (this is the slow part)"
-    # SQUASHFS_COMP: xz with the x86 filter by default, the smallest image;
-    # SQUASHFS_PROCS: xz with a 1 MiB dictionary needs far more memory per
-    # thread than zstd, so the thread count stays a setting
+    # SQUASHFS_COMP: zstd 22 by default; xz is 5 % smaller but the live
+    # system reads it so slowly that it takes minutes to reach the desktop
+    # SQUASHFS_PROCS: the thread count stays a setting
     # shellcheck disable=SC2086
     mksquashfs "$root" "$iso/casper/filesystem.squashfs" \
-        ${SQUASHFS_COMP:--comp xz -Xbcj x86 -Xdict-size 100% -b 1M} \
+        ${SQUASHFS_COMP:--comp zstd -Xcompression-level 22 -b 1M} \
         -noappend -quiet -mem 1G -processors "${SQUASHFS_PROCS:-3}"
 
     echo "Raye Linux $version - amd64 ($stamp)" > "$iso/.disk/info"

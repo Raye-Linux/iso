@@ -1,3 +1,10 @@
+raye-base (1.0.24.1) resolute; urgency=medium
+
+  * Raye Linux 2.0: Settings › About, the sign-in screen and apt's software
+    sources say "Raye Linux 2.0".
+
+ -- techoraye <techoraye@users.noreply.github.com>  Fri, 11 Dec 2026 11:34:20 +0000
+
 raye-base (1.0.24) resolute; urgency=medium
 
   * Windows programs: a program's own .raye-windows.conf can say

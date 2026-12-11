@@ -1,7 +1,7 @@
-PRETTY_NAME="Raye Linux 2.0 Beta"
+PRETTY_NAME="Raye Linux 2.0"
 NAME="Raye Linux"
 VERSION_ID="2.0"
-VERSION="2.0 Beta"
+VERSION="2.0"
 VERSION_CODENAME=resolute
 ID=raye
 ID_LIKE="ubuntu debian"

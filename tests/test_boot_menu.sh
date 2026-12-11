@@ -91,7 +91,7 @@ ISO=
 
 # the entries of the live menu, and the icon each one would need the day
 # the theme is turned back on (the two "Try" entries have none drawn yet)
-ENTRIES=$'This USB stick was not written correctly\nTry Raye Linux without installing\nInstall Raye Linux\nSafe graphics\nCheck the USB stick for errors\nUEFI firmware settings'
+ENTRIES=$'This USB stick was not written correctly\nTry Raye Linux without installing\nInstall Raye Linux\nSafe graphics\nCompatibility mode (Mac and older PCs)\nCheck the USB stick for errors\nUEFI firmware settings'
 ICONS="raye-install raye-safe raye-firmware"
 
 fail=0

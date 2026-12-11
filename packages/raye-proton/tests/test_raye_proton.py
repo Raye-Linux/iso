@@ -321,3 +321,63 @@ def test_units_run_both_steps_and_watch_both_steams():
     for unit in ("raye-proton-setup.service", "raye-proton-default.service"):
         text = (RAYE / unit).read_text()
         assert "raye-proton-setup" in text and "raye-proton-default --wait" in text
+
+
+# ---- Direct3D on OpenGL where DXVK cannot run (user_settings.py) -----
+
+def load_settings(monkeypatch, home, probes=()):
+    monkeypatch.setenv("HOME", str(home))
+    for var in ("XDG_CACHE_HOME", "XDG_CONFIG_HOME", "RAYE_WINDOWS_DIRECT3D"):
+        monkeypatch.delenv(var, raising=False)
+    spec = importlib.util.spec_from_file_location("user_settings_under_test", RAYE / "user_settings.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    module.PROBES = tuple(str(p) for p in probes)
+    module.user_settings = {"PROTON_USE_WINED3D": "1"} if module.opengl() else {}
+    return module.user_settings
+
+
+def kept(home, dxvk):
+    cache = home / ".cache" / "raye"
+    cache.mkdir(parents=True, exist_ok=True)
+    (cache / "winlayer-gpu").write_text(
+        "raye-winlayer-gpu 3 0123456789abcdef\n%d 0 0\nIntel(R) HD Graphics 5500\n%s\n-\n"
+        % (dxvk, "" if dxvk else "descriptorIndexing"))
+
+
+def test_proton_draws_with_opengl_where_dxvk_cannot_run(tmp_path, monkeypatch):
+    kept(tmp_path, dxvk=0)
+    assert load_settings(monkeypatch, tmp_path) == {"PROTON_USE_WINED3D": "1"}
+
+
+def test_proton_keeps_dxvk_where_it_runs_or_nothing_is_known(tmp_path, monkeypatch):
+    assert load_settings(monkeypatch, tmp_path) == {}
+    kept(tmp_path, dxvk=1)
+    assert load_settings(monkeypatch, tmp_path) == {}
+
+
+def test_the_probe_wins_over_the_kept_answer_when_it_can_be_reached(tmp_path, monkeypatch):
+    kept(tmp_path, dxvk=1)
+    probe = tmp_path / "raye-wine-gpu"
+    probe.write_text("#!/bin/sh\n[ \"$1\" = --proton ] && echo PROTON_USE_WINED3D=1\nexit 1\n")
+    probe.chmod(0o755)
+    assert load_settings(monkeypatch, tmp_path, [probe]) == {"PROTON_USE_WINED3D": "1"}
+
+
+def test_the_person_s_choice_wins(tmp_path, monkeypatch):
+    kept(tmp_path, dxvk=0)
+    conf = tmp_path / ".config" / "raye"
+    conf.mkdir(parents=True)
+    (conf / "windows.conf").write_text("debug=off\ndirect3d=vulkan\n")
+    assert load_settings(monkeypatch, tmp_path) == {}
+    (conf / "windows.conf").write_text("direct3d=auto\n")
+    assert load_settings(monkeypatch, tmp_path) == {"PROTON_USE_WINED3D": "1"}
+
+
+def test_the_package_puts_it_next_to_proton_and_setup_warms_the_answer():
+    rules = (HERE / "debian" / "rules").read_text()
+    assert "raye/user_settings.py $(TOOLS)/raye-proton/user_settings.py" in rules
+    setup = (RAYE / "raye-proton-setup").read_text()
+    assert "/opt/raye-wine/bin/raye-wine-gpu" in setup
+    warm = setup.index('"$gpu" --proton')
+    assert warm < setup.index("flatpak info"), "asked even without the Store's Steam"

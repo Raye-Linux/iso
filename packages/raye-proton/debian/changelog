@@ -1,3 +1,12 @@
+raye-proton (11.14+raye2) resolute; urgency=medium
+
+  * Games draw with OpenGL on graphics cards DXVK cannot use (Intel HD
+    Graphics 5500 and other older GPUs) instead of not starting: Raye
+    Proton reads the answer Raye WinLayer keeps. PROTON_USE_WINED3D=0 in a
+    game's launch options, or direct3d=vulkan in windows.conf, keeps DXVK.
+
+ -- techoraye <techoraye@users.noreply.github.com>  Thu, 11 Dec 2026 01:00:00 +0000
+
 raye-proton (11.14+raye1) resolute; urgency=medium
 
   * Raye Proton is now built from GE-Proton11-14: games that use Steam

@@ -35,6 +35,11 @@ if [ "${1:-}" = --remove ]; then
     exit 0
 fi
 
+# Raye Proton's user_settings.py reads the answer raye-wine-gpu keeps (is
+# this GPU one DXVK cannot use?): ask it at sign-in, for both Steams
+gpu=${RAYE_WINE_GPU:-/opt/raye-wine/bin/raye-wine-gpu}
+[ -x "$gpu" ] && "$gpu" --proton >/dev/null 2>&1
+
 flatpak info "$app" >/dev/null 2>&1 || exit 0
 [ -f "$src/compatibilitytool.vdf" ] || exit 0
 forget_launcher

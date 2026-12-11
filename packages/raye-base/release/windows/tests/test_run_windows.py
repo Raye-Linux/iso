@@ -134,6 +134,28 @@ class RunWindows(unittest.TestCase):
         self.assertEqual(launch[1], "winemenubuilder.exe=d;foo=n;nvapi,nvapi64=n")
         self.assertEqual(launch[2], "1")
 
+    def test_the_probe_is_told_the_space_for_its_own_settings(self):
+        # a space can say direct3d=opengl in .raye-windows.conf: the probe
+        # reads it, so it has to know which space this is
+        args = self.tmp / "gpu-args"
+        self.script(self.raye / "bin" / "raye-wine-gpu",
+                    "#!/bin/sh\necho \"$*\" >> %s\n"
+                    "[ \"$2\" = --space ] && echo \"RAYE_WINE_OVERRIDES='d3d11=b'\"\nexit 0\n" % args)
+        launch = self.run_it(RAYE_WINDOWS_ENGINE="raye")[-1]
+        space = self.home / ".local/share/raye/windows/some-tool"
+        self.assertEqual(args.read_text().splitlines(), ["--env --space %s" % space])
+        self.assertEqual(launch[1], "winemenubuilder.exe=d;d3d11=b")
+
+    def test_an_older_probe_without_space_is_still_asked(self):
+        args = self.tmp / "gpu-args"
+        self.script(self.raye / "bin" / "raye-wine-gpu",
+                    "#!/bin/sh\necho \"$*\" >> %s\n"
+                    "[ $# -eq 1 ] || { echo usage >&2; exit 2; }\n"
+                    "echo \"RAYE_WINE_OVERRIDES='d3d8,d3d9,d3d10core,d3d11,dxgi,d3d12,d3d12core=b'\"\nexit 1\n" % args)
+        launch = self.run_it(RAYE_WINDOWS_ENGINE="raye")[-1]
+        self.assertEqual(args.read_text().splitlines()[-1], "--env")
+        self.assertEqual(launch[1], "winemenubuilder.exe=d;d3d8,d3d9,d3d10core,d3d11,dxgi,d3d12,d3d12core=b")
+
     def test_switched_on_in_windows_conf(self):
         (self.tmp / "etc-windows.conf").write_text("engine=raye\n")
         calls = self.run_it()

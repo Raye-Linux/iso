@@ -1,3 +1,21 @@
+raye-base (1.0.26) resolute; urgency=medium
+
+  * The install no longer fails at its last step with "grub-mkconfig
+    returned error code 1" on a PC with a second EFI partition (Windows or
+    another Linux on another disk): the boot menu's scan of the other EFI
+    partitions left them mounted and its clean-up failed. They are now
+    unmounted, never emptied, and a clean-up never fails the menu.
+
+ -- techoraye <techoraye@users.noreply.github.com>  Sun, 13 Dec 2026 17:00:00 +0000
+
+raye-base (1.0.25) resolute; urgency=medium
+
+  * FL Studio installs about 1.4 GB lighter and several minutes faster:
+    its first start no longer downloads two Windows 7 service packs to
+    take one file out of them, a file FL Studio never uses.
+
+ -- techoraye <techoraye@users.noreply.github.com>  Fri, 11 Dec 2026 12:00:00 +0000
+
 raye-base (1.0.24.1) resolute; urgency=medium
 
   * Raye Linux 2.0: Settings › About, the sign-in screen and apt's software

@@ -1,9 +1,10 @@
 # FL Studio. The installer and the app share one space. A short PipeWire
 # buffer keeps latency low; FL Studio ASIO runs on top of it, and Raye
 # ASIO is there for the lowest latency. Fonts come from the layer's own
-# list now, so Microsoft's core fonts are no longer fetched.
+# list now, so Microsoft's core fonts are no longer fetched, and FL Studio
+# never loads GDI+, so Windows 7 SP1 (1.36 GB) is not fetched for it.
 name="FL Studio"
 match="*flstudio* *fl_studio* *fl-studio* *fl?studio*"
-verbs="vcrun2022 gdiplus"
+verbs="vcrun2022"
 env="PIPEWIRE_LATENCY=256/48000"
 title="fl-studio"

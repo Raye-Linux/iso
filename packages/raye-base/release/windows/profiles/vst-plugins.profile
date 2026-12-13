@@ -5,5 +5,5 @@
 # that matches, so a program with its own profile is never caught by
 # *vst* (TAL's MSIs are named installer_vst3_64.msi).
 name="Audio plugins"
-match="surge-xt-* dexed-* tal-* vital* *vst*"
+match="surge-xt-* dexed-* tal-* valhallasupermassivewin_*.exe vital* *vst*"
 space="fl-studio"

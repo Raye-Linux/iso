@@ -415,6 +415,15 @@ class RunWindows(unittest.TestCase):
         spaces = self.home / ".local" / "share" / "raye" / "windows"
         self.assertEqual(sorted(p.name for p in spaces.iterdir()), ["studio"])
 
+    def test_supermassive_installer_uses_fl_studios_space(self):
+        # The installer has no "vst" in its name. Exercise the shipped
+        # profiles in their real order, including the redirect to the host.
+        self.make_space("fl-studio")
+        installer = self.tmp / "ValhallaSupermassiveWin_V6_0_1.exe"
+        installer.write_bytes(b"MZ")
+        launch = self.run_it(str(installer), RAYE_WINDOWS_PROFILES_PATH=str(HERE.parent / "profiles"))[-1]
+        self.assertEqual(launch[4], "org.raye.windows.fl_studio")
+
     def test_space_key_must_name_a_profile(self):
         self.profile("plugins", 'name="Plugins"\nmatch="synth-*"\nspace="../x"\n')
         self.exe = self.tmp / "synth-2.exe"

@@ -164,3 +164,47 @@ def test_the_menu_is_valid_grub(tmp_path):
 def test_shipped_after_os_prober():
     lines = [l.split() for l in PATHS.read_text().splitlines() if "32_raye_other_systems" in l]
     assert lines == [["raye-system", "release/grub/32_raye_other_systems", "etc/grub.d/32_raye_other_systems"]]
+
+
+def run_mounting(tmp, umount_fails=False):
+    """The other EFI partition is not mounted yet: the script mounts it
+    itself. mount copies the partition's files in, umount takes them away
+    and fails when the partition is busy. A second disk with Windows or
+    another Linux and its own EFI partition is this case, and it broke
+    grub-mkconfig, so the install, at its very last step."""
+    bin_ = tmp / "bin"
+    disk = tmp / "disk"
+    for rel, text in RAYE_ESP.items():
+        write(disk / "sda1" / rel, text, 0o644)
+    write(disk / "sdb1/EFI/fedora/shimx64.efi", "x", 0o644)
+    write(disk / "sdb1/EFI/Microsoft/Boot/bootmgfw.efi", "x", 0o644)
+    rows = "\n".join(" ".join(p) for p in raye_alone() + [
+        ("/dev/sdb1", ESP, "vfat", "BBBB-2222", "SYSTEM")])
+    write(bin_ / "lsblk", "#!/bin/sh\ncat <<'R'\n%s\nR\n" % rows)
+    write(bin_ / "findmnt", "#!/bin/sh\ncase \" $* \" in *\" -S \"*) exit 1 ;; esac\necho /dev/sda1\n")
+    write(bin_ / "os-prober", "#!/bin/sh\nexit 0\n")
+    write(bin_ / "mount", '#!/bin/sh\nfor t; do d=$s; s=$t; done\ncp -r "$DISK/${d##*/}/." "$t/"\n'
+                          'echo "$t" > "$t/.mounted"\necho "mount $t" >> "$TRACE"\n')
+    write(bin_ / "umount", '#!/bin/sh\necho "umount $1" >> "$TRACE"\n[ -z "$BUSY" ] || exit 32\n'
+                           'find "$1" -mindepth 1 -delete\n')
+    e = dict(os.environ, PATH="%s:%s" % (bin_, os.environ["PATH"]), DISK=str(disk),
+             RAYE_OTHER_EFI=str(tmp), TRACE=str(tmp / "trace"), TMPDIR=str(tmp),
+             GRUB_TIMEOUT="0", GRUB_DISABLE_OS_PROBER="false", BUSY="1" if umount_fails else "")
+    e.pop("RAYE_OTHER_ESPS", None)
+    out = subprocess.run(["sh", str(SCRIPT)], env=e, capture_output=True, text=True, timeout=30)
+    return out, (tmp / "trace").read_text().split("\n")
+
+
+def test_an_efi_partition_it_mounts_is_unmounted_and_the_run_succeeds(tmp_path):
+    out, trace = run_mounting(tmp_path)
+    assert out.returncode == 0, out.stderr
+    assert [l.split("'")[1] for l in entries(out.stdout)] == ["Fedora"]
+    mounts = [l.split(" ", 1)[1] for l in trace if l.startswith("mount ")]
+    assert mounts and all("umount " + m in trace for m in mounts)
+
+
+def test_a_busy_efi_partition_is_never_emptied_and_never_fails_the_menu(tmp_path):
+    out, trace = run_mounting(tmp_path, umount_fails=True)
+    assert out.returncode == 0, out.stderr
+    left = list(tmp_path.glob("tmp.*/*/EFI/Microsoft/Boot/bootmgfw.efi"))
+    assert left, "the files of a partition still mounted were deleted"

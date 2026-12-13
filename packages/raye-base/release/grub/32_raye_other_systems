@@ -27,28 +27,40 @@ own=$(findmnt -no SOURCE /boot/efi 2>/dev/null || true)
 
 work=$(mktemp -d)
 mounted=
+# Never rm -r here: a partition that would not unmount is still under
+# $work, and its files are another system's. A failed clean-up never fails
+# the menu either: under set -e it made grub-mkconfig, so the install, fail.
 cleanup() {
-    for m in $mounted; do umount "$m" 2>/dev/null || true; done
-    rm -rf "$work"
+    set +e
+    for m in $mounted; do umount "$m" 2>/dev/null && rmdir "$m" 2>/dev/null; done
+    rm -f "$work/parts" "$work/found"
+    rmdir "$work" 2>/dev/null
+    return 0
 }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+trap 'exit 1' INT TERM
 
-# where the files of an EFI partition can be read
+# where the files of an EFI partition can be read, in $dir. Not run in $( ):
+# a partition mounted in a subshell was never known to cleanup.
 esp_dir() {
+    dir=
     if [ -n "${RAYE_OTHER_ESPS:-}" ]; then
-        echo "$RAYE_OTHER_ESPS/${1##*/}"
-        return
+        dir=$RAYE_OTHER_ESPS/${1##*/}
+        return 0
     fi
     at=$(findmnt -rno TARGET -S "$1" 2>/dev/null | head -n 1)
     if [ -n "$at" ]; then
-        echo "$at"
-        return
+        dir=$at
+        return 0
     fi
     at=$work/${1##*/}
-    mkdir -p "$at"
-    mount -t vfat -o ro,nodev,nosuid,noexec "$1" "$at" 2>/dev/null || return 1
+    mkdir -p "$at" || return 1
+    if ! mount -t vfat -o ro,nodev,nosuid,noexec "$1" "$at" 2>/dev/null; then
+        rmdir "$at" 2>/dev/null
+        return 1
+    fi
     mounted="$mounted $at"
-    echo "$at"
+    dir=$at
 }
 
 # the label of the partition with this UUID (lsblk escapes spaces)
@@ -89,9 +101,10 @@ key() { printf '%s' "$1" | tr 'A-Z' 'a-z' | tr -cd 'a-z0-9'; }
 
 found=$work/found
 : > "$found"
-printf '%s\n' "$parts" | while read -r node type fs uuid label; do
+printf '%s\n' "$parts" > "$work/parts"
+while read -r node type fs uuid label; do
     [ "$type" = "$ESP_TYPE" ] && [ "$fs" = vfat ] && [ -n "$uuid" ] || continue
-    dir=$(esp_dir "$node") || continue
+    esp_dir "$node" || continue
     [ -d "$dir/EFI" ] || continue
     for sub in "$dir"/EFI/*/; do
         [ -d "$sub" ] || continue
@@ -108,7 +121,7 @@ printf '%s\n' "$parts" | while read -r node type fs uuid label; do
         [ "$title" = "Raye Linux" ] && title="Raye Linux (other)"
         printf '%s\t%s\t%s\t%s\n' "$uuid" "$name" "$loader" "$title" >> "$found"
     done
-done
+done < "$work/parts"
 [ -s "$found" ] || exit 0
 
 # what os-prober already lists is not listed twice

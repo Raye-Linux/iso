@@ -390,6 +390,27 @@ if [ ! -d "$WINEPREFIX/drive_c" ]; then
 fi
 # a space made with an older Wine is upgraded here, out of sight
 needs_update && notice && hidden_setup wineboot --update
+# FLEX opens these font filenames directly instead of using fontconfig.
+# Old spaces need the same repair as a freshly prepared one.
+if [ "$slug" = fl-studio ] && [ -z "$uninstall" ]; then
+    fonts=$WINEPREFIX/drive_c/windows/Fonts
+    if [ -d "$fonts" ] && [ "$(realpath -e "$fonts")" = "$(realpath -ms "$fonts")" ]; then
+        flex_font() {
+            filename=$1
+            shift
+            [ -z "$(find "$fonts" -maxdepth 1 -iname "$filename" -print -quit)" ] || return 0
+            for face in "$@"; do
+                if [ -f "$face" ]; then
+                    cp --update=none "$face" "$fonts/$filename"
+                    return
+                fi
+            done
+        }
+        faces=/usr/share/fonts/truetype
+        flex_font Arialbd.ttf "$faces"/liberation*/LiberationSans-Bold.ttf "$faces/dejavu/DejaVuSans-Bold.ttf"
+        flex_font Verdana.ttf "$faces/dejavu/DejaVuSans.ttf" "$faces"/liberation*/LiberationSans-Regular.ttf
+    fi
+fi
 # which profile the space was made with, for Settings
 [ -n "$profile" ] && [ ! -f "$WINEPREFIX/.raye-profile" ] &&
     basename "$profile" .profile > "$WINEPREFIX/.raye-profile" 2>/dev/null

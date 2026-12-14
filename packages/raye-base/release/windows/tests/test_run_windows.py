@@ -415,6 +415,31 @@ class RunWindows(unittest.TestCase):
         spaces = self.home / ".local" / "share" / "raye" / "windows"
         self.assertEqual(sorted(p.name for p in spaces.iterdir()), ["studio"])
 
+    def test_flex_font_files_follow_the_fl_space(self):
+        prefix = self.make_space("fl-studio")
+        fonts = prefix / "drive_c/windows/Fonts"
+        fonts.mkdir(parents=True)
+        self.run_it("--space", "fl-studio", "--run", r"C:\FL64.exe")
+        for name in ("Arialbd.ttf", "Verdana.ttf"):
+            self.assertGreater((fonts / name).stat().st_size, 10000)
+        (fonts / "Arialbd.ttf").rename(fonts / "ArialBD.TTF")
+        (fonts / "ArialBD.TTF").write_bytes(b"existing font")
+        self.run_it("--space", "fl-studio", "--run", r"C:\FL64.exe")
+        self.assertEqual((fonts / "ArialBD.TTF").read_bytes(), b"existing font")
+        self.assertFalse((fonts / "Arialbd.ttf").exists())
+        other = self.make_space("other") / "drive_c/windows/Fonts"
+        other.mkdir(parents=True)
+        self.run_it("--space", "other", "--run", r"C:\other.exe")
+        self.assertEqual(list(other.iterdir()), [])
+
+    def test_flex_does_not_follow_redirected_fonts(self):
+        prefix = self.make_space("fl-studio")
+        windows = prefix / "drive_c/windows"
+        windows.mkdir()
+        (windows / "Fonts").symlink_to(self.tmp)
+        self.run_it("--space", "fl-studio", "--run", r"C:\FL64.exe")
+        self.assertFalse((self.tmp / "Verdana.ttf").exists())
+
     def test_supermassive_installer_uses_fl_studios_space(self):
         # The installer has no "vst" in its name. Exercise the shipped
         # profiles in their real order, including the redirect to the host.

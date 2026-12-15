@@ -1,3 +1,25 @@
+raye-base (1.0.29) resolute; urgency=medium
+
+  * Windows audio plugins: route recognized installers into FL Studio's
+    space, ask when detection is uncertain, and offer an "Install into..."
+    action for existing spaces. Double-clicked .dll, .vst3 and .clap files
+    go to their plugin folders.
+
+ -- Raye Linux <noreply@users.noreply.github.com>  Tue, 15 Dec 2026 01:22:00 -0500
+
+raye-base (1.0.28) resolute; urgency=medium
+
+  * Supply missing font files for FLEX when opening FL Studio.
+
+ -- Raye Linux <noreply@users.noreply.github.com>  Mon, 14 Dec 2026 22:20:00 +0000
+
+raye-base (1.0.27) resolute; urgency=medium
+
+  * Open the Valhalla Supermassive installer in FL Studio's space so
+    FL Studio can find the VST2 and VST3 plugins after installation.
+
+ -- techoraye <techoraye@users.noreply.github.com>  Sun, 13 Dec 2026 17:56:21 +0000
+
 raye-base (1.0.26) resolute; urgency=medium
 
   * The install no longer fails at its last step with "grub-mkconfig

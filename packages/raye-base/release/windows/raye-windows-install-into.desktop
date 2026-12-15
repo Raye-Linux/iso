@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Service
+MimeType=application/x-ms-dos-executable;application/x-msdownload;application/vnd.microsoft.portable-executable;application/x-msi;
+Actions=installInto;
+X-KDE-Priority=TopLevel
+
+[Desktop Action installInto]
+Name=Install into a Windows space…
+Name[fr]=Installer dans un espace Windows…
+Icon=raye-eye
+Exec=/usr/libexec/raye-windows-install-into %f

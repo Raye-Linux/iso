@@ -25,6 +25,25 @@ printf '%s|%s|%s|%s\n' "${RAYE_GAME_SPACE-}" "${RAYE_GAME_KIND-}" "${RAYE_GAME_N
 case "$1" in
 wineboot) mkdir -p "$WINEPREFIX/drive_c" ;;
 esac
+if [ "$1" = reg ] && [ "$2" = query ]; then
+    case "$3" in
+        "HKCU\\Software\\Image-Line\\FL Studio 26\\Windows")
+            if [ -n "${FAKE_TOOLBAR_DATA-}" ]; then
+                printf '%s\n' \
+                    'HKEY_CURRENT_USER\Software\Image-Line\FL Studio 26\Windows' \
+                    'HKEY_CURRENT_USER\Software\Image-Line\FL Studio 26\Windows\3286x1080x0'
+                exit 0
+            fi ;;
+        *Toolbars)
+            if [ -n "${FAKE_TOOLBAR_DATA-}" ]; then
+                printf '    Toolbar data    REG_SZ    %s\n' "$FAKE_TOOLBAR_DATA"
+                exit 0
+            fi ;;
+    esac
+    if [ "${FAKE_REG_PRESENT-}" = 1 ]; then exit 0; fi
+    echo "reg: Unable to find the specified registry key" >&2
+    exit 1
+fi
 exit 0
 """
 FAKE_SERVER = "#!/bin/sh\nexit 0\n"
@@ -59,7 +78,8 @@ class RunWindows(unittest.TestCase):
                     "RAYE_WINDOWS_PROFILES_PATH": str(self.tmp / "profiles"),
                     "RAYE_WINDOWS_DEFAULT_PROFILE": str(HERE.parent / "default.profile"),
                     "RAYE_WINDOWS_BIN": str(self.tmp / "private"),
-                    "XDG_RUNTIME_DIR": str(self.tmp / "run")}
+                    "XDG_RUNTIME_DIR": str(self.tmp / "run"),
+                    "RAYE_WINDOWS_PLUGIN_KIND": str(self.tmp / "no-plugin-kind")}
         (self.tmp / "profiles").mkdir()
 
     @staticmethod
@@ -415,6 +435,40 @@ class RunWindows(unittest.TestCase):
         spaces = self.home / ".local" / "share" / "raye" / "windows"
         self.assertEqual(sorted(p.name for p in spaces.iterdir()), ["studio"])
 
+    def test_flex_font_files_follow_the_fl_space(self):
+        prefix = self.make_space("fl-studio")
+        fonts = prefix / "drive_c/windows/Fonts"
+        fonts.mkdir(parents=True)
+        self.run_it("--space", "fl-studio", "--run", r"C:\FL64.exe")
+        for name in ("Arialbd.ttf", "Verdana.ttf"):
+            self.assertGreater((fonts / name).stat().st_size, 10000)
+        (fonts / "Arialbd.ttf").rename(fonts / "ArialBD.TTF")
+        (fonts / "ArialBD.TTF").write_bytes(b"existing font")
+        self.run_it("--space", "fl-studio", "--run", r"C:\FL64.exe")
+        self.assertEqual((fonts / "ArialBD.TTF").read_bytes(), b"existing font")
+        self.assertFalse((fonts / "Arialbd.ttf").exists())
+        other = self.make_space("other") / "drive_c/windows/Fonts"
+        other.mkdir(parents=True)
+        self.run_it("--space", "other", "--run", r"C:\other.exe")
+        self.assertEqual(list(other.iterdir()), [])
+
+    def test_flex_does_not_follow_redirected_fonts(self):
+        prefix = self.make_space("fl-studio")
+        windows = prefix / "drive_c/windows"
+        windows.mkdir()
+        (windows / "Fonts").symlink_to(self.tmp)
+        self.run_it("--space", "fl-studio", "--run", r"C:\FL64.exe")
+        self.assertFalse((self.tmp / "Verdana.ttf").exists())
+
+    def test_supermassive_installer_uses_fl_studios_space(self):
+        # The installer has no "vst" in its name. Exercise the shipped
+        # profiles in their real order, including the redirect to the host.
+        self.make_space("fl-studio")
+        installer = self.tmp / "ValhallaSupermassiveWin_V6_0_1.exe"
+        installer.write_bytes(b"MZ")
+        launch = self.run_it(str(installer), RAYE_WINDOWS_PROFILES_PATH=str(HERE.parent / "profiles"))[-1]
+        self.assertEqual(launch[4], "org.raye.windows.fl_studio")
+
     def test_space_key_must_name_a_profile(self):
         self.profile("plugins", 'name="Plugins"\nmatch="synth-*"\nspace="../x"\n')
         self.exe = self.tmp / "synth-2.exe"
@@ -523,6 +577,67 @@ class RunWindows(unittest.TestCase):
         self.script(fake, "#!/bin/sh\necho \"$*\" >> %s\n" % (self.tmp / "prepare.log"))
         self.run_it("--space", "7-zip", "--run", r"C:\a.exe", RAYE_WINDOWS_PREPARE=str(fake))
         self.assertEqual((self.tmp / "prepare.log").read_text(), "--look %s\n" % prefix)
+
+    def test_profile_registry_defaults_are_set_only_when_missing(self):
+        self.profile("fl-studio", 'name="FL Studio"\nmatch="flstudio*"\n'
+                                  'regdefaults="HKCU\\Software\\Wine\\Drivers|Graphics|x11;'
+                                  'HKCU\\Software\\Image-Line\\FL Studio 26\\General\\FruityLoopsMainForm|PluginMenuDisplayMode|0;'
+                                  'HKCU\\Software\\Image-Line\\FL Studio 26\\General\\MIDIForm|DetachPlugsBox|1"\n')
+        self.make_space("fl-studio")
+        self.run_it("--space", "fl-studio", "--run", r"C:\FL Studio 26\FL64.exe")
+        calls = self.log.read_text()
+        self.assertIn(r"reg add HKCU\Software\Wine\Drivers /v Graphics /t REG_SZ /d x11 /f", calls)
+        self.assertIn(r"reg add HKCU\Software\Image-Line\FL Studio 26\General\FruityLoopsMainForm /v PluginMenuDisplayMode /t REG_SZ /d 0 /f", calls)
+        self.assertIn(r"reg query HKCU\Software\Image-Line\FL Studio 26\General\MIDIForm /v DetachPlugsBox", calls)
+        self.assertIn(r"reg add HKCU\Software\Image-Line\FL Studio 26\General\MIDIForm /v DetachPlugsBox /t REG_SZ /d 1 /f", calls)
+
+        self.log.write_text("")
+        self.run_it("--space", "fl-studio", "--run", r"C:\FL Studio 26\FL64.exe",
+                    FAKE_REG_PRESENT="1")
+        calls = self.log.read_text()
+        self.assertIn("reg query ", calls)
+        self.assertNotIn("reg add ", calls)
+
+    def test_profile_strips_fl_system_buttons_from_toolbar_presets(self):
+        self.profile("fl-studio", 'name="FL Studio"\nmatch="flstudio*"\n'
+                                  'striptoolbar="SysBtnsPanel"\n'
+                                  'toolbarlabel="Raye - FL Studio"\n')
+        prefix = self.make_space("fl-studio")
+        presets = (prefix / "drive_c/Program Files/Image-Line/FL Studio 2026/"
+                   "System/Config/Toolbar presets")
+        presets.mkdir(parents=True)
+        default = presets / "Default.tpr"
+        default.write_text(
+            "default - 2026|0:MenuPanel|300|711|13||"
+            "SysBtnsPanel|68|708|13||InfoBoxPanel|300|707|14||",
+            encoding="ascii",
+        )
+        mac_default = presets / "Default (macOS).tpr"
+        mac_default.write_text(
+            "2026 - default|0:SysBtnsPanel|68|708|13||MenuPanel|300|711|13||",
+            encoding="ascii",
+        )
+
+        self.run_it(
+            "--space", "fl-studio", "--run", r"C:\FL Studio 26\FL64.exe",
+            FAKE_TOOLBAR_DATA=(
+                "FL Studio 24 (Windows)|1:MenuPanel|300|711|13||"
+                "SysBtnsPanel|66|708|13||InfoBoxPanel|300|707|14||"
+            ),
+        )
+
+        self.assertEqual(
+            default.read_text(encoding="ascii"),
+            "default - 2026|0:MenuPanel|300|711|13||InfoBoxPanel|300|707|14||",
+        )
+        self.assertEqual(
+            mac_default.read_text(encoding="ascii"),
+            "2026 - default|0:MenuPanel|300|711|13||",
+        )
+        calls = self.log.read_text()
+        self.assertIn("reg add ", calls)
+        self.assertIn("Raye - FL Studio|1:MenuPanel|300|711|13||", calls)
+        self.assertNotIn("SysBtnsPanel|", calls)
 
     def test_shortcut_starts_in_the_programs_folder(self):
         prefix = self.make_space("7-zip")
@@ -776,6 +891,159 @@ class RunWindows(unittest.TestCase):
                     RAYE_WINDOWS_PROFILES_PATH=str(HERE.parent / "profiles"))
         self.assertEqual((self.tmp / "tricks").read_text(), "-q gdiplus\n")
 
+
+    # audio plugins found by what the installer says, not only by its name
+
+    def plugin_setup(self, kind, answer=None, host=True):
+        """a DAW profile, the plugins profile pointing at it, an installer
+        no name pattern knows, and a reader that answers KIND"""
+        self.profile("studio", 'name="Studio"\nmatch="studio*"\nenv="FAKE_SETTING=1"\n')
+        self.profile("plugins", 'name="Plugins"\nmatch="synth-*"\nspace="studio"\ndetect="plugins"\n')
+        if host:
+            self.make_space("studio")
+        self.exe = self.tmp / "setup-the-glue-v1-7-10.exe"
+        self.exe.write_bytes(b"MZ")
+        tool = self.tmp / "tools"
+        tool.mkdir(exist_ok=True)
+        kind_tool = tool / "plugin-kind"
+        self.script(kind_tool, '#!/bin/sh\necho "$1" > "%s"\necho %s\n' % (self.tmp / "read", kind))
+        self.script(tool / "raye-windows", '#!/bin/sh\necho "$*" >> "%s"\n' % (self.tmp / "scan"))
+        if answer is not None:
+            self.script(tool / "kdialog", '#!/bin/sh\nprintf "%%s\\n" "$@" >> "%s"\nexit %d\n'
+                        % (self.tmp / "asked", answer))
+        return {"PATH": "%s:%s:/usr/bin:/bin" % (tool, self.system),
+                "RAYE_WINDOWS_PLUGIN_KIND": str(kind_tool)}
+
+    def spaces(self):
+        return sorted(p.name for p in (self.home / ".local/share/raye/windows").iterdir())
+
+    def test_installer_found_to_be_a_plugin_goes_to_the_daw_space(self):
+        launch = self.run_it(**self.plugin_setup("yes"))[-1]
+        self.assertEqual((self.tmp / "read").read_text().strip(), str(self.exe))
+        self.assertEqual(launch[3], str(self.exe))
+        self.assertEqual(launch[4], "org.raye.windows.studio")
+        self.assertEqual(self.extra.read_text(), "1\n")
+        self.assertEqual(self.spaces(), ["studio"])
+        self.assertFalse((self.tmp / "asked").exists())
+
+    def test_a_sure_plugin_goes_there_even_before_the_daw(self):
+        # as a name match does: the DAW installed later finds it in its space
+        self.assertEqual(self.run_it(**self.plugin_setup("yes", host=False))[-1][4],
+                         "org.raye.windows.studio")
+
+    def test_unsure_plugin_is_asked_about_and_goes_there_on_yes(self):
+        launch = self.run_it(**self.plugin_setup("maybe", 0))[-1]
+        self.assertEqual(launch[4], "org.raye.windows.studio")
+        asked = (self.tmp / "asked").read_text()
+        self.assertIn("\u201csetup-the-glue-v1-7-10.exe\u201d looks like it installs an audio plugin. "
+                      "Install it into Studio's space, so Studio finds it?", asked)
+        self.assertIn("Into Studio", asked)
+        self.assertIn("Its own space", asked)
+        self.assertEqual(self.spaces(), ["studio"])
+
+    def test_unsure_plugin_asked_in_french(self):
+        self.run_it(LANG="fr_CA.UTF-8", **self.plugin_setup("maybe", 0))
+        self.assertIn("Dans Studio", (self.tmp / "asked").read_text())
+
+    def test_unsure_plugin_keeps_its_own_space_on_no(self):
+        launch = self.run_it(**self.plugin_setup("maybe", 1))[-1]
+        self.assertEqual(launch[4], "org.raye.windows.setup_the_glue_v1_7_10")
+        self.assertEqual(self.spaces(), ["setup-the-glue-v1-7-10", "studio"])
+        # asked once: not again after the setup
+        self.assertEqual((self.tmp / "asked").read_text().count("--yesno"), 1)
+
+    def test_unsure_plugin_is_not_asked_about_with_no_daw(self):
+        launch = self.run_it(**self.plugin_setup("maybe", 0, host=False))[-1]
+        self.assertEqual(launch[4], "org.raye.windows.setup_the_glue_v1_7_10")
+        self.assertFalse((self.tmp / "asked").exists())
+
+    def test_a_percent_in_the_name_is_shown_as_it_is(self):
+        env = self.plugin_setup("maybe", 0)
+        self.exe = self.tmp / "100%s synth %d.exe"
+        self.exe.write_bytes(b"MZ")
+        self.run_it(**env)
+        self.assertIn("\u201c100%s synth %d.exe\u201d looks like", (self.tmp / "asked").read_text())
+
+    def test_a_program_that_is_no_plugin_keeps_its_own_space(self):
+        launch = self.run_it(**self.plugin_setup("no", 0))[-1]
+        self.assertEqual(launch[4], "org.raye.windows.setup_the_glue_v1_7_10")
+        self.assertFalse((self.tmp / "asked").exists())
+
+    def test_a_named_profile_is_never_read(self):
+        env = self.plugin_setup("yes")
+        self.profile("pad", 'name="Pad"\nmatch="pad*"\n')
+        self.exe = self.tmp / "pad-setup.exe"
+        self.exe.write_bytes(b"MZ")
+        self.assertEqual(self.run_it(**env)[-1][4], "org.raye.windows.pad")
+        self.assertFalse((self.tmp / "read").exists())
+
+    def test_without_a_detect_profile_nothing_is_read(self):
+        env = self.plugin_setup("yes")
+        self.profile("plugins", 'name="Plugins"\nmatch="synth-*"\nspace="studio"\n')
+        self.assertEqual(self.run_it(**env)[-1][4], "org.raye.windows.setup_the_glue_v1_7_10")
+        self.assertFalse((self.tmp / "read").exists())
+
+    def test_setup_into_a_chosen_space(self):
+        env = self.plugin_setup("no")
+        self.make_space("other")
+        # its name would send it to the plugins' space: the choice wins
+        self.exe = self.tmp / "synth-2.exe"
+        self.exe.write_bytes(b"MZ")
+        launch = self.run_it("--space", "other", "--setup", str(self.exe),
+                             "--args", "/VERYSILENT /DIR=x", **env)[-1]
+        self.assertEqual(launch[3], "%s /VERYSILENT /DIR=x" % self.exe)
+        self.assertEqual(launch[4], "org.raye.windows.other")
+        self.assertIn("scan other\n", (self.tmp / "scan").read_text())
+        self.assertFalse((self.tmp / "read").exists())
+        self.assertEqual(self.spaces(), ["other", "studio"])
+
+    def test_setup_into_a_missing_space_is_refused(self):
+        env = self.plugin_setup("no")
+        self.run_it("--space", "nowhere", "--setup", str(self.exe), rc=3, **env)
+
+    def test_setup_is_one_thing_to_do(self):
+        self.make_space("other")
+        self.run_it("--space", "other", "--setup", str(self.exe), "--run", r"C:\a.exe", rc=2)
+        self.run_it("--space", "other", "--setup", str(self.tmp / "missing.exe"), rc=2)
+        self.run_it("--space", "other", "--setup", str(self.exe), "--prepare", rc=2)
+
+    def installs_a_vst3(self):
+        # the setup itself puts a plugin in, whatever it was called
+        self.script(self.raye / "bin" / "wine", FAKE_WINE.replace(
+            "case \"$1\" in\n",
+            "case \"$1\" in\n*.exe) mkdir -p \"$WINEPREFIX/drive_c/Program Files/Common Files/VST3/X.vst3\" ;;\n"))
+
+    def test_plugin_found_after_the_setup_goes_again_into_the_daw_space(self):
+        env = self.plugin_setup("no", 0)
+        self.installs_a_vst3()
+        calls = self.run_it(str(self.exe), "--args", "/S", **env)
+        setups = [c for c in calls if c[3] == "%s /S" % self.exe]
+        self.assertEqual([c[4] for c in setups],
+                         ["org.raye.windows.setup_the_glue_v1_7_10", "org.raye.windows.studio"])
+        # the second run starts from what Wine was given, not from the first run's
+        self.assertEqual(setups[1][1], "winemenubuilder.exe=d")
+        self.assertIn("installed an audio plugin in a space of its own, where Studio can't see it",
+                      (self.tmp / "asked").read_text())
+        scan = (self.tmp / "scan").read_text().splitlines()
+        self.assertEqual(scan, ["remove-space setup-the-glue-v1-7-10", "scan studio"])
+
+    def test_plugin_found_after_the_setup_stays_on_no(self):
+        env = self.plugin_setup("no", 1)
+        self.installs_a_vst3()
+        calls = self.run_it(**env)
+        self.assertEqual(calls[-1][4], "org.raye.windows.setup_the_glue_v1_7_10")
+        self.assertEqual((self.tmp / "scan").read_text(), "scan setup-the-glue-v1-7-10\n")
+
+    def test_a_space_that_was_there_is_never_offered_to_go(self):
+        env = self.plugin_setup("no", 0)
+        self.make_space("setup-the-glue-v1-7-10")
+        self.installs_a_vst3()
+        self.run_it(**env)
+        self.assertFalse((self.tmp / "asked").exists())
+
+    def test_a_setup_with_no_plugin_folder_is_not_asked_about(self):
+        self.run_it(**self.plugin_setup("no", 0))
+        self.assertFalse((self.tmp / "asked").exists())
 
 if __name__ == "__main__":
     unittest.main()

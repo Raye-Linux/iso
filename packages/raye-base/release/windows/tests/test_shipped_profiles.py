@@ -28,6 +28,22 @@ class FlStudio(unittest.TestCase):
     def test_audio_plugins_land_in_its_space(self):
         self.assertEqual(keys("vst-plugins")["space"], "fl-studio")
 
+    def test_detached_plugin_editors_are_the_default(self):
+        self.assertEqual(
+            keys("fl-studio")["regdefaults"],
+            r"HKCU\Software\Wine\Drivers|Graphics|x11;"
+            r"HKCU\Software\Image-Line\FL Studio 26\General\FruityLoopsMainForm|PluginMenuDisplayMode|0;"
+            r"HKCU\Software\Image-Line\FL Studio 26\General\MIDIForm|DetachPlugsBox|1",
+        )
+        self.assertEqual(keys("fl-studio")["striptoolbar"], "SysBtnsPanel")
+        self.assertEqual(keys("fl-studio")["toolbarlabel"], "Raye - FL Studio")
+
+    def test_installers_found_to_be_plugins_land_there_too(self):
+        # one profile only: the runner takes the first it finds
+        self.assertEqual(keys("vst-plugins").get("detect"), "plugins")
+        marked = [p.stem for p in PROFILES.glob("*.profile") if 'detect="plugins"' in p.read_text()]
+        self.assertEqual(marked, ["vst-plugins"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,0 +1,88 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Tests for raye-windows-plugin-kind: whether an installer puts in an
+audio plugin, from its name, its version details and the folders it names.
+
+    python3 -I -m unittest discover -s release/windows/tests
+"""
+import pathlib
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+TOOL = pathlib.Path(__file__).resolve().parent.parent / "raye-windows-plugin-kind"
+
+
+def version_details(**fields):
+    """the strings a Windows VERSIONINFO keeps, as Windows lays them out"""
+    out = b""
+    for key, value in fields.items():
+        out += key.encode("utf-16-le") + b"\x00\x00" * 2 + value.encode("utf-16-le") + b"\x00\x00"
+    return out
+
+
+class PluginKind(unittest.TestCase):
+    def setUp(self):
+        self.tmp = pathlib.Path(tempfile.mkdtemp(prefix="plugin-kind-"))
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+
+    def kind(self, name, data=b"MZ"):
+        path = self.tmp / name
+        path.write_bytes(data)
+        r = subprocess.run([str(TOOL), str(path)], capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r.stdout.strip()
+
+    def test_maker_in_the_file_name(self):
+        self.assertEqual(self.kind("Cableguys-ShaperBox-3.5.1-setup.exe"), "yes")
+        self.assertEqual(self.kind("FabFilter Pro-Q 4 x64 Setup.exe"), "yes")
+        self.assertEqual(self.kind("setup-a-o-m-total-bundle.exe"), "yes")
+
+    def test_maker_in_the_version_details(self):
+        # Cytomic's setup says nothing of itself in its name
+        data = b"MZ\x90\x00" + b"\x00" * 300 + version_details(
+            CompanyName="Cytomic", FileDescription="The Glue Setup", ProductName="The Glue")
+        self.assertEqual(self.kind("setup-the-glue-v1-7-10.exe", data), "yes")
+
+    def test_managers_and_libraries_count_as_plugins(self):
+        self.assertEqual(self.kind("Native Access.exe"), "yes")
+        details = version_details(CompanyName="PACE Anti-Piracy, Inc.", ProductName="iLok License Manager")
+        self.assertEqual(self.kind("LicenseSupportInstallerWin64.exe", b"MZ" + details), "yes")
+        self.assertEqual(self.kind("Kontakt 8 Installer.exe"), "yes")
+
+    def test_a_plugin_format_in_the_details(self):
+        data = b"MZ" + version_details(ProductName="Some Synth VST3")
+        self.assertEqual(self.kind("installer.exe", data), "yes")
+
+    def test_plugin_folders_inside_are_only_a_maybe(self):
+        # a DAW's own setup names the same folders
+        self.assertEqual(self.kind("setup.exe", b"MZ..C:\\Program Files\\Common Files\\VST3\\.."), "maybe")
+        self.assertEqual(self.kind("setup.exe", b"MZ" + "{commoncf64}\\CLAP".encode("utf-16-le")
+                                   + "Common Files\\CLAP".encode("utf-16-le")), "maybe")
+        self.assertEqual(self.kind("setup.exe", b"MZ..VstPlugins.."), "maybe")
+
+    def test_words_plugins_go_by_are_a_maybe(self):
+        self.assertEqual(self.kind("setup-mikron-bundle-v1-1-2.exe"), "maybe")
+        self.assertEqual(self.kind("SuperReverb_Setup.exe"), "no")
+        self.assertEqual(self.kind("super-reverb-setup.exe"), "maybe")
+
+    def test_an_msi_keeps_its_maker_in_its_tables(self):
+        self.assertEqual(self.kind("installer_x64.msi", b"\xd0\xcf\x11\xe0..ManufacturerTAL Software GmbH.."),
+                         "yes")
+        self.assertEqual(self.kind("tool.msi", b"\xd0\xcf\x11\xe0..ManufacturerContoso.."), "no")
+
+    def test_other_programs_are_no(self):
+        self.assertEqual(self.kind("npp.8.7.Installer.x64.exe",
+                                   b"MZ" + version_details(CompanyName="Don HO", ProductName="Notepad++")), "no")
+        self.assertEqual(self.kind("ChromeSetup.exe", b"MZ$PLUGINSDIR\\nsExec.dll"), "no")
+        # a maker's name inside some other word is not that maker
+        self.assertEqual(self.kind("dawnstar-setup.exe"), "no")
+
+    def test_an_empty_or_unreadable_file_is_no(self):
+        self.assertEqual(self.kind("empty.exe", b""), "no")
+        r = subprocess.run([str(TOOL), str(self.tmp / "missing.exe")], capture_output=True, text=True)
+        self.assertEqual(r.stdout.strip(), "no")
+
+
+if __name__ == "__main__":
+    unittest.main()

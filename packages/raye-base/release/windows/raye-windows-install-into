@@ -1,0 +1,44 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# "Install into a Windows space…" on an .exe or .msi (Dolphin's menu):
+# the person picks the space, by its program's name, and the setup runs
+# there, whatever its file name would have chosen. A plugin that went into
+# a space of its own goes again, here, into the DAW's.
+#
+#   raye-windows-install-into setup.exe|setup.msi
+#
+# RAYE_WINDOWS_PROFILES_PATH and XDG_DATA_HOME are read as the runner
+# reads them; RAYE_RUN_WINDOWS replaces the runner (used by the tests).
+set -u
+file=${1:-}
+[ -f "$file" ] || { echo "usage: raye-windows-install-into setup.exe|setup.msi" >&2; exit 2; }
+spaces=${XDG_DATA_HOME:-$HOME/.local/share}/raye/windows
+profiles=${RAYE_WINDOWS_PROFILES_PATH:-/usr/share/raye/windows-profiles}
+fr() { case "${LANG:-}" in fr*) return 0 ;; esac; return 1; }
+
+# kdialog --combobox shows the labels and answers with one of them: each
+# space is named after its program (the profile's name=), the slug after it
+set --
+for d in "$spaces"/*/; do
+    slug=$(basename "$d")
+    case $slug in .*|*[!a-z0-9-]*) continue ;; esac
+    [ -d "$d/drive_c" ] || continue
+    label=$(sed -n 's/^name="\(.*\)"$/\1/p' "$profiles/$slug.profile" 2>/dev/null)
+    set -- "$@" "${label:-$slug} ($slug)"
+done
+if [ $# -eq 0 ]; then
+    if fr; then t="Il n'y a pas encore d'espace Windows : ouvrez le fichier pour l'installer."
+    else t="There is no Windows space yet: open the file to install it."; fi
+    kdialog --title "Raye Linux" --icon raye-eye --sorry "$t"
+    exit 1
+fi
+if fr; then
+    t="Installer « $(basename "$file") » dans :"
+else
+    t=$(printf 'Install “%s” into:' "$(basename "$file")")
+fi
+pick=$(kdialog --title "Raye Linux" --icon raye-eye --combobox "$t" "$@" --default "$1") || exit 0
+slug=${pick##*(}
+slug=${slug%)}
+case $slug in ""|.*|*[!a-z0-9-]*) exit 1 ;; esac
+exec "${RAYE_RUN_WINDOWS:-raye-run-windows}" --space "$slug" --setup "$file"

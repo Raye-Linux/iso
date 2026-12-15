@@ -38,9 +38,12 @@
 #   raye-run-windows --space SPACE --run 'C:\path\program.exe' --prepare
 #   raye-run-windows --space SPACE --uninstall 'COMMAND' [--name N] [--icon I]
 #   raye-run-windows --space SPACE --open FILE|LINK
+#   raye-run-windows --space SPACE --setup program.exe|setup.msi [--args ARGS]
 #
 # The --space forms are what Start menu entries and raye-windows (Settings,
-# "Uninstall") call: they run in a space that already exists. --open is
+# "Uninstall") call: they run in a space that already exists. --setup is
+# "Install into" on a file's menu: a setup in the space the person picked,
+# whatever its name would have chosen. --open is
 # what a file or link the program's profile names (opens=) is handed to.
 # --args after a setup gives it switches, the quiet ones the Store passes.
 # --prepare does everything a start does but the start itself: the Store
@@ -55,13 +58,51 @@
 # program at once.
 
 set -u
+lower() { LC_ALL=C tr '[:upper:]' '[:lower:]'; }
+# what Wine was given before this run adds to it, for a setup run again
+given_overrides=${WINEDLLOVERRIDES-}
 usage() {
     echo "usage: raye-run-windows program.exe [--args ARGS]" >&2
     echo "       raye-run-windows --space SPACE (--run TARGET [--args ARGS] | --uninstall COMMAND | --open FILE|LINK)" >&2
     echo "       raye-run-windows --space SPACE --stop" >&2
     echo "       raye-run-windows --space SPACE --run TARGET --prepare" >&2
+    echo "       raye-run-windows --space SPACE --setup program.exe|setup.msi [--args ARGS]" >&2
     exit 2
 }
+# a plugin file with no installer (a VST2 .dll, a .vst3, a .clap from a
+# zip) has nothing to run: it is copied where the DAW of the profile marked
+# detect="plugins" looks, in its space, and FL Studio's "Find more plugins"
+# sees it. A .vst3 bundle is a folder, copied whole
+case $(printf '%s' "${1:-}" | lower) in
+    *.dll|*.vst3|*.clap)
+        src=$1
+        [ -e "$src" ] || usage
+        dir=${RAYE_WINDOWS_PROFILES_PATH:-/usr/share/raye/windows-profiles}
+        host=$(grep -lx 'detect="plugins"' "$dir"/*.profile 2>/dev/null | head -n 1 |
+            xargs -r sed -n 's/^space="\([a-z0-9-]*\)"$/\1/p')
+        root=${XDG_DATA_HOME:-$HOME/.local/share}/raye/windows/${host:-fl-studio}/drive_c/Program\ Files
+        case "$(printf '%s' "$src" | lower)" in
+            *.dll) to=$root/VstPlugins ;;
+            *.vst3) to=$root/Common\ Files/VST3 ;;
+            *) to=$root/Common\ Files/CLAP ;;
+        esac
+        case "${LANG:-}" in fr*) fr=1 ;; *) fr="" ;; esac
+        if [ ! -d "$root" ]; then
+            if [ -n "$fr" ]; then t="Installez d'abord FL Studio : ce plugin va dans son espace."
+            else t="Install FL Studio first: this plugin goes into its space."; fi
+            command -v kdialog >/dev/null && kdialog --title "Raye Linux" --icon raye-eye --sorry "$t"
+            echo "raye-run-windows: $t" >&2
+            exit 3
+        fi
+        mkdir -p "$to" && cp -r -- "$src" "$to/" || exit 1
+        win=$(printf '%s' "C:${to#*/drive_c}" | sed 's#/#\\#g')
+        if [ -n "$fr" ]; then t="$(basename "$src") est dans $win. Dans FL Studio : Options > Gérer les plugins > Trouver d'autres plugins."
+        else t="$(basename "$src") is in $win. In FL Studio: Options > Manage plugins > Find more plugins."; fi
+        command -v notify-send >/dev/null && notify-send --app-name=Raye --icon=raye-eye "$t" 2>/dev/null
+        echo "$t"
+        exit 0 ;;
+esac
+
 stop="" file="" space="" target="" targs="" uninstall="" open="" setup_args="" only_prepare=""
 if [ "${1:-}" = --space ]; then
     while [ $# -gt 0 ]; do
@@ -74,16 +115,22 @@ if [ "${1:-}" = --space ]; then
             --args) targs=$2 ;;
             --uninstall) uninstall=$2 ;;
             --open) open=$2 ;;
+            --setup) file=$2 ;;
             --name|--icon) ;;
             *) usage ;;
         esac
         shift 2
     done
     case $space in ""|*/*|.*) usage ;; esac
-    [ -z "$stop" ] || [ -z "$target$uninstall$open$only_prepare$targs" ] || usage
-    [ -n "$stop$target" ] || [ -n "$uninstall" ] || [ -n "$open" ] || usage
+    [ -z "$stop" ] || [ -z "$target$uninstall$open$only_prepare$targs$file" ] || usage
+    [ -n "$stop$target" ] || [ -n "$uninstall" ] || [ -n "$open" ] || [ -n "$file" ] || usage
     # getting ready is for a program, not for an uninstall or a file
-    [ -z "$only_prepare" ] || { [ -n "$target" ] && [ -z "$uninstall$open" ]; } || usage
+    [ -z "$only_prepare" ] || { [ -n "$target" ] && [ -z "$uninstall$open$file" ]; } || usage
+    # a setup is one thing to do, and its switches are its own
+    if [ -n "$file" ]; then
+        [ -z "$target$uninstall$open" ] && [ -f "$file" ] || usage
+        setup_args=$targs targs=""
+    fi
 else
     file=${1:-}
     [ -f "$file" ] || usage
@@ -95,7 +142,8 @@ fi
 
 # a program already in a space (opened from the Windows programs folder)
 # runs there, not in a new space named after it
-case $(printf '%s' "$file" | tr 'A-Z' 'a-z') in
+[ -n "$space" ] ||
+case $(printf '%s' "$file" | lower) in
     *.exe)
         spaces=$(realpath -m "${XDG_DATA_HOME:-$HOME/.local/share}/raye/windows")
         real=$(realpath "$file")
@@ -110,7 +158,7 @@ esac
 
 profiles=${RAYE_WINDOWS_PROFILES_PATH:-/usr/share/raye/windows-profiles}
 name=$(basename "${file:-$target}")
-lname=$(printf '%s' "$name" | tr 'A-Z' 'a-z')
+lname=$(printf '%s' "$name" | lower)
 
 fr() { case "${LANG:-}" in fr*) return 0 ;; esac; return 1; }
 say() { kdialog --title "Raye Linux" --icon raye-eye "$@"; }
@@ -157,6 +205,160 @@ hidden_setup() {
     extra=""
     return "$1"
 }
+apply_registry_defaults() {
+    [ -n "$regdefaults" ] || return 0
+    registry_remaining=$regdefaults
+    while [ -n "$registry_remaining" ]; do
+        registry_entry=${registry_remaining%%;*}
+        case $registry_remaining in
+            *';'*) registry_remaining=${registry_remaining#*;} ;;
+            *) registry_remaining="" ;;
+        esac
+        case $registry_entry in
+            *'|'*'|'*) ;;
+            *) echo "raye-run-windows: invalid registry default in $profile" >&2; return 1 ;;
+        esac
+        registry_key=${registry_entry%%|*}
+        registry_rest=${registry_entry#*|}
+        registry_name=${registry_rest%%|*}
+        registry_value=${registry_rest#*|}
+        case $registry_value in
+            *'|'*) echo "raye-run-windows: invalid registry default in $profile" >&2; return 1 ;;
+        esac
+        if [ -z "$registry_key" ] || [ -z "$registry_name" ] || [ -z "$registry_value" ]; then
+            echo "raye-run-windows: invalid registry default in $profile" >&2
+            return 1
+        fi
+        hidden wine reg query "$registry_key" /v "$registry_name" && continue
+        if ! hidden wine reg add "$registry_key" /v "$registry_name" /t REG_SZ /d "$registry_value" /f; then
+            echo "raye-run-windows: could not apply registry default for $slug" >&2
+            return 1
+        fi
+    done
+}
+strip_toolbar_panels() {
+    [ -n "$striptoolbar" ] || return 0
+    python3 -I - "$WINEPREFIX" "$striptoolbar" "$toolbarlabel" <<'PY'
+import os
+import re
+import stat
+import subprocess
+import sys
+from pathlib import Path
+
+prefix = Path(sys.argv[1])
+names = sys.argv[2].split(",")
+toolbar_label = sys.argv[3]
+if not names or any(not re.fullmatch(r"[A-Za-z0-9_]+", name) for name in names):
+    raise SystemExit("raye-run-windows: invalid toolbar panel name in profile")
+if not toolbar_label or "|" in toolbar_label:
+    raise SystemExit("raye-run-windows: invalid toolbar label in profile")
+
+presets = prefix / "drive_c/Program Files/Image-Line"
+if presets.is_dir():
+    for path in presets.rglob("*.tpr"):
+        if path.parent.name != "Toolbar presets":
+            continue
+        content = path.read_bytes()
+        updated = content
+        for name in names:
+            panel = re.escape(name.encode("ascii"))
+            pattern = re.compile(
+                rb"(?:(?<=\|)|^)(0:)?" + panel + rb"\|[^|]*\|[^|]*\|[^|]*\|\|"
+            )
+            updated = pattern.sub(lambda match: match.group(1) or b"", updated)
+        if updated == content:
+            continue
+        mode = stat.S_IMODE(path.stat().st_mode)
+        temporary = path.with_name(path.name + f".{os.getpid()}.tmp")
+        temporary.write_bytes(updated)
+        os.chmod(temporary, mode)
+        os.replace(temporary, path)
+
+registry_env = dict(os.environ)
+registry_env.pop("DISPLAY", None)
+registry_env.pop("WAYLAND_DISPLAY", None)
+
+def registry_command(*arguments):
+    return subprocess.run(
+        ["wine", "reg", *arguments],
+        env=registry_env,
+        text=True,
+        capture_output=True,
+    )
+
+def query_registry(key, value_name=None):
+    arguments = ["query", key]
+    if value_name is not None:
+        arguments.extend(["/v", value_name])
+    result = registry_command(*arguments)
+    if result.returncode:
+        message = result.stdout + result.stderr
+        if "Unable to find the specified registry" in message:
+            return None
+        raise SystemExit(
+            f"raye-run-windows: could not query FL toolbar registry: {message.strip()}"
+        )
+    return result.stdout
+
+for root in (
+    r"HKCU\Software\Image-Line\FL Studio 26\Windows",
+    r"HKCU\Software\Image-Line\FL Studio 26\Plugin version specific\Windows",
+):
+    output = query_registry(root)
+    if output is None:
+        continue
+    registry_root = "HKEY_CURRENT_USER\\" + root[5:]
+    for line in output.splitlines():
+        subkey = line.strip()
+        prefix = registry_root + "\\"
+        if not subkey.lower().startswith(prefix.lower()):
+            continue
+        resolution = subkey[len(prefix):]
+        if not re.fullmatch(r"\d+x\d+x\d+", resolution):
+            continue
+        toolbar_key = root + "\\" + resolution + r"\Toolbars"
+        values = query_registry(toolbar_key, "Toolbar data")
+        if values is None:
+            continue
+        value_line = next(
+            (
+                item for item in values.splitlines()
+                if re.match(r"\s*Toolbar data\s+REG_SZ\s+", item)
+            ),
+            None,
+        )
+        if value_line is None:
+            raise SystemExit(
+                f"raye-run-windows: FL toolbar registry value is malformed in {toolbar_key}"
+            )
+        match = re.match(r"\s*Toolbar data\s+REG_SZ\s+(.*)$", value_line)
+        value = match.group(1)
+        updated = value
+        for name in names:
+            updated = re.sub(
+                r"(?:(?<=\|)|^)(0:)?" + re.escape(name) + r"\|[^|]*\|[^|]*\|[^|]*\|\|",
+                lambda item: item.group(1) or "",
+                updated,
+            )
+        current_label, separator, layout = updated.partition("|")
+        if not separator:
+            raise SystemExit(
+                f"raye-run-windows: FL toolbar registry value is malformed in {toolbar_key}"
+            )
+        if updated != value or re.fullmatch(r"FL Studio \d+ \(Windows\)", current_label):
+            updated = toolbar_label + "|" + layout
+            result = registry_command(
+                "add", toolbar_key, "/v", "Toolbar data",
+                "/t", "REG_SZ", "/d", updated, "/f",
+            )
+            if result.returncode:
+                message = result.stdout + result.stderr
+                raise SystemExit(
+                    f"raye-run-windows: could not normalize FL toolbar registry: {message.strip()}"
+                )
+PY
+}
 
 # wineserver is not always on the PATH, it lives with the rest of Wine;
 # winetricks finds it through this variable
@@ -188,9 +390,9 @@ needs_update() {
 
 # find a profile whose patterns match the file name; a Start entry runs
 # in a space named after its profile, so it gets the same settings
-profile="" pname="" verbs="" env="" native="" title="" opens="" files="" game="" launcher=""
+profile="" pname="" verbs="" env="" native="" title="" opens="" files="" game="" launcher="" regdefaults="" striptoolbar="" toolbarlabel=""
 [ -n "$space" ] && [ -f "$profiles/$space.profile" ] && profile=$profiles/$space.profile
-[ -n "$file" ] &&
+[ -n "$file" ] && [ -z "$space" ] &&
 for p in "$profiles"/*.profile; do
     [ -f "$p" ] || continue
     match=$(sed -n 's/^match="\(.*\)"$/\1/p' "$p")
@@ -204,6 +406,53 @@ for p in "$profiles"/*.profile; do
     set +f
     [ -n "$profile" ] && break
 done
+# a download no profile names may still be an audio plugin, or a library or
+# manager plugins need (setup-the-glue-v1-7-10.exe, Native Access): a space
+# of its own would hide it from the DAW. raye-windows-plugin-kind reads the
+# installer, never runs it. A sure answer sends it to the space of the
+# profile marked detect="plugins"; an unsure one is asked, once, and only
+# when that space is there: with no DAW yet there is nothing to ask about
+plugin_kind=${RAYE_WINDOWS_PLUGIN_KIND:-/usr/libexec/raye-windows-plugin-kind}
+spaces_dir=${XDG_DATA_HOME:-$HOME/.local/share}/raye/windows
+plugins_profile="" plugins_host="" asked=""
+for p in "$profiles"/*.profile; do
+    [ -f "$p" ] && grep -qx 'detect="plugins"' "$p" && { plugins_profile=$p; break; }
+done
+if [ -n "$plugins_profile" ]; then
+    plugins_host=$(sed -n 's/^space="\([a-z0-9-]*\)"$/\1/p' "$plugins_profile")
+    [ -n "$plugins_host" ] && [ -f "$profiles/$plugins_host.profile" ] || plugins_host=""
+fi
+host_ready() { [ -n "$plugins_host" ] && [ -d "$spaces_dir/$plugins_host/drive_c" ]; }
+host_name() {
+    h=$(sed -n 's/^name="\(.*\)"$/\1/p' "$profiles/$plugins_host.profile")
+    printf '%s' "${h:-$plugins_host}"
+}
+# "Into FL Studio" or "Its own space"; closed, it is its own space
+ask_host() {
+    command -v kdialog >/dev/null || return 1
+    h=$(host_name)
+    if fr; then into="Dans $h" own="Dans son propre espace"; else into="Into $h" own="Its own space"; fi
+    say --yes-label "$into" --no-label "$own" --yesno "$1"
+}
+if [ -n "$file" ] && [ -z "$space" ] && [ -z "$profile" ] && [ -n "$plugins_host" ] &&
+   [ -x "$plugin_kind" ]; then
+    case $("$plugin_kind" "$file" 2>/dev/null) in
+        yes) profile=$plugins_profile ;;
+        maybe)
+            if host_ready; then
+                h=$(host_name)
+                if fr; then
+                    q=$(printf '« %s » semble installer un plugin audio. L'\''installer dans l'\''espace de %s, pour que %s le trouve ?' \
+                        "$name" "$h" "$h")
+                else
+                    q=$(printf '“%s” looks like it installs an audio plugin. Install it into %s'\''s space, so %s finds it?' \
+                        "$name" "$h" "$h")
+                fi
+                asked=1
+                ask_host "$q" && profile=$plugins_profile
+            fi ;;
+    esac
+fi
 # some downloads belong in another program's space: a VST installer has
 # to put its plugin where FL Studio looks, so it runs there, with that
 # program's profile
@@ -221,6 +470,9 @@ if [ -n "$profile" ]; then
     files=$(sed -n 's/^files="\(.*\)"$/\1/p' "$profile")
     game=$(sed -n 's/^game="\(yes\|launcher\)"$/\1/p' "$profile")
     launcher=$(sed -n 's/^launcher="\(.*\)"$/\1/p' "$profile")
+    regdefaults=$(sed -n 's/^regdefaults="\(.*\)"$/\1/p' "$profile")
+    striptoolbar=$(sed -n 's/^striptoolbar="\(.*\)"$/\1/p' "$profile")
+    toolbarlabel=$(sed -n 's/^toolbarlabel="\(.*\)"$/\1/p' "$profile")
 fi
 
 # a game its own publisher keeps off this system: say so before anything
@@ -335,11 +587,13 @@ else
     export WINEDEBUG=-all
     default_env=$(sed -n 's/^env="\(.*\)"$/\1/p' \
         "${RAYE_WINDOWS_DEFAULT_PROFILE:-/usr/share/raye/windows/default.profile}" 2>/dev/null)
+    # shellcheck disable=SC2163
     for kv in $default_env; do export "$kv"; done
 fi
 # a 32-bit game gets 4 GB, as Steam's layer gives every game; a profile
 # can still say WINE_LARGE_ADDRESS_AWARE=0
 export WINE_LARGE_ADDRESS_AWARE="${WINE_LARGE_ADDRESS_AWARE:-1}"
+# shellcheck disable=SC2163
 for kv in $env; do export "$kv"; done
 # Raye makes the Start entries itself (raye-windows scan): Wine's own would
 # add a "Wine" folder and take over file types
@@ -420,6 +674,8 @@ fi
 # them now. Nothing happens when its stamp already matches
 prepare=${RAYE_WINDOWS_PREPARE:-/usr/libexec/raye-windows-prepare}
 [ "$engine" = raye ] && [ -x "$prepare" ] && "$prepare" --look "$WINEPREFIX" >/dev/null 2>&1
+strip_toolbar_panels || exit 1
+apply_registry_defaults || exit 1
 # what this program needs on top of the ready space. Some of these are
 # real installers that open windows: they run on an invisible screen.
 # What the ready space already brings (Visual C++, core fonts) is not
@@ -461,13 +717,23 @@ fi
 if [ -n "$needs" ]; then
     settle=1
     notice
-    # shellcheck disable=SC2086  # one winetricks verb per word
     if command -v xvfb-run >/dev/null; then
-        env -u WAYLAND_DISPLAY timeout 20m xvfb-run -a winetricks -q $needs </dev/null >/dev/null 2>&1
+        # shellcheck disable=SC2086  # one winetricks verb per word
+        if env -u WAYLAND_DISPLAY timeout 20m xvfb-run -a winetricks -q $needs </dev/null >/dev/null 2>&1; then
+            rm -f "$tried"
+        else
+            : > "$tried"
+            needs_rc=4
+        fi
     else
-        hidden timeout 20m winetricks -q $needs </dev/null
+        # shellcheck disable=SC2086  # one winetricks verb per word
+        if hidden timeout 20m winetricks -q $needs </dev/null; then
+            rm -f "$tried"
+        else
+            : > "$tried"
+            needs_rc=4
+        fi
     fi
-    if [ $? -eq 0 ]; then rm -f "$tried"; else : > "$tried"; needs_rc=4; fi
 fi
 
 # the set-up processes have no display: let them all end, so the program
@@ -486,7 +752,7 @@ end_notice
 mark_game() {
     n=${name##*\\}
     RAYE_GAME_SPACE=$slug RAYE_GAME_KIND=$game RAYE_GAME_NAME=${pname:-${n%.*}}
-    RAYE_GAME_IGNORE=$(printf '%s' "$launcher" | tr 'A-Z' 'a-z')
+    RAYE_GAME_IGNORE=$(printf '%s' "$launcher" | lower)
     export RAYE_GAME_SPACE RAYE_GAME_KIND RAYE_GAME_NAME RAYE_GAME_IGNORE
     # tells the watcher to look; this pid becomes the program's
     marks=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/raye-game-mode/windows
@@ -500,7 +766,7 @@ if [ -n "$uninstall" ]; then
         *)
             # unquoted, like WinRAR's: the program runs up to the first .exe,
             # spaces and all, the way Windows reads it
-            head=$(printf '%s' "$uninstall" | tr 'A-Z' 'a-z')
+            head=$(printf '%s' "$uninstall" | lower)
             case $head in
                 *.exe|*.exe\ *)
                     head=${head%%.exe*}
@@ -524,7 +790,7 @@ if [ -n "$open" ]; then
         file://*) open=$(python3 -Ic 'import sys, urllib.parse as u; print(u.unquote(u.urlsplit(sys.argv[1]).path))' "$open") ;;
     esac
     if [ -f "$open" ]; then
-        ext=$(printf '%s' "${open##*.}" | tr 'A-Z' 'a-z')
+        ext=$(printf '%s' "${open##*.}" | lower)
         case " $files " in *" $ext "*) ;; *) echo "raye-run-windows: $slug does not open .$ext files" >&2; exit 2 ;; esac
         key=.$ext
     else
@@ -587,7 +853,9 @@ if [ -n "$target" ]; then
     case $target in
         [Cc]:\\*\\*)
             dir=$(printf '%s' "${target#??}" | sed 's/\\[^\\]*$//; s#\\#/#g')
-            [ -d "$WINEPREFIX/drive_c$dir" ] && cd "$WINEPREFIX/drive_c$dir" ;;
+            if [ -d "$WINEPREFIX/drive_c$dir" ]; then
+                cd "$WINEPREFIX/drive_c$dir" || exit 1
+            fi ;;
     esac
     mark_game
     # shellcheck disable=SC2086  # a shortcut's arguments, one per word
@@ -596,7 +864,8 @@ fi
 
 # Windows starts a program in its own folder; a setup started from
 # Downloads would otherwise see the whole system as its current folder
-file=$(realpath "$file") && cd "$(dirname "$file")"
+file=$(realpath "$file") || exit 1
+cd "$(dirname "$file")" || exit 1
 # an installer cut short (the PC went to sleep or off) never reaches the
 # scan below: this mark asks raye-windows-prepare, at the next sign-in, to
 # give its programs their Start entries then
@@ -616,6 +885,50 @@ if [ -n "${WINESERVER:-}" ] &&
    [ "${RAYE_WINDOWS_SETTLE_END:-}" = stop ]; then
     "$WINESERVER" -k
     timeout 20 "$WINESERVER" -w
+fi
+# a setup nothing could tell was a plugin may still have put one in, in a
+# space of its own where the DAW never looks (a ready space has none of
+# these folders). Asked once, and only about a space this setup made: on
+# yes that space goes, with all it holds, and the setup runs again in the
+# DAW's space
+plugin_folders() {
+    for pf in "$WINEPREFIX/drive_c/Program Files" "$WINEPREFIX/drive_c/Program Files (x86)"; do
+        for d in VST3 CLAP VST2 Avid/Audio/Plug-Ins; do
+            [ -n "$(find "$pf/Common Files/$d" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)" ] &&
+                return 0
+        done
+        [ -n "$(find "$pf" -mindepth 1 -maxdepth 3 -type d -iname 'vst*plugins' -print -quit 2>/dev/null)" ] &&
+            return 0
+    done
+    return 1
+}
+if [ -n "$fresh" ] && [ -z "$profile" ] && [ -z "$space" ] && [ -z "$asked" ] &&
+   [ "$slug" != "$plugins_host" ] && host_ready && plugin_folders; then
+    h=$(host_name)
+    if fr; then
+        q=$(printf '« %s » a installé un plugin audio dans un espace à part, où %s ne le voit pas. L'\''installer de nouveau dans l'\''espace de %s ?' \
+            "$name" "$h" "$h")
+    else
+        q=$(printf '“%s” installed an audio plugin in a space of its own, where %s can'\''t see it. Install it again into %s'\''s space?' \
+            "$name" "$h" "$h")
+    fi
+    if ask_host "$q"; then
+        if [ -n "${WINESERVER:-}" ]; then
+            "$WINESERVER" -k
+            timeout 20 "$WINESERVER" -w
+        fi
+        # the space goes with its setup mark
+        if command -v raye-windows >/dev/null; then
+            raye-windows remove-space "$slug" >/dev/null 2>&1
+        fi
+        # the second run sets up Wine for its own space: nothing of this one
+        unset WINEPREFIX RAYE_WINDOWS_APP_ID RAYE_GAME_SPACE RAYE_GAME_KIND RAYE_GAME_NAME RAYE_GAME_IGNORE
+        if [ -n "$given_overrides" ]; then WINEDLLOVERRIDES=$given_overrides; else unset WINEDLLOVERRIDES; fi
+        if [ -n "$setup_args" ]; then
+            exec sh "$0" --space "$plugins_host" --setup "$file" --args "$setup_args"
+        fi
+        exec sh "$0" --space "$plugins_host" --setup "$file"
+    fi
 fi
 command -v raye-windows >/dev/null && raye-windows scan "$slug" >/dev/null 2>&1
 # and a place in the Windows programs folder of the home

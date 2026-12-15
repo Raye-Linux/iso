@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- File types of Windows programs Raye knows (their profile names them in
-     opens=), so Files can hand them to the program. Patterns only: the
-     contents of these files say nothing a sniffer could use. -->
+<!-- File types Raye handles by their filename: Roblox assets have no useful
+     magic, and VST3/CLAP plugin files use their own Windows suffixes. -->
 <mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
   <mime-type type="application/x-roblox-place">
     <comment>Roblox place</comment>
@@ -18,5 +17,15 @@
     <alias type="application/x-roblox-rbxmx"/>
     <glob pattern="*.rbxm"/>
     <glob pattern="*.rbxmx"/>
+  </mime-type>
+  <mime-type type="application/x-raye-vst3">
+    <comment>VST3 plugin</comment>
+    <comment xml:lang="fr">Plugin VST3</comment>
+    <glob pattern="*.vst3"/>
+  </mime-type>
+  <mime-type type="application/x-raye-clap">
+    <comment>CLAP plugin</comment>
+    <comment xml:lang="fr">Plugin CLAP</comment>
+    <glob pattern="*.clap"/>
   </mime-type>
 </mime-info>

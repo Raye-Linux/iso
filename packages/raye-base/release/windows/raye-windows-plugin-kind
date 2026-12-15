@@ -1,0 +1,124 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Whether a Windows installer puts in an audio plugin, read, never run.
+
+    raye-windows-plugin-kind FILE      prints yes, maybe or no
+
+raye-run-windows asks it about a download no profile names, so a plugin
+installer called "setup-the-glue-v1-7-10.exe" lands in the DAW's space as
+surely as one called "*vst*" does.
+
+yes    a plugin maker, or one of the managers and libraries that go with
+       plugins (Native Access, Kontakt, iLok, Arturia Software Center), is
+       named in the file name or in the installer's own version details
+       (CompanyName, ProductName, FileDescription), or those say VST, VST3,
+       AAX or CLAP. A library has to sit in the space of the plugin that
+       reads it, so the managers count as plugins.
+maybe  the installer's bytes name a plugin folder (Common Files\\VST3,
+       VstPlugins, Common Files\\CLAP, .vst3, .aaxplugin), or its name or
+       details use a word plugins are called by. A DAW's own installer names
+       the same folders, so this is a question for the person, not a choice.
+no     nothing of the above.
+
+Only the first 512 MB are read: version details sit at the start of an
+.exe, and a sample library packed in a 20 GB installer says nothing more
+after that.
+"""
+import mmap
+import os
+import re
+import sys
+
+LIMIT = 512 << 20
+
+# makers of plugins, and of what plugins need; as words, the way they are
+# spelt in file names and version details ("a.o.m" is the words a, o, m)
+VENDORS = """
+112db | a.o.m | airwindows | arturia | audio damage | audiothing | baby audio |
+best service | brainworx | cableguys | cytomic | d16 group | eastwest | eventide |
+fabfilter | goodhertz | heavyocity | ik multimedia | ilok | image-line | izotope |
+kilohearts | kontakt | korg | lennardigital | meldaproduction | minimal audio |
+native access | native instruments | newfangled audio | oeksound | orchestral tools |
+pace anti-piracy | plugin alliance | plugin boutique | polyverse | refx | roland cloud |
+slate digital | softube | sonible | sonnox | soundtoys | spectrasonics | spitfire audio |
+steinberg | surge synth team | tal software | tokyo dawn | tone2 | toontrack | u-he |
+ujam | universal audio | valhalla dsp | voxengo | waves audio | xfer records |
+xln audio
+"""
+VENDORS = [re.findall(r"[a-z0-9]+", v) for v in VENDORS.split("|")]
+FORMATS = {"vst", "vst2", "vst3", "vsti", "aax", "clap"}
+WORDS = {"plugin", "plugins", "plug", "synth", "synthesizer", "sampler", "reverb",
+         "delay", "compressor", "limiter", "equalizer", "bundle", "fx"}
+FOLDERS = [r"common files\vst3", r"common files\clap", "vstplugins", "vst plugins",
+           r"avid\audio\plug-ins", ".vst3", ".aaxplugin"]
+DETAILS = ["CompanyName", "ProductName", "FileDescription", "InternalName"]
+
+
+def words(text):
+    return re.findall(r"[a-z0-9]+", text.lower())
+
+
+def phrase(parts, start=True):
+    """the words of a name, with up to two other characters between them"""
+    return ((rb"(?<![a-z0-9])" if start else b"")
+            + rb"[^a-z0-9]{0,2}".join(p.encode() for p in parts) + rb"(?![a-z0-9])")
+
+
+VENDOR_RE = re.compile(b"|".join(phrase(v) for v in VENDORS), re.IGNORECASE)
+# an .msi keeps its strings end to end ("ManufacturerTAL Software GmbH"):
+# a name there has nothing before it to tell where it starts
+MSI_VENDOR_RE = re.compile(b"|".join(phrase(v, start=False) for v in VENDORS), re.IGNORECASE)
+FORMAT_RE = re.compile(phrase(["(?:" + "|".join(sorted(FORMATS)) + ")"], start=False), re.IGNORECASE)
+
+
+def utf16(text):
+    return text.encode("utf-16-le")
+
+
+def details(data):
+    """The version details a Windows .exe or .msi carries, as text."""
+    out = []
+    for key in DETAILS:
+        for m in re.finditer(re.escape(utf16(key)) + rb"(?:\x00\x00)+((?:[^\x00][\x00]){1,120})", data):
+            out.append(m.group(1).decode("utf-16-le", "replace"))
+    return " ".join(out)
+
+
+def folders(data):
+    for f in FOLDERS:
+        for form in (f.encode(), utf16(f)):
+            if re.search(re.escape(form), data, re.IGNORECASE):
+                return True
+    return False
+
+
+def kind(path):
+    name = words(os.path.basename(path))
+    try:
+        with open(path, "rb") as fh:
+            size = os.fstat(fh.fileno()).st_size
+            data = mmap.mmap(fh.fileno(), min(size, LIMIT), access=mmap.ACCESS_READ) if size else b""
+    except (OSError, ValueError):
+        return "no"
+    told = words(details(data))
+    seen = " ".join(name) + " | " + " ".join(told)
+    if VENDOR_RE.search(seen.encode()) or FORMATS & set(name + told):
+        return "yes"
+    # an .msi keeps its maker in its own tables, not in version details
+    if path.lower().endswith(".msi"):
+        head = data[:64 << 20]
+        if MSI_VENDOR_RE.search(head) or FORMAT_RE.search(head):
+            return "yes"
+    if WORDS & set(name + told) or folders(data):
+        return "maybe"
+    return "no"
+
+
+def main():
+    if len(sys.argv) != 2:
+        sys.exit("usage: raye-windows-plugin-kind FILE")
+    print(kind(sys.argv[1]))
+
+
+if __name__ == "__main__":
+    main()

@@ -1,3 +1,17 @@
+raye-base (1.0.30) resolute; urgency=medium
+
+  * Raye 2.1: signing in to FL Studio in the browser (Help > Sign in,
+    Unlock FL Studio) comes back to FL Studio with Firefox or a Chromium
+    browser as the default: the flstudio and fl-cloud-plugins links FL's
+    installer registers now open in FL Studio's space.
+  * Right-click an installer (.exe, .msi) in Files: "Install into" lists
+    every Windows space by its program's name (FL Studio for a plugin),
+    plus "Choose a space…".
+  * Installing a program into another space this way moves it: Raye
+    offers to remove its old copy, alone in a space of its own.
+
+ -- techoraye <techoraye@users.noreply.github.com>  Wed, 16 Dec 2026 13:05:00 +0000
+
 raye-base (1.0.29) resolute; urgency=medium
 
   * Windows audio plugins: route recognized installers into FL Studio's

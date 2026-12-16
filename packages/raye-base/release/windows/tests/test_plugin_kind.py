@@ -50,6 +50,33 @@ class PluginKind(unittest.TestCase):
         self.assertEqual(self.kind("LicenseSupportInstallerWin64.exe", b"MZ" + details), "yes")
         self.assertEqual(self.kind("Kontakt 8 Installer.exe"), "yes")
 
+    def big(self, name, at):
+        """a sparse 600 MB setup naming a plugin folder at offset AT"""
+        path = self.tmp / name
+        with open(path, "wb") as f:
+            f.write(b"MZ")
+            f.seek(at)
+            f.write("Common Files\\VST3".encode("utf-16-le"))
+            f.truncate(600 << 20)
+        return path
+
+    def timed(self, path):
+        import time
+        t = time.monotonic()
+        r = subprocess.run([str(TOOL), str(path)], capture_output=True, text=True, timeout=120)
+        return r.stdout.strip(), time.monotonic() - t
+
+    def test_a_big_setup_is_answered_at_once(self):
+        # a 600 MB setup of anything else must not hold its double-click
+        # for a minute: folders are named in the first part of a setup
+        kind, took = self.timed(self.big("game-setup.exe", 590 << 20))
+        self.assertEqual(kind, "no")
+        self.assertLess(took, 8)
+
+    def test_a_folder_named_early_in_a_big_setup_is_still_seen(self):
+        kind, _ = self.timed(self.big("free-thing-setup.exe", 10 << 20))
+        self.assertEqual(kind, "maybe")
+
     def test_a_plugin_format_in_the_details(self):
         data = b"MZ" + version_details(ProductName="Some Synth VST3")
         self.assertEqual(self.kind("installer.exe", data), "yes")

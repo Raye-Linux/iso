@@ -20,8 +20,9 @@ maybe  the installer's bytes name a plugin folder (Common Files\\VST3,
        the same folders, so this is a question for the person, not a choice.
 no     nothing of the above.
 
-Only the first 512 MB are read: version details sit at the start of an
-.exe, and a sample library packed in a 20 GB installer says nothing more
+Only the first 512 MB are read, and plugin folders are looked for in the
+first 64 MB: version details and a setup's own script sit at the start of
+an .exe, and a sample library packed in a 20 GB installer says nothing more
 after that.
 """
 import mmap
@@ -84,12 +85,18 @@ def details(data):
     return " ".join(out)
 
 
+# a setup names the folders it fills in its script and tables, which sit
+# in its first part; looking there answers in well under a second
+# where a pass per name over 512 MB held a double-click for a minute
+FOLDER_LIMIT = 64 << 20
+
+
 def folders(data):
-    for f in FOLDERS:
-        for form in (f.encode(), utf16(f)):
-            if re.search(re.escape(form), data, re.IGNORECASE):
-                return True
-    return False
+    # bytes.lower() folds ASCII only, which is what these names and their
+    # UTF-16 form are made of; a plain find is many times faster than a
+    # regular expression that ignores case
+    head = bytes(data[:FOLDER_LIMIT]).lower()
+    return any(form in head for f in FOLDERS for form in (f.encode(), utf16(f)))
 
 
 def kind(path):
@@ -100,7 +107,7 @@ def kind(path):
             data = mmap.mmap(fh.fileno(), min(size, LIMIT), access=mmap.ACCESS_READ) if size else b""
     except (OSError, ValueError):
         return "no"
-    told = words(details(data))
+    told = words(details(data[:FOLDER_LIMIT]))
     seen = " ".join(name) + " | " + " ".join(told)
     if VENDOR_RE.search(seen.encode()) or FORMATS & set(name + told):
         return "yes"

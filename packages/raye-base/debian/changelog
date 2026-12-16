@@ -4,6 +4,8 @@ raye-base (1.0.29) resolute; urgency=medium
     space, ask when detection is uncertain, and offer an "Install into..."
     action for existing spaces. Double-clicked .dll, .vst3 and .clap files
     go to their plugin folders.
+  * FL Studio: disable Wine's Wayland graphics driver to prevent duplicate
+    windows when the existing prefix has both X11 and Wayland enabled.
 
  -- Raye Linux <noreply@users.noreply.github.com>  Tue, 15 Dec 2026 01:22:00 -0500
 

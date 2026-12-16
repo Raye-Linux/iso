@@ -662,6 +662,14 @@ class RunWindows(unittest.TestCase):
         self.run_it()
         self.assertIn("DXVK_LOG_LEVEL=warn", (self.tmp / "calls.log.env").read_text())
 
+    def test_fl_studio_profile_disables_the_wayland_driver(self):
+        self.profile("fl-studio", 'name="FL Studio"\nmatch="*fl-studio*"\n'
+                                  'env="WINEDLLOVERRIDES=winewayland.drv=d"\n')
+        self.make_space("fl-studio")
+        launch = self.run_it("--space", "fl-studio", "--run", r"C:\FL64.exe",
+                             WINEDLLOVERRIDES="d3d11=b")[-1]
+        self.assertEqual(launch[1], "winemenubuilder.exe=d;d3d11=b;winewayland.drv=d")
+
     def test_winetricks_comes_from_the_private_folder(self):
         private = self.tmp / "private"
         private.mkdir()

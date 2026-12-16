@@ -29,6 +29,8 @@ class FlStudio(unittest.TestCase):
         self.assertEqual(keys("vst-plugins")["space"], "fl-studio")
 
     def test_detached_plugin_editors_are_the_default(self):
+        self.assertIn("WINEDLLOVERRIDES=winewayland.drv=d",
+                      keys("fl-studio").get("env", "").split())
         self.assertEqual(
             keys("fl-studio")["regdefaults"],
             r"HKCU\Software\Wine\Drivers|Graphics|x11;"

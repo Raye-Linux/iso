@@ -594,7 +594,19 @@ fi
 # can still say WINE_LARGE_ADDRESS_AWARE=0
 export WINE_LARGE_ADDRESS_AWARE="${WINE_LARGE_ADDRESS_AWARE:-1}"
 # shellcheck disable=SC2163
-for kv in $env; do export "$kv"; done
+for kv in $env; do
+    case $kv in
+        WINEDLLOVERRIDES=*)
+            profile_overrides=${kv#*=}
+            if [ -n "${WINEDLLOVERRIDES:-}" ]; then
+                WINEDLLOVERRIDES="$WINEDLLOVERRIDES;$profile_overrides"
+            else
+                WINEDLLOVERRIDES=$profile_overrides
+            fi
+            export WINEDLLOVERRIDES ;;
+        *) export "$kv" ;;
+    esac
+done
 # Raye makes the Start entries itself (raye-windows scan): Wine's own would
 # add a "Wine" folder and take over file types
 WINEDLLOVERRIDES="winemenubuilder.exe=d${WINEDLLOVERRIDES:+;$WINEDLLOVERRIDES}"

@@ -7,6 +7,7 @@ Run by udev when the charger is plugged or unplugged, and once at boot
 
     raye-power-tune apply     put the PC in the right state for its power source
     raye-power-tune status    what it would do, and what it did, changing nothing
+    raye-power-tune wifi-up IFACE   Wi-Fi connected (NetworkManager hook)
 
 On battery it lets idle PCI devices, the internal USB devices and the SATA
 links sleep, and turns Wi-Fi power saving on when it was off. On the
@@ -19,6 +20,9 @@ controllers, network cards, PCIe ports, keyboards and mice, storage and
 printers on USB, Bluetooth, anything that can be unplugged, Wi-Fi power
 saving that NetworkManager is told to keep off, and every PC that is not a
 laptop.
+Wi-Fi power saving is off otherwise (raye-wifi-powersave.conf): some cards
+drop off the network with it. NetworkManager turns it off again at each
+connection, so its hook calls wifi-up to turn it back on while on battery.
 /etc/raye/power-tune.off (an empty file) turns all of it off.
 """
 import json
@@ -44,6 +48,8 @@ NM_CONF_DIRS = ("usr/lib/NetworkManager/conf.d", "etc/NetworkManager/conf.d")
 # (modems, network adapters), HID, printer, mass storage, hub is fine,
 # smart card is fine, vendor specific (fingerprint readers and the like)
 USB_KEEP_CLASSES = {0x01, 0x02, 0x03, 0x07, 0x08, 0x0A, 0xE0, 0xFF}
+# NetworkManager files that are defaults, not someone's choice
+NM_DEFAULT_FILES = {"default-wifi-powersave-on.conf", "raye-wifi-powersave.conf"}
 
 
 def path(*parts):
@@ -135,7 +141,7 @@ def wifi_kept_awake():
     # files of /etc replace those of /usr/lib with the same name; then by name
     chosen = {}
     for name, target in files:
-        if name.endswith(".conf"):
+        if name.endswith(".conf") and name not in NM_DEFAULT_FILES:
             chosen[name] = target
     for name in sorted(chosen):
         for line in (read_abs(chosen[name]) or "").splitlines():
@@ -249,6 +255,25 @@ def go_charger(run=subprocess.run):
     save_state({"changed": []})
 
 
+def wifi_up(name, run=subprocess.run):
+    """Wi-Fi connected: on battery, its power saving back on. True when set."""
+    if not name or name.startswith((".", "-")) or "/" in name or not name.isprintable() or " " in name:
+        return False
+    if not os.path.isdir(path("sys/class/net", name, "wireless")) or not _have("iw"):
+        return False
+    if not is_laptop() or os.path.exists(path(OFF_FILE)) or not on_battery() or wifi_kept_awake():
+        return False
+    shown = run(["iw", "dev", name, "get", "power_save"], capture_output=True, text=True).stdout
+    if "Power save: off" not in shown or not set_wifi(name, "on", run):
+        return False
+    state = load_state()
+    if not any(c["kind"] == "wifi" and c["target"] == name for c in state["changed"]):
+        state["changed"].append({"kind": "wifi", "target": name, "before": "off", "after": "on"})
+        save_state(state)
+    print(f"battery: {name} power save on")
+    return True
+
+
 def apply(run=subprocess.run):
     switched_off = os.path.exists(path(OFF_FILE))
     if not is_laptop() or switched_off or not on_battery():
@@ -274,8 +299,10 @@ def main(argv):
         apply()
     elif command == "status":
         status()
+    elif command == "wifi-up" and len(argv) == 3:
+        wifi_up(argv[2])
     else:
-        print("usage: raye-power-tune apply|status", file=sys.stderr)
+        print("usage: raye-power-tune apply|status|wifi-up IFACE", file=sys.stderr)
         return 2
     return 0
 

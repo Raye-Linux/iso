@@ -48,6 +48,23 @@ class Kernel(unittest.TestCase):
         self.assertFalse(any("log_martians" in k and v == "1" for k, v in settings("90-raye-network.conf").items()))
 
 
+class WifiPowerSaving(unittest.TestCase):
+    # Ubuntu's default-wifi-powersave-on.conf keeps power saving on even on
+    # the charger, and some cards (Intel AX201/AX211) drop off the network
+    def test_off_by_default_and_read_after_ubuntus_file(self):
+        name = "raye-wifi-powersave.conf"
+        self.assertEqual(settings(name)["wifi.powersave"], "2")
+        self.assertGreater(name, "default-wifi-powersave-on.conf")
+        paths = (HERE.parent.parent / "debian/raye-release-paths").read_text()
+        self.assertIn(f"release/network/{name}  etc/NetworkManager/conf.d/{name}\n", paths)
+
+    def test_battery_turns_it_back_on_at_each_connection(self):
+        hook = (HERE / "60-raye-wifi-powersave").read_text()
+        self.assertIn("raye-power-tune wifi-up", hook)
+        paths = (HERE.parent.parent / "debian/raye-release-paths").read_text()
+        self.assertIn("usr/lib/NetworkManager/dispatcher.d/60-raye-wifi-powersave\n", paths)
+
+
 class WifiAddress(unittest.TestCase):
     def test_stable_per_network(self):
         text = (HERE / "60-raye-wifi-privacy.conf").read_text()

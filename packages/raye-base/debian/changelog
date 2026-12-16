@@ -1,6 +1,6 @@
 raye-base (1.0.32) resolute; urgency=medium
 
-  * Raye 2.1: signing in to FL Studio in the browser (Help > Sign in,
+  * Raye 2.5: signing in to FL Studio in the browser (Help > Sign in,
     Unlock FL Studio) comes back to FL Studio with Firefox or a Chromium
     browser as the default: the flstudio and fl-cloud-plugins links FL's
     installer registers now open in FL Studio's space.

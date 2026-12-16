@@ -12,6 +12,10 @@ every space has. The folder is made when the first program is installed
 and goes away with the last one. Only its own links are ever touched:
 anything the person puts in it stays.
 
+It also writes Dolphin's "Install into ▸ <space>" for .exe and .msi
+files, one entry per space, named after its program: a plugin or a
+library installer then goes where its DAW is with one click.
+
 raye-run-windows runs this after each setup, program and uninstall.
 """
 import os
@@ -122,6 +126,72 @@ def sync(root, home, lang):
     return folder
 
 
+MENU = "raye-windows-install-into-spaces.desktop"
+MENU_HEAD = (
+    "[Desktop Entry]\n"
+    "Type=Service\n"
+    "MimeType=application/x-ms-dos-executable;application/x-msdownload;"
+    "application/vnd.microsoft.portable-executable;application/x-msi;\n"
+    "X-KDE-Submenu=Install into\n"
+    "X-KDE-Submenu[fr]=Installer dans\n"
+    "X-KDE-Priority=TopLevel\n"
+)
+
+
+def one_line(text):
+    return " ".join(text.split())
+
+
+def space_label(space, slug, profiles):
+    """The profile's name=, else the program folder in the space, else the slug."""
+    try:
+        with open(os.path.join(profiles, slug + ".profile"), encoding="utf-8", errors="replace") as f:
+            for line in f:
+                if line.startswith('name="') and line.rstrip().endswith('"'):
+                    name = one_line(line.rstrip()[6:-1])
+                    if name:
+                        return name
+    except OSError:
+        pass
+    folders = program_folders(space)
+    return one_line(folders[0][0]) if folders else slug
+
+
+def install_into_menu(root, data, profiles):
+    menu = os.path.join(data, "kio", "servicemenus", MENU)
+    entries = []
+    try:
+        slugs = sorted(os.listdir(root))
+    except OSError:
+        slugs = []
+    for slug in slugs:
+        space = os.path.join(root, slug)
+        if (slug.startswith(".") or not all(c.islower() or c.isdigit() or c == "-" for c in slug)
+                or not os.path.isdir(os.path.join(space, "drive_c"))):
+            continue
+        entries.append((slug, space_label(space, slug, profiles)))
+    if not entries:
+        if os.path.isfile(menu) and not os.path.islink(menu):
+            os.unlink(menu)
+        return
+    text = MENU_HEAD + "Actions=" + "".join("space-%s;" % s for s, _ in entries) + "\n"
+    for slug, label in entries:
+        text += ("\n[Desktop Action space-%s]\nName=%s\nIcon=raye-eye\n"
+                 "Exec=raye-run-windows --space %s --setup %%f\n" % (slug, label, slug))
+    os.makedirs(os.path.dirname(menu), exist_ok=True)
+    try:
+        with open(menu, encoding="utf-8") as f:
+            if f.read() == text and os.access(menu, os.X_OK):
+                return
+    except OSError:
+        pass
+    tmp = menu + ".new"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(text)
+    os.chmod(tmp, 0o755)
+    os.replace(tmp, menu)
+
+
 def main():
     home = os.path.expanduser("~")
     data = os.environ.get("XDG_DATA_HOME") or os.path.join(home, ".local", "share")
@@ -132,6 +202,8 @@ def main():
             break
     try:
         sync(os.path.join(data, "raye", "windows"), home, lang)
+        install_into_menu(os.path.join(data, "raye", "windows"), data,
+                          os.environ.get("RAYE_WINDOWS_PROFILES_PATH") or "/usr/share/raye/windows-profiles")
     except OSError as e:
         print(f"raye-windows-programs: {e}", file=sys.stderr)
         return 1

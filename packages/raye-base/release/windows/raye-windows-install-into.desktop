@@ -2,10 +2,12 @@
 Type=Service
 MimeType=application/x-ms-dos-executable;application/x-msdownload;application/vnd.microsoft.portable-executable;application/x-msi;
 Actions=installInto;
+X-KDE-Submenu=Install into
+X-KDE-Submenu[fr]=Installer dans
 X-KDE-Priority=TopLevel
 
 [Desktop Action installInto]
-Name=Install into a Windows space…
-Name[fr]=Installer dans un espace Windows…
+Name=Choose a space…
+Name[fr]=Choisir un espace…
 Icon=raye-eye
 Exec=/usr/libexec/raye-windows-install-into %f

@@ -137,6 +137,76 @@ class Folder(unittest.TestCase):
         self.assertTrue((self.home / "Windows programs" / "Notepad++").is_symlink())
 
 
+class InstallIntoMenu(unittest.TestCase):
+    """Dolphin's "Install into ▸ <space>" on .exe and .msi files: one
+    entry per space, written with the programs folder."""
+
+    def setUp(self):
+        self.tmp = pathlib.Path(tempfile.mkdtemp(prefix="win-menu-"))
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.data = self.tmp / "data"
+        self.root = self.data / "raye/windows"
+        self.profiles = self.tmp / "profiles"
+        self.profiles.mkdir()
+        (self.profiles / "fl-studio.profile").write_text('name="FL Studio"\n')
+        self.menu = self.data / "kio/servicemenus/raye-windows-install-into-spaces.desktop"
+
+    def space(self, slug, *folders):
+        for f in ("",) + folders:
+            (self.root / slug / "drive_c" / f).mkdir(parents=True, exist_ok=True)
+
+    def write(self):
+        wp.install_into_menu(str(self.root), str(self.data), str(self.profiles))
+
+    def test_one_entry_per_space_named_after_its_program(self):
+        self.space("fl-studio", "Program Files/Image-Line")
+        self.space("cableguys-setup", "Program Files/Cableguys")
+        self.space("empty-one")
+        self.space(".template", "Program Files/Ready")
+        self.write()
+        text = self.menu.read_text()
+        self.assertIn("X-KDE-Submenu=Install into\n", text)
+        self.assertIn("X-KDE-Submenu[fr]=Installer dans\n", text)
+        self.assertIn("application/x-msi;", text)
+        self.assertIn("Actions=space-cableguys-setup;space-empty-one;space-fl-studio;\n", text)
+        self.assertIn("[Desktop Action space-fl-studio]\nName=FL Studio\n", text)
+        self.assertIn("Exec=raye-run-windows --space fl-studio --setup %f\n", text)
+        # a space with no profile goes by the program in it, or its own name
+        self.assertIn("[Desktop Action space-cableguys-setup]\nName=Cableguys\n", text)
+        self.assertIn("[Desktop Action space-empty-one]\nName=empty-one\n", text)
+        self.assertNotIn("template", text)
+        # Dolphin only reads a service menu of the person's own when it may run
+        self.assertTrue(os.access(self.menu, os.X_OK))
+
+    def test_no_space_no_menu(self):
+        self.space("gone")
+        self.write()
+        self.assertTrue(self.menu.exists())
+        (self.root / "gone/drive_c").rmdir()
+        self.write()
+        self.assertFalse(self.menu.exists())
+
+    def test_names_cannot_break_the_file(self):
+        (self.profiles / "odd.profile").write_text('name="Odd\\nExec=rm -rf ~"\n')
+        self.space("odd")
+        self.write()
+        actions = [l for l in self.menu.read_text().splitlines() if l.startswith("Exec=")]
+        self.assertEqual(actions, ["Exec=raye-run-windows --space odd --setup %f"])
+
+    def test_choose_another_space_sits_in_the_same_submenu(self):
+        static = (HERE.parent / "raye-windows-install-into.desktop").read_text()
+        self.assertIn("X-KDE-Submenu=Install into\n", static)
+        self.assertIn("X-KDE-Submenu[fr]=Installer dans\n", static)
+
+    def test_command_line_writes_it(self):
+        self.space("fl-studio")
+        env = dict(os.environ, HOME=str(self.tmp), XDG_DATA_HOME=str(self.data), LANG="C.UTF-8",
+                   RAYE_WINDOWS_PROFILES_PATH=str(self.profiles))
+        r = subprocess.run([sys.executable, "-I", str(TOOL)], env=env, capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("Name=FL Studio", self.menu.read_text())
+
+
 class Runner(unittest.TestCase):
     def test_runner_keeps_the_folder_in_step(self):
         text = (HERE.parent / "raye-run-windows").read_text()

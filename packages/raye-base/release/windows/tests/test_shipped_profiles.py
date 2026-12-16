@@ -40,6 +40,13 @@ class FlStudio(unittest.TestCase):
         self.assertEqual(keys("fl-studio")["striptoolbar"], "SysBtnsPanel")
         self.assertEqual(keys("fl-studio")["toolbarlabel"], "Raye - FL Studio")
 
+    def test_sign_in_links_come_back_to_fl_studio(self):
+        # FL Studio's installer registers these two schemes (HKLM): the
+        # browser hands the sign-in link back through them
+        opens = keys("fl-studio").get("opens", "").split(";")
+        self.assertIn("x-scheme-handler/flstudio", opens)
+        self.assertIn("x-scheme-handler/fl-cloud-plugins", opens)
+
     def test_installers_found_to_be_plugins_land_there_too(self):
         # one profile only: the runner takes the first it finds
         self.assertEqual(keys("vst-plugins").get("detect"), "plugins")

@@ -539,6 +539,28 @@ class RunWindows(unittest.TestCase):
         self.assertIn("default org.raye.windows.studio.desktop x-scheme-handler/roblox-studio-auth",
                       (self.tmp / "mime.log").read_text())
 
+    # what FL Studio's installer writes, for the machine (HKLM)
+    FL_SYSTEM_REG = (
+        'WINE REGISTRY Version 2\n\n'
+        '[Software\\\\Classes\\\\flstudio] 1797191613\n@="URL:FL Studio protocol"\n"URL Protocol"=""\n\n'
+        '[Software\\\\Classes\\\\flstudio\\\\shell\\\\open\\\\command] 1797191613\n'
+        '@="\\"C:\\\\Program Files\\\\Image-Line\\\\FL Studio 2026\\\\FL64.exe\\" \\"%1\\""\n')
+
+    def test_fl_studio_sign_in_comes_back_from_the_browser(self):
+        prefix = self.make_space("fl-studio")
+        (prefix / "system.reg").write_text(self.FL_SYSTEM_REG)
+        tool = self.tmp / "tools"
+        tool.mkdir(exist_ok=True)
+        self.script(tool / "xdg-mime", "#!/bin/sh\necho \"$*\" >> %s\n" % (self.tmp / "mime.log"))
+        launch = self.run_it("--space", "fl-studio", "--open", "flstudio://signin?code=abc",
+                             PATH="%s:%s:/usr/bin:/bin" % (tool, self.system),
+                             RAYE_WINDOWS_PROFILES_PATH=str(HERE.parent / "profiles"))[-1]
+        self.assertEqual(launch[3], r"C:\Program Files\Image-Line\FL Studio 2026\FL64.exe flstudio://signin?code=abc")
+        desk = (self.home / ".local/share/applications/org.raye.windows.fl_studio.desktop").read_text()
+        self.assertIn("x-scheme-handler/flstudio;", desk)
+        self.assertIn("default org.raye.windows.fl_studio.desktop x-scheme-handler/flstudio",
+                      (self.tmp / "mime.log").read_text())
+
     def test_place_from_files_opens_through_windows_association(self):
         path = self.opener()
         place = self.tmp / "My Place.RBXL"

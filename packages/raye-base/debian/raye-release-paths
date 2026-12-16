@@ -137,6 +137,11 @@ raye-system  release/power/60-raye-power-source.rules  usr/lib/udev/rules.d/60-r
 raye-desktop  release/power/raye-energy-saver          usr/libexec/raye-energy-saver
 raye-desktop  release/power/raye-energy-saver.service  usr/lib/systemd/user/raye-energy-saver.service
 
+# A network drive whose server stops answering is detached and the person
+# told, so Files and the desktop never wait on it.
+raye-system  release/netwatch/raye-netwatch          usr/libexec/raye-netwatch
+raye-system  release/netwatch/raye-netwatch.service  usr/lib/systemd/system/raye-netwatch.service
+
 # GRUB of the installed system (IN-12). The wrapper takes the place of
 # update-grub (the stock one stays as update-grub.ubuntu); once
 # 30_raye_windows ships, the stock 30_os-prober is turned off by a

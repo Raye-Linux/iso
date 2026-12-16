@@ -1,0 +1,15 @@
+[Unit]
+Description=Detach network drives whose server stopped answering
+Documentation=file:/usr/libexec/raye-netwatch
+After=network.target
+
+[Service]
+Type=simple
+RuntimeDirectory=raye-netwatch
+ExecStart=/usr/libexec/raye-netwatch run
+Restart=on-failure
+Nice=10
+# no sandbox of the mounts: it must detach the drives of the real system
+
+[Install]
+WantedBy=multi-user.target

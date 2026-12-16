@@ -17,7 +17,7 @@ raye-base (1.0.32) resolute; urgency=medium
 
 raye-base (1.0.31) resolute; urgency=medium
 
-  * Raye 2.1: Wi-Fi no longer drops off the network on cards that fail with
+  * Raye 2.5: Wi-Fi no longer drops off the network on cards that fail with
     power saving (Intel AX201/AX211 and others). Ubuntu kept power saving
     on even on the charger; it is now off on the charger and on desktops,
     and a laptop on battery still turns it on, again at each connection.
@@ -32,7 +32,7 @@ raye-base (1.0.30) resolute; urgency=medium
   * A network drive whose server stops answering no longer freezes Files and
     the desktop: Raye watches every network drive (Windows shares, NFS,
     SFTP), disconnects one whose server is gone after about 30 seconds and
-    says so in a notification. Raye Linux 2.1.
+    says so in a notification. Raye Linux 2.5.
 
  -- techoraye <techoraye@users.noreply.github.com>  Wed, 16 Dec 2026 13:00:00 +0000
 

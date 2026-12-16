@@ -61,6 +61,10 @@ set -u
 lower() { LC_ALL=C tr '[:upper:]' '[:lower:]'; }
 # what Wine was given before this run adds to it, for a setup run again
 given_overrides=${WINEDLLOVERRIDES-}
+# set by this script when it runs a setup again in the DAW's space, after
+# it removed the space the first run made: nothing old is left to ask about
+moved=${RAYE_WINDOWS_MOVED:-}
+unset RAYE_WINDOWS_MOVED
 usage() {
     echo "usage: raye-run-windows program.exe [--args ARGS]" >&2
     echo "       raye-run-windows --space SPACE (--run TARGET [--args ARGS] | --uninstall COMMAND | --open FILE|LINK)" >&2
@@ -935,6 +939,8 @@ if [ -n "$fresh" ] && [ -z "$profile" ] && [ -z "$space" ] && [ -z "$asked" ] &&
         fi
         # the second run sets up Wine for its own space: nothing of this one
         unset WINEPREFIX RAYE_WINDOWS_APP_ID RAYE_GAME_SPACE RAYE_GAME_KIND RAYE_GAME_NAME RAYE_GAME_IGNORE
+        RAYE_WINDOWS_MOVED=1
+        export RAYE_WINDOWS_MOVED
         if [ -n "$given_overrides" ]; then WINEDLLOVERRIDES=$given_overrides; else unset WINEDLLOVERRIDES; fi
         if [ -n "$setup_args" ]; then
             exec sh "$0" --space "$plugins_host" --setup "$file" --args "$setup_args"
@@ -943,6 +949,27 @@ if [ -n "$fresh" ] && [ -z "$profile" ] && [ -z "$space" ] && [ -z "$asked" ] &&
     fi
 fi
 command -v raye-windows >/dev/null && raye-windows scan "$slug" >/dev/null 2>&1
+# "Install into" a space moves a program there: the space its file name
+# once gave it, holding only that program (no profile made it), is
+# offered to go. raye-windows never removes a space shared by programs
+if [ -n "$space" ] && [ "$rc" -eq 0 ] && [ -z "$moved" ]; then
+    own=$(printf '%s' "${lname%.*}" | tr -cs 'a-z0-9' '-' | sed 's/^-*//; s/-*$//')
+    old=$spaces_dir/$own
+    if [ -n "$own" ] && [ "$own" != "$slug" ] && [ -d "$old/drive_c" ] &&
+       [ ! -f "$old/.raye-profile" ] && command -v kdialog >/dev/null; then
+        h=${pname:-$slug}
+        if fr; then
+            q=$(printf '« %s » est maintenant dans l'\''espace de %s. Supprimer son ancienne copie, dans un espace à part ?' "$name" "$h")
+            yes="Supprimer" no="Garder"
+        else
+            q=$(printf '“%s” is now in %s'\''s space. Remove its old copy, in a space of its own?' "$name" "$h")
+            yes="Remove" no="Keep"
+        fi
+        if say --yes-label "$yes" --no-label "$no" --yesno "$q"; then
+            command -v raye-windows >/dev/null && raye-windows remove-space "$own" >/dev/null 2>&1
+        fi
+    fi
+fi
 # and a place in the Windows programs folder of the home
 command -v raye-windows-programs >/dev/null && raye-windows-programs >/dev/null 2>&1
 rm -f "$pending"

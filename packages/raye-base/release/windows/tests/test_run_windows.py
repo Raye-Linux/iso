@@ -1027,6 +1027,41 @@ class RunWindows(unittest.TestCase):
         self.assertFalse((self.tmp / "read").exists())
         self.assertEqual(self.spaces(), ["other", "studio"])
 
+    # "Install into ▸ Studio" on an installer that once got a space of its
+    # own moves it: the old copy, alone in its space, is offered to go
+    def test_installing_into_a_space_moves_it_out_of_its_own(self):
+        env = self.plugin_setup("no", 0)
+        self.make_space("setup-the-glue-v1-7-10")
+        self.run_it("--space", "studio", "--setup", str(self.exe), **env)
+        asked = (self.tmp / "asked").read_text()
+        self.assertIn("\u201csetup-the-glue-v1-7-10.exe\u201d is now in Studio's space. "
+                      "Remove its old copy, in a space of its own?", asked)
+        self.assertEqual((self.tmp / "scan").read_text().splitlines(),
+                         ["scan studio", "remove-space setup-the-glue-v1-7-10"])
+
+    def test_the_old_copy_stays_on_no(self):
+        env = self.plugin_setup("no", 1)
+        self.make_space("setup-the-glue-v1-7-10")
+        self.run_it("--space", "studio", "--setup", str(self.exe), **env)
+        self.assertNotIn("remove-space", (self.tmp / "scan").read_text())
+
+    def test_a_space_made_by_a_profile_is_never_offered_to_go(self):
+        env = self.plugin_setup("no", 0)
+        (self.make_space("setup-the-glue-v1-7-10") / ".raye-profile").write_text("other\n")
+        self.make_space("other")
+        self.run_it("--space", "other", "--setup", str(self.exe), **env)
+        self.assertFalse((self.tmp / "asked").exists())
+        self.run_it("--space", "setup-the-glue-v1-7-10", "--setup", str(self.exe), **env)
+        self.assertFalse((self.tmp / "asked").exists())
+
+    def test_a_failed_setup_keeps_the_old_copy(self):
+        env = self.plugin_setup("no", 0)
+        self.make_space("setup-the-glue-v1-7-10")
+        self.script(self.raye / "bin" / "wine", FAKE_WINE.replace(
+            "case \"$1\" in\n", "case \"$1\" in\n*.exe) exit 1 ;;\n"))
+        self.run_it("--space", "studio", "--setup", str(self.exe), rc=1, **env)
+        self.assertFalse((self.tmp / "asked").exists())
+
     def test_setup_into_a_missing_space_is_refused(self):
         env = self.plugin_setup("no")
         self.run_it("--space", "nowhere", "--setup", str(self.exe), rc=3, **env)

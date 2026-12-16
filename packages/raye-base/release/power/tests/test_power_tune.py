@@ -171,6 +171,58 @@ class PowerTune(unittest.TestCase):
         m.apply()
         self.assertEqual(m.wifi, "on")
 
+    def test_raye_and_ubuntu_defaults_are_not_a_choice(self):
+        m = Machine()
+        m.put("etc/NetworkManager/conf.d/default-wifi-powersave-on.conf", "[connection]\nwifi.powersave = 3")
+        m.put("etc/NetworkManager/conf.d/raye-wifi-powersave.conf", "[connection]\nwifi.powersave = 2")
+        m.apply()
+        self.assertEqual(m.wifi, "on")
+        # the fix people were given, sorted before Ubuntu's file, still counts
+        m = Machine()
+        m.put("etc/NetworkManager/conf.d/default-wifi-powersave-on.conf", "[connection]\nwifi.powersave = 3")
+        m.put("etc/NetworkManager/conf.d/99-wifi-powersave-off.conf", "[connection]\nwifi.powersave = 2")
+        m.put("etc/NetworkManager/conf.d/raye-wifi-powersave.conf", "[connection]\nwifi.powersave = 2")
+        m.apply()
+        self.assertEqual(m.wifi, "off")
+
+    def wifi_up(self, m, name="wlan0"):
+        tune._have = lambda program: True
+        return tune.wifi_up(name, m.run)
+
+    def test_a_new_connection_on_battery_saves_power_again(self):
+        m = Machine()
+        m.apply()
+        m.wifi = "off"  # NetworkManager connected again and turned it off
+        self.assertTrue(self.wifi_up(m))
+        self.assertEqual(m.wifi, "on")
+        m.plug(True)
+        m.apply()
+        self.assertEqual(m.wifi, "off")
+
+    def test_a_new_connection_on_the_charger_stays_awake(self):
+        m = Machine(on_battery=False)
+        m.apply()
+        self.assertFalse(self.wifi_up(m))
+        self.assertEqual(m.wifi, "off")
+        m = Machine(chassis="3")
+        self.assertFalse(self.wifi_up(m))
+        self.assertEqual(m.wifi, "off")
+
+    def test_a_connection_up_records_what_to_put_back(self):
+        m = Machine()
+        m.wifi = "off"
+        self.assertTrue(self.wifi_up(m))
+        self.assertTrue(self.wifi_up(m) is False)  # already on
+        m.plug(True)
+        m.apply()
+        self.assertEqual(m.wifi, "off")
+
+    def test_odd_interface_names_are_refused(self):
+        m = Machine()
+        for name in ("../wlan0", "-x", "wl an0", "", "nosuchif"):
+            self.assertFalse(self.wifi_up(m, name), name)
+        self.assertEqual([c for c in m.iw_calls if c[3] == "set"], [])
+
     def test_a_desktop_is_never_touched(self):
         m = Machine(chassis="3")
         self.assertEqual(m.apply(), "charger")

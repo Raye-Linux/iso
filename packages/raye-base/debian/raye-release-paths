@@ -209,6 +209,8 @@ raye-system  release/firewall/before.init              usr/share/raye/firewall/b
 raye-system  release/firewall/50-raye-network-profile  usr/lib/NetworkManager/dispatcher.d/50-raye-network-profile
 raye-system  release/network/90-raye-network.conf       usr/lib/sysctl.d/90-raye-network.conf
 raye-system  release/network/60-raye-wifi-privacy.conf  usr/lib/NetworkManager/conf.d/60-raye-wifi-privacy.conf
+raye-system  release/network/raye-wifi-powersave.conf  etc/NetworkManager/conf.d/raye-wifi-powersave.conf
+raye-system  release/network/60-raye-wifi-powersave  usr/lib/NetworkManager/dispatcher.d/60-raye-wifi-powersave
 raye-system  release/network/raye-wifi-keep-address    usr/libexec/raye-wifi-keep-address
 # Thunderbolt and USB4: a new device works at once while the screen is
 # unlocked, and waits while it is locked.

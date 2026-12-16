@@ -1,0 +1,206 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Detach a network drive whose server stopped answering.
+
+A share (SMB, NFS, SFTP) whose server is gone makes every program that
+touches it wait in an uninterruptible state, and the file manager and the
+desktop wait with them. Every 10 seconds each network mount's server is
+asked for a TCP connection (never the mount itself: that is what hangs).
+After three misses in a row the mount is detached lazily, which frees every
+program waiting on it, and the person is told.
+
+  raye-netwatch run                  watch until stopped
+  raye-netwatch check --state FILE   one round, counts kept in FILE
+  raye-netwatch list                 the network mounts found, with server and port
+"""
+import argparse
+import concurrent.futures
+import os
+import pwd
+import re
+import socket
+import subprocess
+import sys
+import time
+
+MOUNTINFO = os.environ.get("RAYE_NETWATCH_MOUNTINFO", "/proc/self/mountinfo")
+UMOUNT = os.environ.get("RAYE_NETWATCH_UMOUNT", "/usr/bin/umount")
+NOTIFY = os.environ.get("RAYE_NETWATCH_NOTIFY", "")
+DEAD_FILE = os.environ.get("RAYE_NETWATCH_DEAD_FILE", "")
+
+INTERVAL = 10
+MISSES = 3
+CONNECT_TIMEOUT = 3
+# a round later than this after the last one: the PC slept, its network is not back yet
+STALE_AFTER = 12 * INTERVAL
+
+PORTS = {"cifs": 445, "smb3": 445, "nfs": 2049, "nfs4": 2049, "fuse.sshfs": 22}
+
+
+def unescape(text):
+    return re.sub(r"\\([0-7]{3})", lambda m: chr(int(m.group(1), 8)), text)
+
+
+def server_of(fstype, source):
+    """(host, port) a network file system talks to, or None."""
+    port = PORTS.get(fstype)
+    if port is None:
+        return None
+    if fstype in ("cifs", "smb3"):
+        m = re.match(r"^//(\[[^\]]+\]|[^/]+)/", source)
+        host = m.group(1) if m else ""
+    else:
+        m = re.match(r"^(?:[^@/]*@)?(\[[^\]]+\]|[^:/]+):", source)
+        host = m.group(1) if m else ""
+    host = host.strip("[]")
+    return (host, port) if host else None
+
+
+def network_mounts(text):
+    """[(mount point, host, port)] in file order."""
+    out = []
+    for line in text.splitlines():
+        head, sep, tail = line.partition(" - ")
+        fields = head.split(" ")
+        rest = tail.split(" ")
+        if not sep or len(fields) < 5 or len(rest) < 2:
+            continue
+        server = server_of(rest[0], unescape(rest[1]))
+        if server:
+            out.append((unescape(fields[4]), server[0], server[1], rest[0]))
+    return [(mp, host, port) for mp, host, port, _ in out], {mp: t for mp, _, _, t in out}
+
+
+def read_mounts():
+    try:
+        with open(MOUNTINFO, encoding="utf-8", errors="replace") as f:
+            return network_mounts(f.read())
+    except OSError:
+        return [], {}
+
+
+def answers(host, port):
+    if DEAD_FILE:
+        try:
+            with open(DEAD_FILE, encoding="utf-8") as f:
+                return host not in f.read().split()
+        except OSError:
+            return True
+    try:
+        with socket.create_connection((host, port), timeout=CONNECT_TIMEOUT):
+            return True
+    except OSError:
+        return False
+
+
+def probe(servers):
+    """{(host, port): answered}; a name that never resolves counts as a miss."""
+    result = {}
+    pool = concurrent.futures.ThreadPoolExecutor(max_workers=max(1, min(8, len(servers))))
+    futures = {pool.submit(answers, *s): s for s in servers}
+    done, pending = concurrent.futures.wait(futures, timeout=CONNECT_TIMEOUT + 3)
+    for f in done:
+        result[futures[f]] = f.result()
+    for f in pending:
+        result[futures[f]] = False
+    pool.shutdown(wait=False, cancel_futures=True)
+    return result
+
+
+def read_state(path):
+    try:
+        if time.time() - os.stat(path).st_mtime > STALE_AFTER:
+            return {}
+        with open(path, encoding="utf-8") as f:
+            return {k: int(v) for k, v in (line.rstrip("\n").rsplit("\t", 1) for line in f if "\t" in line)}
+    except (OSError, ValueError):
+        return {}
+
+
+def write_state(path, counts):
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        for mp, n in counts.items():
+            f.write("%s\t%d\n" % (mp, n))
+    os.replace(tmp, path)
+
+
+def detach(mount_point, fstype):
+    cmd = [UMOUNT, "-l"]
+    if fstype.startswith("nfs"):
+        cmd.append("-f")
+    cmd += ["-c", mount_point]
+    try:
+        return subprocess.run(cmd, capture_output=True, timeout=20).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def notify_everyone(title, body):
+    if NOTIFY:
+        subprocess.run([NOTIFY, title, body], timeout=20, check=False)
+        return
+    for entry in sorted(os.listdir("/run/user")) if os.path.isdir("/run/user") else []:
+        if not entry.isdigit() or int(entry) < 1000:
+            continue
+        bus = "/run/user/%s/bus" % entry
+        if not os.path.exists(bus):
+            continue
+        try:
+            user = pwd.getpwuid(int(entry)).pw_name
+        except KeyError:
+            continue
+        subprocess.run(
+            ["runuser", "-u", user, "--", "env", "DBUS_SESSION_BUS_ADDRESS=unix:path=" + bus,
+             "notify-send", "-a", "Raye", "-i", "network-disconnect", "-u", "normal", title, body],
+            timeout=20, check=False, capture_output=True,
+        )
+
+
+def drive_name(mount_point):
+    return os.path.basename(mount_point.rstrip("/")) or mount_point
+
+
+def check(state_path):
+    mounts, types = read_mounts()
+    answered = probe(sorted({(h, p) for _, h, p in mounts}))
+    previous = read_state(state_path)
+    counts = {}
+    for mp, host, port in mounts:
+        if answered.get((host, port), True):
+            continue
+        n = previous.get(mp, 0) + 1
+        if n >= MISSES and detach(mp, types[mp]):
+            notify_everyone(
+                "Network drive %s is not responding" % drive_name(mp),
+                "Raye disconnected it so your PC keeps working. Connect it again when %s is back." % host,
+            )
+            continue
+        counts[mp] = n
+    write_state(state_path, counts)
+
+
+def main(argv):
+    p = argparse.ArgumentParser(prog="raye-netwatch")
+    p.add_argument("command", choices=["run", "check", "list"])
+    p.add_argument("--state", default="/run/raye-netwatch/state")
+    args = p.parse_args(argv)
+    if args.command == "list":
+        for mp, host, port in read_mounts()[0]:
+            print("%s\t%s\t%d" % (mp, host, port))
+        return 0
+    os.makedirs(os.path.dirname(args.state), exist_ok=True)
+    if args.command == "check":
+        check(args.state)
+        return 0
+    while True:
+        started = time.monotonic()
+        try:
+            check(args.state)
+        except Exception as e:  # keep watching whatever one round hit
+            print("raye-netwatch:", e, file=sys.stderr)
+        time.sleep(max(1.0, INTERVAL - (time.monotonic() - started)))
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

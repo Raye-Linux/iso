@@ -104,10 +104,17 @@ class EnergySaver(unittest.TestCase):
         pc.step()
         self.assertEqual(pc.profile, "balanced")
 
-    def test_the_screen_is_a_little_dimmer_only_while_it_is_on(self):
+    def test_unplugging_does_not_dim_the_screen_unless_asked(self):
+        # thread 1580149101801111642: the screen went dimmer by itself on unplugging
         pc = Laptop(on_battery=True)
+        self.assertEqual(pc.step(), "saver on")
+        self.assertEqual(pc.profile, "power-saver")
+        self.assertEqual(pc.brightness(), 400)
+
+    def test_the_screen_is_a_little_dimmer_only_while_it_is_on_when_asked(self):
+        pc = Laptop(on_battery=True, dims=True)
         pc.step()
-        self.assertEqual(pc.brightness(), 240)
+        self.assertEqual(pc.brightness(), 280)
         pc.power(False)
         pc.step()
         self.assertEqual(pc.brightness(), 400)
@@ -119,7 +126,7 @@ class EnergySaver(unittest.TestCase):
         self.assertEqual(pc.brightness(), 400)
 
     def test_a_screen_the_person_changed_is_not_put_back_over_them(self):
-        pc = Laptop(on_battery=True)
+        pc = Laptop(on_battery=True, dims=True)
         pc.step()
         pc.put("sys/class/backlight/intel_backlight/brightness", "100")
         pc.power(False)

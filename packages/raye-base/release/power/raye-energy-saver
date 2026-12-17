@@ -8,7 +8,8 @@ the setting of Settings > System > Power & battery,
 
     TurnOnAt=100        percent; 0 never, 100 whenever on battery (the default),
                         10..50 only once the battery is down to that level
-    LowerBrightness=true   a little dimmer while it is on
+    LowerBrightness=false  true: a little dimmer while it is on (off by default: unplugging
+                           must not change the screen by itself)
 
 Energy saver is the power-saver profile of the power daemon. The service
 puts it on once for each time on battery, and puts back the mode the person
@@ -31,7 +32,7 @@ import time
 ROOT = os.environ.get("RAYE_POWER_ROOT", "/")
 SAVER = "power-saver"
 POLL_SECONDS = 60
-DIM_TO = 0.6  # of the maximum, never raised
+DIM_TO = 0.7  # of the maximum, never raised
 
 
 def sysfs(*parts):
@@ -86,7 +87,7 @@ def settings(home=None):
         at = max(0, min(100, int(section.get("TurnOnAt", 100))))
     except ValueError:
         at = 100
-    dims = str(section.get("LowerBrightness", "true")).strip().lower() not in ("false", "0", "no", "off")
+    dims = str(section.get("LowerBrightness", "false")).strip().lower() in ("true", "1", "yes", "on")
     return at, dims
 
 

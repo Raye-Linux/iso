@@ -1,7 +1,6 @@
-# Raye: the phone service starts at sign-in only once a phone is paired
-# (raye-start-if-needed).
-# Before that it starts by itself when "Your phone" or KDE Connect is
-# opened (D-Bus), and stays out of memory otherwise.
+# Raye: the phone service starts at every sign-in. A phone finds this PC
+# by listening on port 1716, so a service that waited for a first pairing
+# could never get one.
 [Desktop Entry]
 Type=Application
 Exec=/usr/libexec/raye-start-if-needed kdeconnect

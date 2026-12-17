@@ -32,7 +32,7 @@ xwayland() {
 }
 xwayland down
 
-check "phone service: no phone paired" skipped kdeconnect
+check "phone service: no phone paired yet (a phone can only pair with a running service)" started kdeconnect
 mkdir -p "$cfg/kdeconnect"
 printf '[abc]\nname=Phone\n' > "$cfg/kdeconnect/trusted_devices"
 check "phone service: a phone is paired" started kdeconnect

@@ -4,7 +4,8 @@
 # (D-Bus) the moment its app or its Settings page is opened, so nothing
 # is lost; it just does not sit in memory for nobody.
 #
-#   raye-start-if-needed kdeconnect   phone service, once a phone is paired
+#   raye-start-if-needed kdeconnect   phone service, always: a phone can only
+#                                     pair with a service that is running
 #   raye-start-if-needed kclockd      alarms of Clock, once one is set
 #   raye-start-if-needed xembedsniproxy   tray icons of X11 programs
 #   raye-start-if-needed gmenudbusmenuproxy   menus of GTK programs for a
@@ -29,7 +30,6 @@ x11_running() { "$pgrep" -x -u "$(id -u)" Xwayland >/dev/null 2>&1; }
 
 case ${1:-} in
 kdeconnect)
-    [ -e "$cfg/kdeconnect/trusted_devices" ] || exit 0
     exec "$bin/kdeconnectd"
     ;;
 kclockd)

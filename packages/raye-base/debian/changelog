@@ -1,3 +1,13 @@
+raye-base (1.0.34) resolute; urgency=medium
+
+  * Raye 2.5: a phone can pair with the PC again from the "Mobile
+    connection" page and from KDE Connect on the phone. The phone service
+    started at sign-in only once a phone was already paired, so a new
+    phone found nothing to talk to: no pairing request, no phone
+    notifications. It now starts at every sign-in.
+
+ -- techoraye <techoraye@users.noreply.github.com>  Thu, 17 Dec 2026 03:10:00 +0000
+
 raye-base (1.0.33) resolute; urgency=medium
 
   * Raye 2.5: FL Studio's window moves again right after it is restored

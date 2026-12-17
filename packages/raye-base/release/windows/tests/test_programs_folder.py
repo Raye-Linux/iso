@@ -168,6 +168,7 @@ class InstallIntoMenu(unittest.TestCase):
         self.assertIn("X-KDE-Submenu=Install into\n", text)
         self.assertIn("X-KDE-Submenu[fr]=Installer dans\n", text)
         self.assertIn("application/x-msi;", text)
+        self.assertIn("text/x-ms-regedit;", text)
         self.assertIn("Actions=space-cableguys-setup;space-empty-one;space-fl-studio;\n", text)
         self.assertIn("[Desktop Action space-fl-studio]\nName=FL Studio\n", text)
         self.assertIn("Exec=raye-run-windows --space fl-studio --setup %f\n", text)

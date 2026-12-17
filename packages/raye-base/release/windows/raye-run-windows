@@ -85,10 +85,16 @@ case $(printf '%s' "${1:-}" | lower) in
         host=$(grep -lx 'detect="plugins"' "$dir"/*.profile 2>/dev/null | head -n 1 |
             xargs -r sed -n 's/^space="\([a-z0-9-]*\)"$/\1/p')
         root=${XDG_DATA_HOME:-$HOME/.local/share}/raye/windows/${host:-fl-studio}/drive_c/Program\ Files
+        # Windows paths ignore case: reuse a folder an installer already made
+        # (VSTPlugins, common files) instead of a second one beside it
+        below() {
+            found=$(find "$1" -mindepth 1 -maxdepth 1 -type d -iname "$2" 2>/dev/null | head -n 1)
+            printf '%s' "${found:-$1/$2}"
+        }
         case "$(printf '%s' "$src" | lower)" in
-            *.dll) to=$root/VstPlugins ;;
-            *.vst3) to=$root/Common\ Files/VST3 ;;
-            *) to=$root/Common\ Files/CLAP ;;
+            *.dll) to=$(below "$root" VstPlugins) ;;
+            *.vst3) to=$(below "$(below "$root" "Common Files")" VST3) ;;
+            *) to=$(below "$(below "$root" "Common Files")" CLAP) ;;
         esac
         case "${LANG:-}" in fr*) fr=1 ;; *) fr="" ;; esac
         if [ ! -d "$root" ]; then
@@ -888,8 +894,10 @@ cd "$(dirname "$file")" || exit 1
 pending=$WINEPREFIX/.raye-setup-pending
 date +%s > "$pending" 2>/dev/null
 # shellcheck disable=SC2086  # the setup's switches, one per word
+# a .reg (a plugin's licence or folder) is imported into the space, quietly
 case "$lname" in
     *.msi) wine msiexec /i "$file" $setup_args ;;
+    *.reg) wine regedit /S "$file" ;;
     *) mark_game; wine "$file" $setup_args ;;
 esac
 rc=$?

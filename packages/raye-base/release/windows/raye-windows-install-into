@@ -1,17 +1,17 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
-# "Install into a Windows space…" on an .exe or .msi (Dolphin's menu):
+# "Install into a Windows space…" on an .exe, .msi or .reg (Dolphin's menu):
 # the person picks the space, by its program's name, and the setup runs
 # there, whatever its file name would have chosen. A plugin that went into
 # a space of its own goes again, here, into the DAW's.
 #
-#   raye-windows-install-into setup.exe|setup.msi
+#   raye-windows-install-into setup.exe|setup.msi|file.reg
 #
 # RAYE_WINDOWS_PROFILES_PATH and XDG_DATA_HOME are read as the runner
 # reads them; RAYE_RUN_WINDOWS replaces the runner (used by the tests).
 set -u
 file=${1:-}
-[ -f "$file" ] || { echo "usage: raye-windows-install-into setup.exe|setup.msi" >&2; exit 2; }
+[ -f "$file" ] || { echo "usage: raye-windows-install-into setup.exe|setup.msi|file.reg" >&2; exit 2; }
 spaces=${XDG_DATA_HOME:-$HOME/.local/share}/raye/windows
 profiles=${RAYE_WINDOWS_PROFILES_PATH:-/usr/share/raye/windows-profiles}
 fr() { case "${LANG:-}" in fr*) return 0 ;; esac; return 1; }

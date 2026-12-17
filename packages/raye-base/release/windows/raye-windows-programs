@@ -131,7 +131,7 @@ MENU_HEAD = (
     "[Desktop Entry]\n"
     "Type=Service\n"
     "MimeType=application/x-ms-dos-executable;application/x-msdownload;"
-    "application/vnd.microsoft.portable-executable;application/x-msi;\n"
+    "application/vnd.microsoft.portable-executable;application/x-msi;text/x-ms-regedit;\n"
     "X-KDE-Submenu=Install into\n"
     "X-KDE-Submenu[fr]=Installer dans\n"
     "X-KDE-Priority=TopLevel\n"

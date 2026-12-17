@@ -79,3 +79,10 @@ class InstallInto(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RegistryFiles(unittest.TestCase):
+    def test_the_static_menu_offers_registry_files(self):
+        menu = (TOOL.parent / "raye-windows-install-into.desktop").read_text()
+        self.assertIn("text/x-ms-regedit;", menu)
+

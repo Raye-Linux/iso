@@ -880,6 +880,14 @@ class RunWindows(unittest.TestCase):
         launch = self.run_it(str(msi), "--args", "/qn")[-1]
         self.assertEqual(launch[3], "msiexec /i %s /qn" % msi)
 
+    def test_registry_file_is_imported_quietly(self):
+        # some plugins ship a .reg (a licence, their folder): "Install into"
+        # imports it into the space instead of trying to run it
+        reg = self.tmp / "licence.reg"
+        reg.write_bytes(b"Windows Registry Editor Version 5.00\r\n")
+        launch = self.run_it(str(reg))[-1]
+        self.assertEqual(launch[3], "regedit /S %s" % reg)
+
     def test_args_without_a_value_is_refused(self):
         r = subprocess.run(["sh", str(RUN), str(self.exe), "--args"], env=self.env,
                            capture_output=True, text=True, timeout=30)

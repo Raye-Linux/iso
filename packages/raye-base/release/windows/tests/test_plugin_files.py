@@ -46,6 +46,23 @@ class PluginFiles(unittest.TestCase):
         self.assertTrue((self.pf / "Common Files/CLAP/Synth.clap").is_file())
         self.assertTrue((self.pf / "Common Files/VST3/Synth.vst3/Contents/x86_64-win/Synth.vst3").is_file())
 
+    def test_a_folder_an_installer_made_is_used_whatever_its_case(self):
+        # Windows paths ignore case, Linux folders do not: a second
+        # "VstPlugins" beside an installer's "VSTPlugins" would hide one of
+        # them from FL Studio
+        (self.pf / "VSTPlugins").mkdir(parents=True)
+        (self.pf / "common files" / "vst3").mkdir(parents=True)
+        dll = self.tmp / "Synth.dll"
+        dll.write_bytes(b"MZ")
+        bundle = self.tmp / "Synth.vst3"
+        bundle.mkdir()
+        out = self.run_it(dll).stdout
+        self.run_it(bundle)
+        self.assertIn(r"is in C:\Program Files\VSTPlugins", out)
+        self.assertTrue((self.pf / "VSTPlugins" / "Synth.dll").is_file())
+        self.assertTrue((self.pf / "common files" / "vst3" / "Synth.vst3").is_dir())
+        self.assertEqual(sorted(p.name for p in self.pf.iterdir()), ["VSTPlugins", "common files"])
+
     def test_no_daw_space_yet_copies_nothing(self):
         dll = self.tmp / "Synth.dll"
         dll.write_bytes(b"MZ")

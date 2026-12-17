@@ -9,7 +9,7 @@ Vcs-Git: https://github.com/Raye-Linux/iso.git
 
 Package: raye-dotnet-desktop
 Architecture: all
-Depends: ${misc:Depends}, dotnet-sdk-10.0 | dotnet-sdk-9.0 | dotnet-sdk-8.0, raye-windows-apps
+Depends: ${misc:Depends}, dotnet-sdk-10.0 | dotnet-sdk-9.0 | dotnet-sdk-8.0, raye-windows-apps (>= 1.0.35)
 Description: Build Windows WPF and WinForms programs on Raye and run them
  raye-dotnet makes a small WPF or WinForms program, builds it for Windows
  (x64) with the .NET SDK from the Ubuntu archive, and starts it in Raye's

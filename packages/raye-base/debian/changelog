@@ -1,3 +1,18 @@
+raye-base (1.0.36) resolute; urgency=medium
+
+  * Raye 2.5: VMware's and Spice's guest agents start only inside a virtual
+    machine; before, "VMware User Agent" showed in the Task Manager of a PC
+    that has no VMware.
+  * The Raye kernel no longer takes Ubuntu's signed kernel away while its
+    key is not enrolled (Secure Boot was off when it was set up). Turning
+    Secure Boot on later ended in "bad shim lock signature" with no
+    kernel left that the firmware accepted.
+  * New keyboard option "Accent grave key switches the second layout
+    back" (raye:grave_toggle), for Thai as on Windows: the first layout
+    still types the accent grave.
+
+ -- techoraye <techoraye@users.noreply.github.com>  Thu, 17 Dec 2026 06:20:00 +0000
+
 raye-base (1.0.35) resolute; urgency=medium
 
   * Raye 2.5: right-click a plugin's .reg file (a licence, its folder) ›

@@ -752,6 +752,7 @@ raye_is_a_package() {
 
 setup "finish: kept, Ubuntu's kernel removed"
 kernel_installed; raye_is_a_package; ubuntu_installed
+: > "$CTL/enrolled"
 echo "$raye" > "$CTL/uname"
 mkdir -p "$R/var/lib/raye-kernel"; : > "$(state trial)"
 add_tpm_disk vda3 yes
@@ -761,6 +762,20 @@ check 'called "apt-get purge -y -q linux-generic-hwe-26.04 linux-image-$ubuntu l
 check '! called "raye-tpm bind-next --kernel ubuntu"' "no binding kept for a kernel that is gone"
 check 'called "grub-set-default 0"' "the newest Raye kernel is the default"
 check 'quiet_output' "quiet"
+teardown
+
+# Secure Boot off when the Raye kernel was kept, and the key not in the MOK: turning
+# Secure Boot on later would end in "bad shim lock signature" with no signed kernel
+# left to start. Ubuntu's kernel stays until the key is in.
+setup "finish: kept with Secure Boot off and the key not enrolled, Ubuntu's kernel stays"
+kernel_installed; raye_is_a_package; ubuntu_installed
+rm -f "$CTL/sb"
+echo "$raye" > "$CTL/uname"
+mkdir -p "$R/var/lib/raye-kernel"; : > "$(state trial)"
+run finish
+check '[ $rc = 0 ] && grep -q "Raye kernel kept" "$T/out"' "still kept"
+check '! called "apt-get purge"' "Ubuntu's kernel is not removed while its key could be missing"
+check 'called "raye-tpm bind-next --kernel ubuntu"' "Ubuntu's kernel keeps its binding as the fallback"
 teardown
 
 setup "finish: kept, but Ubuntu's kernel cannot be removed"
@@ -983,6 +998,7 @@ setup "finish: Ubuntu's own extra kernel modules go with it"
 # linux-main-modules-zfs-7.0.0-44-generic and the v4l2loopback one. They
 # are pieces of Ubuntu's kernel, not something else: the purge goes on.
 kernel_installed; raye_is_a_package; ubuntu_installed
+: > "$CTL/enrolled"
 echo "$raye" > "$CTL/uname"
 mkdir -p "$R/var/lib/raye-kernel"; : > "$(state trial)"
 echo linux-main-modules-zfs-$ubuntu > "$CTL/sim-extra"
@@ -993,6 +1009,7 @@ teardown
 
 setup "finish: Ubuntu's kernel stays when removing it would take more"
 kernel_installed; raye_is_a_package; ubuntu_installed
+: > "$CTL/enrolled"
 echo "$raye" > "$CTL/uname"
 mkdir -p "$R/var/lib/raye-kernel"; : > "$(state trial)"
 echo nvidia-driver-580-open > "$CTL/sim-extra"

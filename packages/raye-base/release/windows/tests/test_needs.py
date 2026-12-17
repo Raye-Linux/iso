@@ -188,6 +188,18 @@ class Needs(unittest.TestCase):
                             {"name": "Microsoft.WindowsDesktop.App", "version": "8.0.0"}])
         self.assertEqual(self.needs(exe), ["dotnetdesktop8"])
 
+    def test_dotnet_10_and_11_desktop_programs(self):
+        exe = self.exe("kernel32.dll", bits=64)
+        for major in (10, 11):
+            self.runtimeconfig([{"name": "Microsoft.NETCore.App", "version": "%d.0.0" % major},
+                                {"name": "Microsoft.WindowsDesktop.App", "version": "%d.0.0" % major}])
+            self.assertEqual(self.needs(exe), ["dotnetdesktop%d" % major])
+
+    def test_dotnet_10_base_runtime_uses_the_desktop_verb(self):
+        exe = self.exe("kernel32.dll", bits=64)
+        self.runtimeconfig([{"name": "Microsoft.NETCore.App", "version": "10.0.0"}])
+        self.assertEqual(self.needs(exe), ["dotnetdesktop10"])
+
     def test_dotnet_console_program(self):
         exe = self.exe("kernel32.dll", bits=64)
         self.runtimeconfig([{"name": "Microsoft.NETCore.App", "version": "6.0.0"}])

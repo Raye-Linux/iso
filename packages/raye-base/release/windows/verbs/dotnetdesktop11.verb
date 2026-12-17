@@ -1,0 +1,19 @@
+# .NET Desktop Runtime 11 (x64), from Microsoft's download server, checked
+# against the SHA-256 pinned here (it also matches the SHA-512 Microsoft
+# publishes in builds.dotnet.microsoft.com/dotnet/release-metadata/11.0/releases.json).
+# raye-windows-needs hands this file to winetricks; nothing else uses it.
+w_metadata dotnetdesktop11 dlls \
+    title="MS .NET Desktop Runtime 11 (x64)" \
+    publisher="Microsoft" \
+    year="2026" \
+    media="download" \
+    file1="windowsdesktop-runtime-11.0.1-win-x64.exe" \
+    installed_file1="${W_PROGRAMS_WIN}/dotnet/shared/Microsoft.WindowsDesktop.App/11.0.1/PresentationFramework.dll"
+
+load_dotnetdesktop11()
+{
+    w_download https://builds.dotnet.microsoft.com/dotnet/WindowsDesktop/11.0.1/windowsdesktop-runtime-11.0.1-win-x64.exe 65e4fc8730d6746eaab5a30bf7d10696c54c1cd89578a4394d0beac791a0d367
+
+    w_try_cd "${W_CACHE}"/"${W_PACKAGE}"
+    w_try "${WINE}" "${file1}" ${W_OPT_UNATTENDED:+/quiet}
+}

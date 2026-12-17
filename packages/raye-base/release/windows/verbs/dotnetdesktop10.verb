@@ -1,0 +1,19 @@
+# .NET Desktop Runtime 10 (x64), from Microsoft's download server, checked
+# against the SHA-256 pinned here (it also matches the SHA-512 Microsoft
+# publishes in builds.dotnet.microsoft.com/dotnet/release-metadata/10.0/releases.json).
+# raye-windows-needs hands this file to winetricks; nothing else uses it.
+w_metadata dotnetdesktop10 dlls \
+    title="MS .NET Desktop Runtime 10 (x64)" \
+    publisher="Microsoft" \
+    year="2026" \
+    media="download" \
+    file1="windowsdesktop-runtime-10.0.16-win-x64.exe" \
+    installed_file1="${W_PROGRAMS_WIN}/dotnet/shared/Microsoft.WindowsDesktop.App/10.0.16/PresentationFramework.dll"
+
+load_dotnetdesktop10()
+{
+    w_download https://builds.dotnet.microsoft.com/dotnet/WindowsDesktop/10.0.16/windowsdesktop-runtime-10.0.16-win-x64.exe cb64d47d25e65b95d9a33acacabc8742bf432db2cc687e0642765566fc3a3fd3
+
+    w_try_cd "${W_CACHE}"/"${W_PACKAGE}"
+    w_try "${WINE}" "${file1}" ${W_OPT_UNATTENDED:+/quiet}
+}

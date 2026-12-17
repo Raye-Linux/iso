@@ -18,7 +18,9 @@ beside it:
     mfc42 / mfc42u            MFC 6 (built into Windows)
     openal32                  OpenAL, unless the program brings its own
     physxloader               PhysX system software, unless it brings it
-    Microsoft.WindowsDesktop.App N   .NET Desktop Runtime N
+    Microsoft.WindowsDesktop.App N   .NET Desktop Runtime N (10 and 11 come from
+                                     verbs/ next to this tool, pinned by SHA-256;
+                                     the base .NET 10 / 11 runtime uses the same verb)
     Microsoft.NETCore.App N          .NET Runtime N
 
 Everything else a program imports (Visual C++ 2005-2022, D3DX, XAudio2,
@@ -49,9 +51,10 @@ SHIPPED = {
 DOTNET = {
     "microsoft.windowsdesktop.app": {3: "dotnetcoredesktop3", 6: "dotnetdesktop6",
                                      7: "dotnetdesktop7", 8: "dotnetdesktop8",
-                                     9: "dotnetdesktop9"},
+                                     9: "dotnetdesktop9", 10: "dotnetdesktop10",
+                                     11: "dotnetdesktop11"},
     "microsoft.netcore.app": {3: "dotnetcore3", 6: "dotnet6", 7: "dotnet7", 8: "dotnet8",
-                              9: "dotnet9"},
+                              9: "dotnet9", 10: "dotnetdesktop10", 11: "dotnetdesktop11"},
 }
 
 

@@ -735,6 +735,13 @@ needs_rc=0
 if [ -n "$prog" ] && [ -f "$prog" ] && [ -x "$needs_tool" ] &&
    [ -z "$(find "$tried" -mmin -10 2>/dev/null)" ]; then
     needs=$("$needs_tool" "$prog" "$WINEPREFIX" 2>/dev/null)
+    # a verb Raye keeps its own file for (a newer .NET) is handed over as that file
+    verbdir=${RAYE_WINDOWS_VERBS:-/usr/share/raye/windows-verbs}
+    own=""
+    for v in $needs; do
+        if [ -f "$verbdir/$v.verb" ]; then own="$own $verbdir/$v.verb"; else own="$own $v"; fi
+    done
+    needs=${own# }
 fi
 if [ -n "$needs" ]; then
     settle=1

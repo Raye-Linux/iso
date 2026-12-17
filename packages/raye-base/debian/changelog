@@ -1,3 +1,14 @@
+raye-base (1.0.33) resolute; urgency=medium
+
+  * Raye 2.5: FL Studio's window moves again right after it is restored
+    from maximized; before, it stayed stuck at full size until another
+    window got the focus. Windows programs (and other X11 apps) now know
+    where the taskbar is, so their maximize stops at the panels instead
+    of covering them: a KWin script hands KWin's work area to Xwayland,
+    on every screen and desktop, and keeps it current.
+
+ -- techoraye <techoraye@users.noreply.github.com>  Thu, 17 Dec 2026 01:45:53 +0000
+
 raye-base (1.0.32) resolute; urgency=medium
 
   * Raye 2.5: signing in to FL Studio in the browser (Help > Sign in,

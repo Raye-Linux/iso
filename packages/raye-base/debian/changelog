@@ -10,6 +10,10 @@ raye-base (1.0.36) resolute; urgency=medium
   * New keyboard option "Accent grave key switches the second layout
     back" (raye:grave_toggle), for Thai as on Windows: the first layout
     still types the accent grave.
+  * Unplugging the charger no longer dims the screen unless the person
+    asked for it in Settings (the Energy saver brightness option is off
+    by default; when on, the screen goes to 70 % instead of 60 %). From the
+    Task Manager session; pairs with raye-settings 2.0.6.
 
  -- techoraye <techoraye@users.noreply.github.com>  Thu, 17 Dec 2026 06:20:00 +0000
 

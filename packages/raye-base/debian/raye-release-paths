@@ -349,6 +349,10 @@ raye-desktop  release/tuning/sddm-wayland-raye.conf  etc/sddm.conf.d/sddm-waylan
 raye-desktop  release/tuning/raye-amd-cursor-guard  usr/libexec/raye-amd-cursor-guard
 raye-desktop  release/xdg/autostart/org.kde.kdeconnect.daemon.desktop  etc/xdg/autostart/org.kde.kdeconnect.daemon.desktop  divert
 raye-desktop  release/xdg/autostart/org.kde.kclockd-autostart.desktop  etc/xdg/autostart/org.kde.kclockd-autostart.desktop  divert
+# The VM guest agents the image ships start only inside a VM, so a PC's Task Manager does not list them.
+raye-desktop  release/xdg/raye-vm-only  usr/libexec/raye-vm-only
+raye-desktop  release/xdg/autostart/vmware-user.desktop  etc/xdg/autostart/vmware-user.desktop  divert
+raye-desktop  release/xdg/autostart/spice-vdagent.desktop  etc/xdg/autostart/spice-vdagent.desktop  divert
 raye-desktop  release/tuning/user/speech-dispatcher.service.d/raye-idle.conf  usr/lib/systemd/user/speech-dispatcher.service.d/raye-idle.conf
 raye-desktop  release/tuning/user/plasma-gmenudbusmenuproxy.service.d/raye-idle.conf  usr/lib/systemd/user/plasma-gmenudbusmenuproxy.service.d/raye-idle.conf
 raye-desktop  release/tuning/user/plasma-xembedsniproxy.service.d/raye-idle.conf  usr/lib/systemd/user/plasma-xembedsniproxy.service.d/raye-idle.conf

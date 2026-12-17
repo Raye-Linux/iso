@@ -1,0 +1,5 @@
+#!/bin/sh
+# Runs the command only inside a virtual machine: the VM guest agents
+# the image ships (VMware's, Spice's) must not sit in the Task Manager of a PC.
+systemd-detect-virt --vm --quiet || exit 0
+exec "$@"

@@ -61,6 +61,27 @@ class ChannelSuiteTests(unittest.TestCase):
         self.assertNotIn("2.0~beta1",
                          (out / "dists/resolute/main/binary-amd64/Packages").read_text())
 
+    def test_publishing_stable_keeps_the_source_files_of_the_dev_suite(self):
+        out = self.tmp / "keep-src" / "apt"
+        src = pathlib.Path(tempfile.mkdtemp(dir=self.tmp, prefix="src"))
+        tar = src / "raye-demo_2.0.tar.xz"
+        tar.write_bytes(b"demo source")
+        (src / "raye-demo_2.0.dsc").write_text(
+            "Format: 3.0 (native)\nSource: raye-demo\nBinary: raye-demo\n"
+            "Architecture: all\nVersion: 2.0\nMaintainer: Raye <raye@example.invalid>\n"
+            f"Checksums-Sha256:\n {rp.sha256(tar)} {tar.stat().st_size} {tar.name}\n"
+            f"Files:\n 00000000000000000000000000000000 {tar.stat().st_size} {tar.name}\n")
+        conf = pr.with_suite(self.conf, "resolute-dev")
+        pr.build(sorted(self.debs("d", ("raye-demo", "2.0")).glob("*.deb")), out, conf,
+                 keyring=self.keyring, dscs=[src / "raye-demo_2.0.dsc"])
+        self.publish(out, "resolute", self.debs("s", ("raye-demo", "1.0")))
+        index = (out / "dists/resolute-dev/main/source/Sources").read_text()
+        folder = next(l.split(": ", 1)[1] for l in index.splitlines() if l.startswith("Directory:"))
+        names = [f"{folder}/{n}" for n in ("raye-demo_2.0.dsc", "raye-demo_2.0.tar.xz")]
+        self.assertEqual(len(names), 2, names)
+        for rel in names:
+            self.assertTrue((out / rel).is_file(), rel)
+
     def test_apt_on_the_beta_channel_sees_the_newer_version(self):
         out = self.tmp / "apt-view" / "apt"
         self.publish(out, "resolute", self.debs("s2", ("raye-demo", "1.0")))

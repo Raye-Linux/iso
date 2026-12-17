@@ -1,0 +1,18 @@
+{
+    "KPackageStructure": "KWin/Script",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Raye Linux"
+            }
+        ],
+        "Description": "Tells X11 programs (Windows programs, older apps) where the panels are, so their maximize stops at the taskbar",
+        "EnabledByDefault": true,
+        "Id": "raye-xwayland-workarea",
+        "License": "GPL-3.0-or-later",
+        "Name": "Work area for X11 programs",
+        "Version": "1.0"
+    },
+    "X-Plasma-API": "javascript",
+    "X-Plasma-MainScript": "code/main.js"
+}

@@ -1,0 +1,166 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Give X11 programs on Wayland the real work area (the screen minus the
+panels).
+
+KWin does not set _NET_WORKAREA on Xwayland's root, so Wine and other X11
+programs took the whole screen for it: a maximized FL Studio covered the
+taskbar and Wine asked for fullscreen instead. Raye's KWin script
+(raye-xwayland-workarea) sends KWin's own work area here over D-Bus each
+time it changes; this writes it on the root as _GTK_WORKAREAS_D<n> (one
+x, y, width, height per screen, for desktop n), the property Wine and GTK
+read before _NET_WORKAREA.
+
+  raye-xwayland-workarea            D-Bus service org.raye.XWaylandWorkArea
+  raye-xwayland-workarea --set JSON  write once, for tests and by hand
+
+JSON: {"size": [w, h], "desktops": [[[x, y, w, h], ...], ...]} in KWin's
+logical pixels; "size" is KWin's whole screen, so a scaled Xwayland (root
+bigger than it) gets the areas scaled the same way.
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+
+NAME = "org.raye.XWaylandWorkArea"
+PATH = "/org/raye/XWaylandWorkArea"
+MAX_DESKTOPS = 64
+MAX_SCREENS = 32
+IDLE_EXIT_MS = 60_000
+INTERFACE = """
+<node>
+  <interface name="org.raye.XWaylandWorkArea">
+    <method name="Set">
+      <arg type="s" name="areas" direction="in"/>
+    </method>
+  </interface>
+</node>
+"""
+
+
+def _number(v):
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        raise ValueError("not a number: %r" % (v,))
+    return v
+
+
+def areas(text, root_size):
+    """The per-desktop list of (x, y, w, h) in Xwayland's pixels."""
+    try:
+        req = json.loads(text)
+    except (TypeError, json.JSONDecodeError) as e:
+        raise ValueError("not JSON: %s" % e) from None
+    if not isinstance(req, dict):
+        raise ValueError("not an object")
+    size, desktops = req.get("size"), req.get("desktops")
+    if not (isinstance(size, list) and len(size) == 2):
+        raise ValueError("no size")
+    sw, sh = (_number(v) for v in size)
+    if sw <= 0 or sh <= 0:
+        raise ValueError("empty screen")
+    if not (isinstance(desktops, list) and 0 < len(desktops) <= MAX_DESKTOPS):
+        raise ValueError("bad desktop count")
+    fx, fy = root_size[0] / sw, root_size[1] / sh
+    out = []
+    for screens in desktops:
+        if not (isinstance(screens, list) and 0 < len(screens) <= MAX_SCREENS):
+            raise ValueError("bad screen count")
+        row = []
+        for area in screens:
+            if not (isinstance(area, list) and len(area) == 4):
+                raise ValueError("bad area")
+            x, y, w, h = (_number(v) for v in area)
+            if w <= 0 or h <= 0 or x < 0 or y < 0:
+                raise ValueError("bad area")
+            row.append((round(x * fx), round(y * fy), round(w * fx), round(h * fy)))
+        out.append(row)
+    return out
+
+
+def root_size():
+    out = subprocess.run(["xwininfo", "-root"], capture_output=True, text=True,
+                         timeout=10, check=True).stdout
+    w = re.search(r"^\s*Width:\s*(\d+)", out, re.M)
+    h = re.search(r"^\s*Height:\s*(\d+)", out, re.M)
+    if not (w and h):
+        raise RuntimeError("xwininfo gave no root size")
+    return int(w.group(1)), int(h.group(1))
+
+
+def current(prop):
+    out = subprocess.run(["xprop", "-root", prop], capture_output=True, text=True,
+                         timeout=10).stdout
+    m = re.search(r"=\s*(.*)$", out.strip())
+    return m.group(1).strip() if m else None
+
+
+def apply(text):
+    """Write the areas on the root; returns how many properties changed."""
+    if os.environ.get("XDG_SESSION_TYPE") != "wayland" or not os.environ.get("DISPLAY"):
+        return 0  # on X11, KWin sets the work area itself
+    changed = 0
+    for n, row in enumerate(areas(text, root_size())):
+        prop = "_GTK_WORKAREAS_D%d" % n
+        value = ", ".join(str(v) for area in row for v in area)
+        if current(prop) == value:
+            continue
+        subprocess.run(["xprop", "-root", "-f", prop, "32c", "-set", prop, value],
+                       timeout=10, check=True)
+        changed += 1
+    return changed
+
+
+def serve():
+    from gi.repository import Gio, GLib
+
+    loop = GLib.MainLoop()
+    idle = [0]
+
+    def rearm():
+        if idle[0]:
+            GLib.source_remove(idle[0])
+        idle[0] = GLib.timeout_add(IDLE_EXIT_MS, loop.quit)
+
+    def on_call(_conn, _sender, _path, _iface, method, params, invocation):
+        rearm()
+        if method != "Set":
+            invocation.return_dbus_error("org.freedesktop.DBus.Error.UnknownMethod", method)
+            return
+        try:
+            apply(params.unpack()[0])
+        except (ValueError, RuntimeError, OSError, subprocess.SubprocessError) as e:
+            print("raye-xwayland-workarea: %s" % e, file=sys.stderr)
+            invocation.return_dbus_error("org.raye.XWaylandWorkArea.Error", str(e))
+            return
+        invocation.return_value(None)
+
+    node = Gio.DBusNodeInfo.new_for_xml(INTERFACE)
+
+    def on_bus(conn, _name):
+        conn.register_object_with_closures2(PATH, node.interfaces[0], on_call, None, None)
+
+    Gio.bus_own_name(Gio.BusType.SESSION, NAME, Gio.BusNameOwnerFlags.NONE,
+                     on_bus, None, lambda *_: loop.quit())
+    rearm()
+    loop.run()
+    return 0
+
+
+def main(argv):
+    if len(argv) == 2 and argv[0] == "--set":
+        try:
+            apply(argv[1])
+        except (ValueError, RuntimeError, OSError, subprocess.SubprocessError) as e:
+            print("raye-xwayland-workarea: %s" % e, file=sys.stderr)
+            return 1
+        return 0
+    if argv:
+        print(__doc__.strip(), file=sys.stderr)
+        return 2
+    return serve()
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

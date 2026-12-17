@@ -1,0 +1,17 @@
+Source: raye-dotnet-desktop
+Section: devel
+Priority: optional
+Maintainer: techoraye <190692880+techoraye@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13), bash
+Standards-Version: 4.7.0
+Rules-Requires-Root: no
+Vcs-Git: https://github.com/Raye-Linux/iso.git
+
+Package: raye-dotnet-desktop
+Architecture: all
+Depends: ${misc:Depends}, dotnet-sdk-10.0 | dotnet-sdk-9.0 | dotnet-sdk-8.0, raye-windows-apps
+Description: Build Windows WPF and WinForms programs on Raye and run them
+ raye-dotnet makes a small WPF or WinForms program, builds it for Windows
+ (x64) with the .NET SDK from the Ubuntu archive, and starts it in Raye's
+ Windows layer, which installs the matching .NET Desktop Runtime into the
+ program's own space first.

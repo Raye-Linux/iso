@@ -1,0 +1,98 @@
+#!/bin/bash
+# Raye .NET Desktop: build Windows WPF / WinForms programs on Raye Linux and run them in Raye's Windows layer.
+#
+#   raye-dotnet new wpf|winforms NAME [--tfm net10.0-windows|net9.0-windows|net8.0-windows]
+#   raye-dotnet build-windows [PROJECT_DIR]
+#   raye-dotnet run [PROJECT_DIR]
+#   raye-dotnet help
+set -u
+
+TEMPLATES=${RAYE_DOTNET_TEMPLATES:-/usr/share/raye-dotnet-desktop/templates}
+RUNNER=${RAYE_DOTNET_RUNNER:-raye-run-windows}
+DEFAULT_TFM=net10.0-windows
+
+die() { echo "raye-dotnet: $*" >&2; exit 1; }
+
+usage() {
+    cat <<USAGE
+Usage:
+  raye-dotnet new wpf|winforms NAME [--tfm net10.0-windows|net9.0-windows|net8.0-windows]
+  raye-dotnet build-windows [PROJECT_DIR]
+  raye-dotnet run [PROJECT_DIR]
+
+new            makes a folder NAME with a small program that builds and runs
+build-windows  builds the program for Windows (x64) into bin/Release/<tfm>/win-x64
+run            builds it if needed and starts it in the Windows layer, which
+               installs the matching .NET Desktop Runtime into its space first
+USAGE
+}
+
+valid_tfm() {
+    case $1 in net8.0-windows|net9.0-windows|net10.0-windows) return 0 ;; esac
+    return 1
+}
+
+cmd_new() {
+    local kind=${1:-} name=${2:-} tfm=$DEFAULT_TFM
+    shift 2 2>/dev/null || true
+    while [ $# -gt 0 ]; do
+        case $1 in
+            --tfm) [ $# -ge 2 ] || die "--tfm needs a value"; tfm=$2; shift 2 ;;
+            *) die "unknown option: $1" ;;
+        esac
+    done
+    case $kind in wpf|winforms) ;; *) die "new: say wpf or winforms" ;; esac
+    [[ $name =~ ^[A-Za-z][A-Za-z0-9_]*$ ]] || die "new: the name must start with a letter and use only letters, digits and _"
+    valid_tfm "$tfm" || die "new: --tfm must be net8.0-windows, net9.0-windows or net10.0-windows"
+    [ -d "$TEMPLATES/$kind" ] || die "templates for $kind are missing from $TEMPLATES"
+    [ ! -e "$name" ] || die "$name already exists"
+    mkdir -p "$name" || die "cannot create $name"
+    local src dst
+    for src in "$TEMPLATES/$kind"/*; do
+        dst=$name/$(basename "$src")
+        dst=${dst//__NAME__/$name}
+        sed -e "s/__NAME__/$name/g" -e "s/__TFM__/$tfm/g" "$src" > "$dst" || die "cannot write $dst"
+    done
+    echo "Created $name ($kind, $tfm). Next: cd $name && raye-dotnet run"
+}
+
+project_in() {
+    local dir=${1:-.} found
+    [ -d "$dir" ] || die "$dir is not a folder"
+    found=$(find "$dir" -maxdepth 1 -name '*.csproj' | head -n 2)
+    [ -n "$found" ] || die "no .csproj in $dir"
+    [ "$(printf '%s\n' "$found" | wc -l)" -eq 1 ] || die "more than one .csproj in $dir"
+    printf '%s\n' "$found"
+}
+
+tfm_of() {
+    sed -n 's:.*<TargetFramework>\(.*\)</TargetFramework>.*:\1:p' "$1" | head -n 1
+}
+
+cmd_build() {
+    command -v dotnet >/dev/null 2>&1 || die "the .NET SDK is missing (sudo apt install dotnet-sdk-10.0)"
+    local proj; proj=$(project_in "${1:-.}") || exit 1
+    local tfm; tfm=$(tfm_of "$proj")
+    case $tfm in net*-windows) ;; *) die "$proj targets '$tfm', not a net*-windows program" ;; esac
+    DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 \
+        dotnet build "$proj" -c Release -r win-x64 --self-contained false \
+        -p:EnableWindowsTargeting=true -nologo -v q >&2 || die "the build failed"
+    local exe
+    exe="$(dirname "$proj")/bin/Release/$tfm/win-x64/$(basename "$proj" .csproj).exe"
+    [ -f "$exe" ] || die "build finished but $exe is not there"
+    echo "$exe"
+}
+
+cmd_run() {
+    local exe; exe=$(cmd_build "${1:-.}") || exit 1
+    echo "Starting $exe" >&2
+    exec "$RUNNER" "$exe"
+}
+
+case ${1:-help} in
+    new) shift; cmd_new "$@" ;;
+    build-windows) shift; cmd_build "$@" ;;
+    run) shift; cmd_run "$@" ;;
+    help|-h|--help) usage ;;
+    *) usage >&2; exit 2 ;;
+esac

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Raye .NET Desktop
+Comment=Build Windows WPF and WinForms programs on Raye and run them
+Exec=sh -c 'raye-dotnet help; echo; echo "Start a program: raye-dotnet new wpf MyApp"; exec "${SHELL:-bash}"'
+Icon=applications-development
+Terminal=true
+Categories=Development;

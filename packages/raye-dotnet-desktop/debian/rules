@@ -1,0 +1,15 @@
+#!/usr/bin/make -f
+
+%:
+	dh $@
+
+override_dh_auto_test:
+ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
+	bash tests/test_raye_dotnet.sh
+endif
+
+override_dh_auto_install:
+	install -D -m 0755 raye-dotnet debian/raye-dotnet-desktop/usr/bin/raye-dotnet
+	install -d debian/raye-dotnet-desktop/usr/share/raye-dotnet-desktop
+	cp -r templates debian/raye-dotnet-desktop/usr/share/raye-dotnet-desktop/
+	install -D -m 0644 raye-dotnet-desktop.desktop debian/raye-dotnet-desktop/usr/share/applications/raye-dotnet-desktop.desktop

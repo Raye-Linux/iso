@@ -1,0 +1,6 @@
+raye-dotnet-desktop (0.1.0) resolute; urgency=medium
+
+  * First version: raye-dotnet new, build-windows and run for WPF and
+    WinForms programs, with templates of our own.
+
+ -- techoraye <190692880+techoraye@users.noreply.github.com>  Thu, 17 Dec 2026 04:00:00 +0000

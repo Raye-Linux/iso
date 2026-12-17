@@ -4,6 +4,7 @@ import importlib.machinery
 import importlib.util
 import os
 import pathlib
+import re
 import subprocess
 import sys
 import tempfile
@@ -175,6 +176,53 @@ class Generator(unittest.TestCase):
                 r = subprocess.run([sys.executable, str(SCRIPT), "check"], env={"RAYE_MEMINFO": str(mem)},
                                    capture_output=True, text=True)
                 self.assertEqual((r.returncode, r.stdout.split()[0]), (rc, word))
+
+
+class Firefox(unittest.TestCase):
+    """Lighter Firefox defaults below 4 GB: written at every start into /run,
+    read through a link in /etc/firefox/defaults/pref, so a PC that gets more
+    memory gets Firefox's own defaults back at the next start."""
+
+    PREF = re.compile(r'^pref\("([\w.-]+)", (true|false|-?\d+)\);$')
+
+    def prefs(self, text):
+        found = {}
+        for line in text.splitlines():
+            if line.strip() and not line.startswith("//"):
+                m = self.PREF.match(line)
+                self.assertIsNotNone(m, "not a plain default pref: " + line)
+                found[m.group(1)] = m.group(2)
+        return found
+
+    def test_a_low_memory_pc_gets_fewer_firefox_processes(self):
+        prefs = self.prefs(lm.firefox_prefs(2 * GIB_KIB))
+        self.assertEqual(prefs["dom.ipc.processPrelaunch.enabled"], "false")
+        self.assertEqual(prefs["browser.tabs.unloadOnLowMemory"], "true")
+        self.assertLess(int(prefs["dom.ipc.processCount"]), 8)
+        # site isolation stays: it is a security boundary, not a cache
+        self.assertNotIn("fission.autostart", prefs)
+
+    def test_a_normal_pc_keeps_firefox_defaults(self):
+        self.assertEqual(self.prefs(lm.firefox_prefs(16 * GIB_KIB)), {})
+        self.assertEqual(self.prefs(lm.firefox_prefs(0)), {})
+
+    def test_the_system_generator_writes_the_file_every_start(self):
+        with tempfile.TemporaryDirectory() as d:
+            run = pathlib.Path(d, "run")
+            lm.generate("system", d, 2 * GIB_KIB, run_dir=run)
+            self.assertIn("dom.ipc.processCount", (run / lm.FIREFOX_FILE).read_text())
+            lm.generate("system", d, 16 * GIB_KIB, run_dir=run)
+            self.assertNotIn("pref(", (run / lm.FIREFOX_FILE).read_text())
+
+    def test_the_user_generator_leaves_firefox_alone(self):
+        with tempfile.TemporaryDirectory() as d:
+            run = pathlib.Path(d, "run")
+            lm.generate("user", d, 2 * GIB_KIB, run_dir=run)
+            self.assertFalse(run.exists())
+
+    def test_firefox_reads_it_through_a_link(self):
+        links = (HERE.parents[2] / "debian/raye-desktop.links").read_text().split("\n")
+        self.assertIn("run/raye/%s etc/firefox/defaults/pref/raye-low-memory.js" % lm.FIREFOX_FILE, links)
 
 
 class Unit(unittest.TestCase):

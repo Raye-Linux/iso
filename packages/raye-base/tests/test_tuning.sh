@@ -97,18 +97,17 @@ fi
 # ------------------------------------------------------------------ zram
 zram=$TUNING_DIR/50-raye.conf
 if [ -f "$zram" ] && grep -q '^\[zram0\]' "$zram" \
-	&& grep -qE '^zram-size[[:space:]]*=[[:space:]]*min\(ram, 8192\)' "$zram" \
+	&& grep -qE '^zram-size[[:space:]]*=[[:space:]]*min\(ram \* 2, max\(ram, 6144\), 8192\)' "$zram" \
 	&& grep -qE '^compression-algorithm[[:space:]]*=[[:space:]]*zstd' "$zram"; then
-	pass "50-raye.conf: zram0, up to the size of the RAM and 8 GiB at most, zstd"
+	pass "50-raye.conf: zram0, 2x a small RAM, 6 GiB from 3 to 6 GB, the size of the RAM above, 8 GiB at most, zstd"
 else
-	# min(ram, 8192), not min(ram / 2, 8192). The half-RAM value was the
-	# original one; it was raised deliberately on 2026-11-01 (12e850e,
-	# "perf(raye-base): lighter at idle" -- "zram can grow to the size of the
-	# RAM, 8G at most"), and this check stayed behind for five days because
-	# NOTHING RAN IT. Found on 2026-11-06 by the first run of tools/raye-tests.
-	# If this fires, read 50-raye.conf first: the config is the decision, this
-	# line only follows it.
-	fail "50-raye.conf: zram0 with min(ram, 8192) and zstd expected"
+	# History: min(ram / 2, 8192) at first, min(ram, 8192) from 2026-11-01
+	# (12e850e). On 2026-12-17 (perf-compat) a 1 GB live session already had
+	# 405 MiB of its 888 MiB zram in use two minutes after the desktop came
+	# up; with Setup open the zram was full (743 MiB held in 104 MiB, 7:1)
+	# and the kernel killed plasmashell. Small PCs get twice their RAM. Read 50-raye.conf first: the config is the
+	# decision, this line only follows it.
+	fail "50-raye.conf: zram0 with min(ram * 2, max(ram, 6144), 8192) and zstd expected"
 fi
 
 # ------------------------------------------------------------------ udev

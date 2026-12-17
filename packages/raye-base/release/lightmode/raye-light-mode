@@ -23,6 +23,10 @@ the same line Settings > Performance options draws):
     processes, none started ahead, tabs unloaded when memory runs low),
     written to /run and read through /etc/firefox/defaults/pref. They are
     defaults: about:config still changes them.
+  - below 2560 MiB (1 and 2 GB PCs), at every start: the kernel may evict
+    pages used in the last second again (raye-mglru.conf's min_ttl_ms off,
+    through /run/tmpfiles.d). On a 1 GB PC the rule made kswapd kill the
+    desktop with most of the zram still free; without it nothing was killed.
 
 On a PC with more memory nothing happens at all.
 """
@@ -67,6 +71,14 @@ FIREFOX_LOW = (
     ("network.predictor.enabled", "false"),
     ("browser.urlbar.speculativeConnect.enabled", "false"),
 )
+
+# 1 and 2 GB PCs: raye-mglru.conf's "never evict the last second" is
+# switched off for the start, by a file of the same name in /run/tmpfiles.d
+VERY_LOW_MEMORY_KIB = 2560 * 1024
+TMPFILES_DIR = "/run/tmpfiles.d"
+MGLRU_FILE = "raye-mglru.conf"
+MGLRU_OFF = ("# raye-light-mode: %d MiB of memory, kswapd must not kill to keep the last second\n"
+             "w /sys/kernel/mm/lru_gen/min_ttl_ms - - - - 0\n")
 
 # every visual effect off, as Settings writes them (settings
 # src/backends/performance.cpp, setMode("auto") on a slow PC)
@@ -171,13 +183,20 @@ def write_firefox(run_dir, kib):
     folder.joinpath(FIREFOX_FILE).write_text(firefox_prefs(kib), encoding="utf-8")
 
 
-def generate(kind, normal_dir, kib, run_dir=RUN_DIR):
+def generate(kind, normal_dir, kib, run_dir=RUN_DIR, tmpfiles_dir=TMPFILES_DIR):
     """Writes the drop-ins of a slow PC; returns the units it wrote for."""
     if kind == "system" and kib:
         try:
             write_firefox(run_dir, kib)
         except OSError:
             pass
+        if kib < VERY_LOW_MEMORY_KIB:
+            try:
+                folder = pathlib.Path(tmpfiles_dir)
+                folder.mkdir(parents=True, exist_ok=True)
+                folder.joinpath(MGLRU_FILE).write_text(MGLRU_OFF % (kib // 1024), encoding="ascii")
+            except OSError:
+                pass
     if not is_low(kib):
         return []
     dropins = USER_DROPINS if kind == "user" else SYSTEM_DROPINS

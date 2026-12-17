@@ -225,6 +225,38 @@ class Firefox(unittest.TestCase):
         self.assertIn("run/raye/%s etc/firefox/defaults/pref/raye-low-memory.js" % lm.FIREFOX_FILE, links)
 
 
+class Thrashing(unittest.TestCase):
+    """raye-mglru.conf keeps the last second of work in memory. On a 1 GB PC
+    that made kswapd kill plasmashell and kwin_wayland with 1.9 GiB of zram
+    still free (2026-12-17); with the rule off nothing was killed."""
+
+    SHIPPED = HERE.parents[1] / "tuning/raye-mglru.conf"
+
+    def test_a_1_or_2_gb_pc_turns_the_rule_off_for_this_start(self):
+        with tempfile.TemporaryDirectory() as d:
+            tmp = pathlib.Path(d, "tmpfiles.d")
+            lm.generate("system", d, 1 * GIB_KIB, run_dir=pathlib.Path(d, "run"), tmpfiles_dir=tmp)
+            text = (tmp / "raye-mglru.conf").read_text()
+            self.assertIn("w /sys/kernel/mm/lru_gen/min_ttl_ms - - - - 0", text)
+
+    def test_the_override_has_the_shipped_name(self):
+        self.assertTrue(self.SHIPPED.exists())
+        self.assertIn("min_ttl_ms - - - - 1000", self.SHIPPED.read_text())
+
+    def test_3_gb_and_more_keep_the_rule(self):
+        for gib in (3, 4, 16):
+            with tempfile.TemporaryDirectory() as d:
+                tmp = pathlib.Path(d, "tmpfiles.d")
+                lm.generate("system", d, gib * GIB_KIB, run_dir=pathlib.Path(d, "run"), tmpfiles_dir=tmp)
+                self.assertFalse((tmp / "raye-mglru.conf").exists(), gib)
+
+    def test_the_user_generator_does_not_touch_it(self):
+        with tempfile.TemporaryDirectory() as d:
+            tmp = pathlib.Path(d, "tmpfiles.d")
+            lm.generate("user", d, 1 * GIB_KIB, run_dir=pathlib.Path(d, "run"), tmpfiles_dir=tmp)
+            self.assertFalse(tmp.exists())
+
+
 class Unit(unittest.TestCase):
     def test_the_user_unit_runs_once_per_account_in_the_session(self):
         text = SERVICE.read_text()

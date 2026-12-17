@@ -7,6 +7,9 @@ raye-base (1.0.35) resolute; urgency=medium
     installer already made, whatever its spelling (VSTPlugins or
     VstPlugins): before, a second folder could appear beside it and FL
     Studio saw only one of the two.
+  * Double-clicking an FL Studio project (.flp) in Files opens it in FL
+    Studio: Raye now knows the file type and FL Studio's space takes it;
+    before, Files asked which app to use.
   * WinLayer installs the .NET 10 and 11 Desktop Runtime into a program's
     space when the program asks for it, from Microsoft's own installers
     pinned by SHA-256 (from the .NET Desktop work).

@@ -28,6 +28,16 @@ class FlStudio(unittest.TestCase):
     def test_audio_plugins_land_in_its_space(self):
         self.assertEqual(keys("vst-plugins")["space"], "fl-studio")
 
+    def test_project_files_open_in_fl_studio(self):
+        # a double-click on an .flp in Files opened "Open with" before:
+        # Raye gives .flp a type and FL Studio's space takes it
+        fl = keys("fl-studio")
+        self.assertIn("flp", fl.get("files", "").split())
+        self.assertIn("application/x-flstudio-project", fl["opens"].split(";"))
+        xml = (PROFILES.parent / "raye-windows.xml").read_text()
+        self.assertIn('<mime-type type="application/x-flstudio-project">', xml)
+        self.assertIn('<glob pattern="*.flp"/>', xml)
+
     def test_detached_plugin_editors_are_the_default(self):
         self.assertIn("WINEDLLOVERRIDES=winewayland.drv=d",
                       keys("fl-studio").get("env", "").split())

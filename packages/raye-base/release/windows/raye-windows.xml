@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- File types Raye handles by their filename: Roblox assets have no useful
-     magic, and VST3/CLAP plugin files use their own Windows suffixes. -->
+<!-- File types Raye handles by their filename: Roblox assets and FL Studio
+     projects have no useful magic, and VST3/CLAP plugin files use their own Windows suffixes. -->
 <mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
   <mime-type type="application/x-roblox-place">
     <comment>Roblox place</comment>
@@ -17,6 +17,12 @@
     <alias type="application/x-roblox-rbxmx"/>
     <glob pattern="*.rbxm"/>
     <glob pattern="*.rbxmx"/>
+  </mime-type>
+  <mime-type type="application/x-flstudio-project">
+    <comment>FL Studio project</comment>
+    <comment xml:lang="fr">Projet FL Studio</comment>
+    <generic-icon name="audio-x-generic"/>
+    <glob pattern="*.flp"/>
   </mime-type>
   <mime-type type="application/x-raye-vst3">
     <comment>VST3 plugin</comment>

@@ -219,6 +219,20 @@ def with_suite(conf, suite):
     return dict(conf, SUITE=suite)
 
 
+def published_sources(tree, conf):
+    """Paths in the tree of every file the suite's Sources index names."""
+    index = tree / "dists" / conf["SUITE"] / conf["COMPONENT"] / "source" / "Sources"
+    found = []
+    if index.is_file():
+        for p in parse_packages(index.read_text()):
+            listing = p.get("Checksums-Sha256") or p.get("Files", "")
+            for line in listing.splitlines():
+                parts = line.split()
+                if len(parts) == 3:
+                    found.append(f"{p['Directory']}/{parts[2]}")
+    return found
+
+
 def carry_other_suites(new, out, conf):
     """Copies the other channels' suites of the old tree into the new one,
     as they are, with the files their indexes name; returns those files."""
@@ -229,7 +243,9 @@ def carry_other_suites(new, out, conf):
         if suite == conf["SUITE"] or not (out / "dists" / suite).is_dir():
             continue
         shutil.copytree(out / "dists" / suite, new / "dists" / suite)
-        for rel in published(out, dict(conf, SUITE=suite)).values():
+        other = dict(conf, SUITE=suite)
+        # the source files too: a suite keeps its Sources index as it is
+        for rel in [*published(out, other).values(), *published_sources(out, other)]:
             src, dest = out / rel, new / rel
             if not src.is_file():
                 raise rp.PublishError(f"{suite} names {rel}, which is missing")

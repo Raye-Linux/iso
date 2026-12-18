@@ -34,6 +34,14 @@
 # the order is the files' order. apt still fails over down the list.
 # An empty /etc/apt/mirrors/no-speed-ranking turns the ranking off.
 #
+# Canonical's own servers share a few machines, and one of them is slow at
+# times whatever name is used (a 6 file download took 387 s on ca.archive,
+# 3 s the minute before). So the first mirrors of the time zone's country
+# in Ubuntu's own list (mirrors.ubuntu.com/<CC>.txt, asked once a day) are
+# timed too, and kept only when they answer, carry amd64 and are not days
+# behind security.ubuntu.com. They are ranked with the others; the shipped
+# servers stay in the lists as the fallback.
+#
 # Machines installed before 0.3 have ubuntu.sources pointing straight at
 # archive.ubuntu.com and security.ubuntu.com; those lines move to the
 # lists as well. Lines naming any other server are the owner's choice and
@@ -80,6 +88,9 @@ SPEED_TTL=21600
 SPEED_TIMEOUT=${RAYE_MIRROR_SPEED_TIMEOUT:-4}
 SPEED_BYTES=1048575
 OFF=$MIRRORS/no-speed-ranking
+EXTRAS=$STATE/ubuntu-extra-mirrors
+LIST_TTL=86400
+MAX_EXTRA=8
 
 say() { echo "raye-ubuntu-mirrors: $*" >&2; }
 
@@ -227,6 +238,7 @@ measure_speeds() {
         n=$((n + 1))
         ( b=$(speed_of "$u" 2>/dev/null) || b=0
           case "$b" in ''|*[!0-9]*) b=0 ;; esac
+          if [ "$b" -gt 0 ] && grep -qxF "$u" "$EXTRAS" 2>/dev/null; then is_fresh "$u" || b=0; fi
           printf '%s\t%s\n' "$b" "$u" > "$dir/$n" ) &
     done
     wait
@@ -236,6 +248,62 @@ measure_speeds() {
         mv -f "$dir.all" "$SPEED"
     fi
     rm -rf "$dir" "$dir.all"
+}
+
+# Ubuntu's own list of the mirrors of a country, http and https lines
+# only, without Canonical's names (they are in the lists already); kept for
+# a day, the old copy is used when the list cannot be fetched.
+country_list() {
+    cc=$1
+    [ -n "$cc" ] || return 0
+    case "$cc" in *[!a-z]*) return 0 ;; esac
+    cache=$STATE/ubuntu-country-list.$cc
+    if [ ! -f "$cache" ] || [ $(( $(date +%s) - $(stat -c %Y "$cache") )) -ge "$LIST_TTL" ]; then
+        if [ -n "${RAYE_MIRROR_LIST:-}" ]; then
+            raw=$($RAYE_MIRROR_LIST "$cc" 2>/dev/null) || raw=
+        elif command -v curl >/dev/null 2>&1; then
+            up=$(echo "$cc" | tr 'a-z' 'A-Z')
+            raw=$(timeout $((PROBE_TIMEOUT + 2)) curl -fsS --proto '=http,https' \
+                --connect-timeout "$PROBE_TIMEOUT" --max-time "$PROBE_TIMEOUT" \
+                "http://mirrors.ubuntu.com/$up.txt" 2>/dev/null) || raw=
+        else
+            raw=
+        fi
+        got=$(printf '%s\n' "$raw" | tr -d '\r' |
+            sed -n 's#^\(https\{0,1\}://[A-Za-z0-9._:/~+-]*[A-Za-z0-9_~+-]\)/*$#\1/#p' |
+            awk -F/ '$3 !~ /^(archive|security|[a-z][a-z])\.archive\.ubuntu\.com$/ && $3 != "security.ubuntu.com"' |
+            head -n "$MAX_EXTRA")
+        if [ -n "$got" ]; then
+            mkdir -p "$STATE"
+            printf '%s\n' "$got" > "$cache"
+        elif [ -f "$cache" ]; then
+            touch "$cache"
+        fi
+    fi
+    [ -f "$cache" ] && cat "$cache"
+    return 0
+}
+
+# Is a mirror's -updates not days behind the security server's? (the
+# same test as usable_mirror, without its day off)
+is_fresh() {
+    suite=$(codename)
+    [ -n "$suite" ] || return 1
+    head=$(probe "${1}dists/$suite-updates/InRelease") || return 1
+    theirs=$(printf '%s\n' "$head" | release_date)
+    [ -n "$theirs" ] || return 1
+    sec=$(cat "$LISTS"/*security*_dists_"$suite"-security_InRelease 2>/dev/null | release_date)
+    newest=${sec:-$(date +%s)}
+    [ $((newest - theirs)) -le "$BEHIND_SECONDS" ]
+}
+
+# The extra mirrors that answered, carry amd64 and are up to date at the
+# last measure.
+good_extras() {
+    [ -s "$EXTRAS" ] && [ -s "$SPEED" ] || return 0
+    awk -F'\t' -v f="$SPEED" '
+        BEGIN { while ((getline l < f) > 0) { split(l, a, "\t"); sp[a[2]] = a[1] + 0 } }
+        sp[$1] > 0 { print $1 }' "$EXTRAS"
 }
 
 # "<uri><TAB><meta>" lines on stdin, fastest first by the last measure;
@@ -250,7 +318,7 @@ rank_servers() {
 
 want_ranking() {
     [ ! -e "$OFF" ] || return 1
-    [ -n "${RAYE_MIRROR_SPEED:-}" ] || [ -z "${RAYE_MIRROR_PROBE:-}" ]
+    [ -n "${RAYE_MIRROR_SPEED:-}" ] || { [ -z "${RAYE_MIRROR_PROBE:-}" ] && [ -z "$ROOT" ]; }
 }
 
 # --------------------------------------------------------------- the lists
@@ -276,11 +344,15 @@ servers_of() {
 
 host_of() { echo "$1" | sed 's#^[a-z+]*://##; s#/.*##'; }
 
-# write_list <file> <conffile> <defaults> <country url> <first|second>
+# write_list <file> <conffile> <defaults> <country url> <first|second> [extra urls]
 write_list() {
-    out=$1 conf=$2 defaults=$3 country=$4 where=$5
+    out=$1 conf=$2 defaults=$3 country=$4 where=$5 extra=${6:-}
     tmp=$out.raye-tmp
     servers=$(servers_of "$conf" "$defaults")
+    if [ -n "$extra" ]; then
+        servers=$(printf '%s\n%s\n' "$servers" "$(printf '%s\n' "$extra" | sed 's/$/\t/')" |
+            awk -F'\t' 'NF && !seen[$1]++')
+    fi
     if [ -n "$country" ]; then
         # the same server twice would only be tried twice
         servers=$(printf '%s\n' "$servers" |
@@ -318,15 +390,21 @@ write_lists() {
     CC=$(country_of_zone "$ZONE" "")
     country=
     [ -n "$CC" ] && country=$(usable_mirror "$CC")
+    extra=
     if want_ranking; then
+        mkdir -p "$STATE"
+        country_list "$CC" > "$EXTRAS.new" 2>/dev/null || : > "$EXTRAS.new"
+        mv -f "$EXTRAS.new" "$EXTRAS"
         { servers_of "$MIRRORS/ubuntu.list" "$DEFAULT_ARCHIVE"
           servers_of "$MIRRORS/ubuntu-security.list" "$DEFAULT_SECURITY"
-          [ -z "$country" ] || printf '%s\t\n' "$country"; } | cut -f1 | measure_speeds || true
+          [ -z "$country" ] || printf '%s\t\n' "$country"
+          sed 's/$/\t/' "$EXTRAS"; } | cut -f1 | measure_speeds || true
+        extra=$(good_extras)
     fi
     write_list "$MIRRORS/ubuntu-nearby.list" "$MIRRORS/ubuntu.list" \
-        "$DEFAULT_ARCHIVE" "$country" first
+        "$DEFAULT_ARCHIVE" "$country" first "$extra"
     write_list "$MIRRORS/ubuntu-security-nearby.list" "$MIRRORS/ubuntu-security.list" \
-        "$DEFAULT_SECURITY" "$country" second
+        "$DEFAULT_SECURITY" "$country" second "$extra"
 }
 
 # ------------------------------------------------------------ the sources

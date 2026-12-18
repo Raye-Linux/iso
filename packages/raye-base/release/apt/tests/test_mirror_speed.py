@@ -125,3 +125,95 @@ def test_a_failing_measurement_never_stops_the_update(f):
     r = f.run("--refresh")
     assert r.returncode == 0
     assert uris(f.nearby) == [ARCH, CA, US, GB]
+
+
+# ---- the country's own official mirrors (mirrors.ubuntu.com/<CC>.txt)
+
+UW = "http://mirror.csclub.uwaterloo.ca/ubuntu/"
+UBC = "https://mirror.it.ubc.ca/ubuntu/"
+STALE = "http://mirror.stale.example.ca/ubuntu/"
+PORTS = "https://mirror.ports.example.ca/ubuntu-ports/"
+
+
+class WithList(Fast):
+    def __init__(self, root, zone="America/Toronto"):
+        super().__init__(root, zone)
+        self.lst = root / "country-list"
+        self.lst_calls = root / "list-calls"
+        self.lister = root / "lister"
+        self.lister.write_text('#!/bin/sh\necho "$1" >> "%s"\ncat "%s"\n' % (self.lst_calls, self.lst))
+        self.lister.chmod(0o755)
+        self.lst.write_text("")
+        self.mirror_answers()
+
+    def run(self, *args, **env):
+        return super().run(*args, RAYE_MIRROR_LIST=str(self.lister), **env)
+
+    def list_asked(self):
+        return self.lst_calls.read_text().split() if self.lst_calls.exists() else []
+
+
+@pytest.fixture
+def w(tmp_path):
+    return WithList(tmp_path)
+
+
+def test_a_fast_official_mirror_of_the_country_goes_first(w):
+    w.lst.write_text("%s\n%s\n" % (UW, UBC))
+    w.set_speeds({**SLOW_ARCHIVE, UW: 28_000_000, UBC: 9_000_000})
+    assert w.run("--refresh").returncode == 0
+    assert uris(w.nearby)[:3] == [UW, CA, US]
+    assert UBC in uris(w.nearby)
+    assert w.list_asked() == ["ca"]
+    # the security pocket gets them too, apt checks the signatures as ever
+    assert uris(w.security)[0] == UW
+
+
+def test_a_mirror_that_does_not_carry_amd64_or_is_silent_is_not_used(w):
+    w.lst.write_text("%s\n%s\n" % (PORTS, UW))
+    w.set_speeds({**SLOW_ARCHIVE, UW: 28_000_000, PORTS: 0})
+    w.run("--refresh")
+    assert PORTS not in uris(w.nearby)
+    assert uris(w.nearby)[0] == UW
+
+
+def test_a_mirror_days_behind_is_not_used_however_fast(w):
+    w.lst.write_text("%s\n" % STALE)
+    w.set_speeds({**SLOW_ARCHIVE, STALE: 90_000_000})
+    w.probe.write_text('#!/bin/sh\ncase "$1" in %s*) f="%s" ;; *) f="%s" ;; esac\ncat "$f"\n'
+                       % (STALE, w.root / "stale-answer", w.archive))
+    (w.root / "stale-answer").write_text("Origin: Ubuntu\n%s\n" % __import__("test_country_mirror").date_line(
+        __import__("test_country_mirror").NOW - 5 * 86400))
+    w.run("--refresh")
+    assert STALE not in uris(w.nearby)
+
+
+def test_the_country_list_is_asked_once_a_day_and_never_stops_the_update(w):
+    w.lst.write_text("%s\n" % UW)
+    w.set_speeds({**SLOW_ARCHIVE, UW: 28_000_000})
+    w.run("--refresh")
+    w.run("--refresh")
+    assert w.list_asked() == ["ca"]
+    w.lister.write_text("#!/bin/sh\nexit 22\n")
+    cache = w.root / "var/lib/raye-system"
+    for f in cache.glob("ubuntu-country-list*"):
+        os.utime(f, (1, 1))
+    r = w.run("--refresh")
+    assert r.returncode == 0
+    assert uris(w.nearby)[0] == UW  # the old copy of the list is kept
+
+
+def test_no_country_no_extra_mirrors(w):
+    w.set_zone("Etc/UTC")
+    w.lst.write_text("%s\n" % UW)
+    w.set_speeds({**SLOW_ARCHIVE, UW: 28_000_000})
+    w.run("--refresh")
+    assert UW not in uris(w.nearby)
+    assert w.list_asked() == []
+
+
+def test_only_http_and_https_lines_are_taken(w):
+    w.lst.write_text("rsync://x.example/ubuntu/\nftp://y.example/ubuntu/\n<html>\n%s\n" % UW)
+    w.set_speeds({**SLOW_ARCHIVE, UW: 28_000_000})
+    w.run("--refresh")
+    assert set(uris(w.nearby)) == {ARCH, CA, US, GB, UW}

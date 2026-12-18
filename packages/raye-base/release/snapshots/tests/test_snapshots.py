@@ -138,7 +138,10 @@ class FirstBootOrder(unittest.TestCase):
 
     def test_a_snapperd_already_running_reads_the_new_config(self):
         script = SETUP.read_text()
-        self.assertIn("systemctl try-restart snapperd.service", script)
+        # --no-block: this unit runs Before=snapperd.service, so a restart
+        # job that waits would wait for this very unit (apt hung for good
+        # during an upgrade, 2026-12-18: the apt hook keeps snapperd up)
+        self.assertIn("systemctl --no-block try-restart snapperd.service", script)
 
 
 if __name__ == "__main__":

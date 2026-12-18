@@ -51,7 +51,7 @@ fi
 # a snapperd started before this script keeps the list it read then (empty):
 # have it read the new config
 if [ -z "$root" ]; then
-    systemctl try-restart snapperd.service 2>/dev/null || true
+    systemctl --no-block try-restart snapperd.service 2>/dev/null || true
 fi
 
 mkdir -p "$(dirname "$stamp")"

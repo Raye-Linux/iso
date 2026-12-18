@@ -44,3 +44,14 @@ def test_apt_does_not_download_every_upgrade():
     # Raye Update downloads its own sets; unattended-upgrade fetches what it installs
     assert values["APT::Periodic::Download-Upgradeable-Packages"] == "0"
     assert values["APT::Periodic::Unattended-Upgrade"] == "1"
+
+
+def test_tpm_check_runs_at_idle_priority():
+    # each check unlocks the LUKS key slot through the TPM: 13 s of CPU and
+    # 1 GB of memory at every start (argon2), measured 2026-12-18
+    cfg = configparser.ConfigParser(interpolation=None, strict=False)
+    cfg.optionxform = str
+    cfg.read_string((RELEASE / "kernel" / "raye-tpm-status.service").read_text())
+    service = cfg["Service"]
+    for key, value in IDLE.items():
+        assert service[key] == value, key

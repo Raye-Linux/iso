@@ -1,0 +1,15 @@
+[Unit]
+Description=Re-apply AC CPU energy performance preference after login
+Documentation=https://github.com/Raye-Linux/handbook
+ConditionPathExistsGlob=/sys/devices/system/cpu/cpu*/cpufreq/energy_performance_preference
+PartOf=graphical-session.target
+After=graphical-session.target plasma-powerdevil.service
+
+[Service]
+Type=oneshot
+# Wait briefly for PowerDevil's initial profile sync with power-profiles-daemon
+ExecStartPre=/bin/sleep 2
+ExecStart=/usr/bin/systemctl --no-ask-password start raye-ac-epp.service
+
+[Install]
+WantedBy=graphical-session.target

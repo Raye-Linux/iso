@@ -1,0 +1,12 @@
+// Active local desktop session: allow re-triggering raye-ac-epp.service
+// after login (once KDE PowerDevil / power-profiles-daemon finish startup)
+// so AC CPU EPP stays at performance without password prompts.
+polkit.addRule(function (action, subject) {
+    if (!subject.local || !subject.active)
+        return polkit.Result.NOT_HANDLED;
+    if (action.id == "org.freedesktop.systemd1.manage-units" &&
+        action.lookup("unit") == "raye-ac-epp.service" &&
+        action.lookup("verb") == "start")
+        return polkit.Result.YES;
+    return polkit.Result.NOT_HANDLED;
+});

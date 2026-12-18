@@ -3,6 +3,7 @@
 import importlib.machinery
 import importlib.util
 import pathlib
+import shutil
 import subprocess
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -10,6 +11,8 @@ BASE = HERE.parents[2]
 POWER_DIR = BASE / "release" / "power"
 TOOL = POWER_DIR / "raye-power-tune"
 AC_EPP_SERVICE = POWER_DIR / "raye-ac-epp.service"
+AC_EPP_LOGIN_SERVICE = POWER_DIR / "raye-ac-epp-login.service"
+AC_EPP_RULES = POWER_DIR / "50-raye-ac-epp.rules"
 PATHS = (BASE / "debian" / "raye-release-paths").read_text()
 
 
@@ -114,8 +117,78 @@ def test_leaves_explicit_power_epp_and_off_switch_alone(tmp_path):
     assert epp_file.read_text().strip() == "balance_performance"
 
 
+def test_reapplies_performance_when_state_already_recorded_but_sysfs_was_reset(tmp_path):
+    tune = load_tune()
+    tune.ROOT = str(tmp_path)
+    tune._have = lambda prog: True
+    put = make_cpu_tree(tmp_path, cpus=2, epp="balance_performance", ac_online="1")
+
+    # First pass (e.g. at boot): applies performance and records state.json
+    assert tune.apply_epp(fake_ppd("balanced")) == "ac-performance"
+    state = tune.load_state()
+    assert len(state["epp_changed"]) == 2
+
+    # Simulate power-profiles-daemon / PowerDevil resetting sysfs on login
+    for i in range(2):
+        put(f"sys/devices/system/cpu/cpu{i}/cpufreq/energy_performance_preference", "balance_performance")
+
+    # Second pass must re-apply performance WITHOUT duplicating state["epp_changed"]
+    assert tune.apply_epp(fake_ppd("balanced")) == "ac-performance"
+    for i in range(2):
+        got = (tmp_path / f"sys/devices/system/cpu/cpu{i}/cpufreq/energy_performance_preference").read_text().strip()
+        assert got == "performance"
+    state_after = tune.load_state()
+    assert len(state_after["epp_changed"]) == 2
+
+    # Unplugging still restores balance_performance cleanly
+    put("sys/class/power_supply/AC/online", "0")
+    put("sys/class/power_supply/BAT0/status", "Discharging")
+    assert tune.apply_epp(fake_ppd("balanced")) == "battery"
+    for i in range(2):
+        got = (tmp_path / f"sys/devices/system/cpu/cpu{i}/cpufreq/energy_performance_preference").read_text().strip()
+        assert got == "balance_performance"
+    assert tune.load_state()["epp_changed"] == []
+
+
 def test_ac_epp_service_is_shipped_after_ppd():
     text = AC_EPP_SERVICE.read_text()
     assert "After=power-profiles-daemon.service" in text
     assert "ExecStart=/usr/libexec/raye-power-tune epp" in text
     assert "release/power/raye-ac-epp.service" in PATHS
+
+
+def test_login_reapply_unit_and_polkit_rule():
+    login = AC_EPP_LOGIN_SERVICE.read_text()
+    assert "After=graphical-session.target plasma-powerdevil.service" in login
+    assert "systemctl --no-ask-password start raye-ac-epp.service" in login
+    assert "release/power/raye-ac-epp-login.service" in PATHS
+    assert "release/power/50-raye-ac-epp.rules" in PATHS
+
+    rules = AC_EPP_RULES.read_text()
+    assert "if (!subject.local || !subject.active)" in rules
+    assert 'action.lookup("unit") == "raye-ac-epp.service"' in rules
+    assert 'action.lookup("verb") == "start"' in rules
+
+    node = shutil.which("node")
+    if node:
+        script = """
+const fs = require("fs");
+let rule;
+global.polkit = { addRule: f => rule = f, Result: { YES: "yes", NOT_HANDLED: "nh" } };
+eval(fs.readFileSync(process.argv[1], "utf8"));
+const ask = (id, unit, verb, local, active) =>
+    rule({ id, lookup: k => ({ unit, verb })[k] }, { local, active });
+const out = [
+    ask("org.freedesktop.systemd1.manage-units", "raye-ac-epp.service", "start", true, true),
+    ask("org.freedesktop.systemd1.manage-units", "raye-ac-epp.service", "stop", true, true),
+    ask("org.freedesktop.systemd1.manage-units", "ssh.service", "start", true, true),
+    ask("org.freedesktop.systemd1.manage-units", "raye-ac-epp.service", "start", true, false),
+    ask("org.freedesktop.systemd1.manage-units", "raye-ac-epp.service", "start", false, true),
+];
+console.log(out.join(" "));
+"""
+        out = subprocess.run(
+            [node, "-e", script, str(AC_EPP_RULES)],
+            capture_output=True, text=True, check=True,
+        ).stdout.split()
+        assert out == ["yes", "nh", "nh", "nh", "nh"]

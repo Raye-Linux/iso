@@ -1,3 +1,12 @@
+raye-base (1.0.40) resolute; urgency=medium
+
+  * Raye 3.0: headphones no longer pop or click when the sound goes quiet.
+    The sound chip stays powered instead of powering down after one second
+    of silence (snd_hda_intel power_save=0, also on a running PC at once);
+    a file of one's own in /etc/modprobe.d still wins.
+
+ -- techoraye <techoraye@users.noreply.github.com>  Fri, 18 Dec 2026 04:59:37 +0000
+
 raye-base (1.0.39) resolute; urgency=medium
 
   * Raye 3.0: Game Mode no longer swaps the kernel's scheduler for

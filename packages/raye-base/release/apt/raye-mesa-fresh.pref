@@ -1,0 +1,10 @@
+# Scope the opt-in Kisak Mesa Fresh PPA to graphics/Vulkan/DRM packages only.
+# When raye-mesa-fresh.sources is Enabled: no (the default), these pins have
+# no effect and Ubuntu 26.04's amd64v3 Mesa stays active.
+Package: *
+Pin: release o=LP-PPA-kisak-kisak-mesa
+Pin-Priority: 100
+
+Package: mesa-* libgl*-mesa* libegl*-mesa* libgbm* libglapi-mesa libglx-mesa* libosmesa* libd3dadapter9-mesa* libxatracker* libdrm* libllvm* libclc*
+Pin: release o=LP-PPA-kisak-kisak-mesa
+Pin-Priority: 550

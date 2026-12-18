@@ -9,10 +9,11 @@ software it was taken on.
 |---|---|---|
 | `boot` | firmware, loader, kernel, initrd, userspace; handover to login screen; slowest units | systemd |
 | `memory` | memory in use after login (total minus available) | - |
+| `mem_bw` | memory bandwidth and AVX2 copy throughput (`stress-ng` stream + memcpy) | `stress-ng` |
 | `disk` | disk used by `/` | - |
 | `launch` | Files, Firefox, Settings, Konsole, Store: start to window mapped | a Plasma session |
 | `latency` | wakeup latency (cyclictest), idle and with every CPU busy | `rt-tests stress-ng` |
-| `throughput` | a fixed compile (hyperfine), stress-ng cpu and matrix | `hyperfine stress-ng build-essential` |
+| `throughput` | a fixed compile (hyperfine), stress-ng cpu and matrix, zstd compression | `hyperfine stress-ng build-essential zstd` |
 | `io` | fio: 4k random read and write, 1M sequential read and write | `fio` |
 | `underload` | the app launches while a compile runs, then while a big copy runs | `build-essential` |
 | `games` | MangoHud frame-time logs: average FPS, 1 % and 0.1 % lows | logs you record |
@@ -46,6 +47,7 @@ sudo apt install rt-tests stress-ng fio hyperfine build-essential mangohud
 sudo ./raye-bench --suites latency --out latency.json   # real-time priority
 ./raye-bench --compare before.json after.json
 ./raye-bench --list
+./raye-perf-bench --label raye-before --runs 3   # before/after tuning checklist (docs/bench/raye-3.0-perf-checklist.md)
 ```
 
 Boot, memory and disk give one value per boot. Restart (a full power off

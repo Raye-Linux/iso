@@ -1,0 +1,176 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Tests for automatic x86-64-v3 (amd64v3) APT architecture variant opt-in."""
+import os
+import pathlib
+import subprocess
+
+import pytest
+
+HERE = pathlib.Path(__file__).resolve().parent
+SCRIPT = HERE.parent / "raye-apt-v3"
+SERVICE = HERE.parent / "raye-apt-v3.service"
+PATHS = HERE.parents[2] / "debian" / "raye-release-paths"
+
+V3_FLAGS = (
+    "fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 "
+    "clflush mmx fxsr sse sse2 syscall nx lm constant_tsc rep_good nopl "
+    "cx16 lahf_lm popcnt sse4_1 sse4_2 ssse3 avx avx2 bmi1 bmi2 f16c fma abm "
+    "movbe xsave"
+)
+
+V2_FLAGS = (
+    "fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 "
+    "clflush mmx fxsr sse sse2 syscall nx lm constant_tsc rep_good nopl "
+    "cx16 lahf_lm popcnt sse4_1 sse4_2 ssse3"
+)
+
+
+def run_v3(tmp_path, *args, flags=V3_FLAGS, arch="x86_64", extra_env=None):
+    root = tmp_path / "root"
+    root.mkdir(exist_ok=True)
+    cpuinfo = tmp_path / "cpuinfo"
+    cpuinfo.write_text(f"processor\t: 0\nflags\t\t: {flags}\n")
+    env = {
+        "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+        "RAYE_APT_V3_ROOT": str(root),
+        "RAYE_CPUINFO": str(cpuinfo),
+        "RAYE_ARCH": arch,
+    }
+    if extra_env:
+        env.update(extra_env)
+    proc = subprocess.run(
+        [str(SCRIPT), *args],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    return proc, root
+
+
+def test_shipped_in_raye_release_paths():
+    text = PATHS.read_text()
+    assert "release/apt/raye-apt-v3" in text
+    assert "usr/libexec/raye-apt-v3" in text
+    assert "release/apt/raye-apt-v3.service" in text
+    assert "usr/lib/systemd/system/raye-apt-v3.service" in text
+    assert os.access(SCRIPT, os.X_OK)
+    assert "ExecStart=/usr/libexec/raye-apt-v3 apply" in SERVICE.read_text()
+
+
+def test_check_accepts_v3_and_lzcnt_alias(tmp_path):
+    proc, _ = run_v3(tmp_path, "check", flags=V3_FLAGS)
+    assert proc.returncode == 0, proc.stderr
+
+    lzcnt_flags = V3_FLAGS.replace(" abm ", " lzcnt ")
+    proc, _ = run_v3(tmp_path, "check", flags=lzcnt_flags)
+    assert proc.returncode == 0, proc.stderr
+
+
+def test_check_rejects_v2_and_non_x86(tmp_path):
+    proc, _ = run_v3(tmp_path, "check", flags=V2_FLAGS)
+    assert proc.returncode == 1
+    assert "avx2" in proc.stderr
+
+    proc, _ = run_v3(tmp_path, "check", flags=V3_FLAGS, arch="aarch64")
+    assert proc.returncode == 1
+
+
+def test_apply_writes_valid_apt_config_on_v3(tmp_path):
+    proc, root = run_v3(tmp_path, "apply", flags=V3_FLAGS)
+    assert proc.returncode == 0, proc.stderr
+    conf = root / "etc/apt/apt.conf.d/99enable-amd64v3"
+    assert conf.is_file()
+    text = conf.read_text()
+    assert 'APT::Architecture-Variants "amd64v3";' in text
+    assert "Managed by /usr/libexec/raye-apt-v3" in text
+
+    try:
+        out = subprocess.run(
+            ["apt-config", "-o", "Dir::Etc::parts=/dev/null", "-c", str(conf), "dump"],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+    except FileNotFoundError:
+        pytest.skip("apt-config is not installed here")
+    assert out.returncode == 0, out.stderr
+    assert 'APT::Architecture-Variants "amd64v3";' in out.stdout
+
+
+def test_apply_falls_back_safely_on_non_v3_cpu(tmp_path):
+    # Enable on a v3 CPU, then simulate moving the disk to a v2 CPU.
+    proc, root = run_v3(tmp_path, "apply", flags=V3_FLAGS)
+    assert proc.returncode == 0
+    conf = root / "etc/apt/apt.conf.d/99enable-amd64v3"
+    assert conf.exists()
+
+    proc, _ = run_v3(tmp_path, "apply", flags=V2_FLAGS)
+    assert proc.returncode == 0
+    assert not conf.exists()
+
+
+def test_disable_and_enable_opt_out(tmp_path):
+    proc, root = run_v3(tmp_path, "apply", flags=V3_FLAGS)
+    assert proc.returncode == 0
+    conf = root / "etc/apt/apt.conf.d/99enable-amd64v3"
+    off = root / "etc/raye/amd64v3.off"
+    assert conf.exists()
+
+    proc, _ = run_v3(tmp_path, "disable", flags=V3_FLAGS)
+    assert proc.returncode == 0
+    assert off.exists()
+    assert not conf.exists()
+
+    # Subsequent apply respects the opt-out sentinel.
+    proc, _ = run_v3(tmp_path, "apply", flags=V3_FLAGS)
+    assert proc.returncode == 0
+    assert not conf.exists()
+
+    # Enable refuses on non-v3 hardware.
+    proc, _ = run_v3(tmp_path, "enable", flags=V2_FLAGS)
+    assert proc.returncode == 1
+    assert off.exists()
+    assert not conf.exists()
+
+    # Enable succeeds on v3 hardware and restores config.
+    proc, _ = run_v3(tmp_path, "enable", flags=V3_FLAGS)
+    assert proc.returncode == 0
+    assert not off.exists()
+    assert conf.exists()
+
+
+def test_custom_user_config_is_never_clobbered(tmp_path):
+    root = tmp_path / "root"
+    conf = root / "etc/apt/apt.conf.d/99enable-amd64v3"
+    conf.parent.mkdir(parents=True)
+    custom = '// user custom config\nAPT::Architecture-Variants "";\n'
+    conf.write_text(custom)
+
+    proc, _ = run_v3(tmp_path, "apply", flags=V3_FLAGS)
+    assert proc.returncode == 0
+    assert conf.read_text() == custom
+
+    proc, _ = run_v3(tmp_path, "apply", flags=V2_FLAGS)
+    assert proc.returncode == 0
+    assert conf.read_text() == custom
+
+    proc, _ = run_v3(tmp_path, "status", flags=V3_FLAGS)
+    assert proc.returncode == 0
+    assert "config: custom" in proc.stdout
+
+
+def test_dpkg_root_skips_host_cpu_bake(tmp_path):
+    cpuinfo = tmp_path / "cpuinfo"
+    cpuinfo.write_text(f"processor\t: 0\nflags\t\t: {V3_FLAGS}\n")
+    fake_root = tmp_path / "img"
+    fake_root.mkdir()
+    env = {
+        "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+        "DPKG_ROOT": str(fake_root),
+        "RAYE_CPUINFO": str(cpuinfo),
+        "RAYE_ARCH": "x86_64",
+    }
+    proc = subprocess.run([str(SCRIPT), "apply"], env=env, capture_output=True, text=True)
+    assert proc.returncode == 0
+    assert not (fake_root / "etc/apt/apt.conf.d/99enable-amd64v3").exists()

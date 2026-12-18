@@ -1,4 +1,10 @@
-# Spinning disks use bfq: the desktop and app starts stay responsive while
-# a big copy runs. SSDs and NVMe keep the kernel's choice (mq-deadline,
-# none). bfq is a module; writing its name loads it.
+# Raye Linux block I/O scheduler policy across Raye 7.3 (ADIOS) and stock
+# Ubuntu (none / mq-deadline) kernels:
+#  - NVMe: adios when available, otherwise none (lowest latency direct dispatch)
+#  - SATA/eMMC SSDs (non-rotational): adios when available, otherwise mq-deadline
+#  - Spinning HDDs (rotational): bfq so desktop/app starts stay responsive
+ACTION=="add|change", SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", KERNEL=="nvme[0-9]n[0-9]*", ATTR{queue/rotational}=="0", ATTR{queue/scheduler}=="*adios*", ATTR{queue/scheduler}="adios"
+ACTION=="add|change", SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", KERNEL=="nvme[0-9]n[0-9]*", ATTR{queue/rotational}=="0", ATTR{queue/scheduler}!="*adios*", ATTR{queue/scheduler}="none"
+ACTION=="add|change", SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", KERNEL=="sd[a-z]*|mmcblk[0-9]*", ATTR{queue/rotational}=="0", ATTR{queue/scheduler}=="*adios*", ATTR{queue/scheduler}="adios"
+ACTION=="add|change", SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", KERNEL=="sd[a-z]*|mmcblk[0-9]*", ATTR{queue/rotational}=="0", ATTR{queue/scheduler}!="*adios*", ATTR{queue/scheduler}="mq-deadline"
 ACTION=="add|change", SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", KERNEL=="sd[a-z]*", ATTR{queue/rotational}=="1", ATTR{queue/scheduler}="bfq"

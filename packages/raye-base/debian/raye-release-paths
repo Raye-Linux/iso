@@ -60,6 +60,11 @@ raye-system  release/apt/ubuntu-security-mirrors.list  etc/apt/mirrors/ubuntu-se
 raye-system  release/apt/raye-timeouts.conf             etc/apt/apt.conf.d/60raye-timeouts
 raye-system  release/apt/raye-ubuntu-mirrors.conf       etc/apt/apt.conf.d/59raye-ubuntu-mirrors
 raye-system  release/apt/raye-ubuntu-mirrors           usr/libexec/raye-ubuntu-mirrors
+raye-system  release/apt/raye-apt-v3                   usr/libexec/raye-apt-v3
+raye-system  release/apt/raye-apt-v3.service           usr/lib/systemd/system/raye-apt-v3.service  no-start
+raye-system  release/apt/kisak-mesa-keyring.asc        usr/share/keyrings/kisak-mesa-keyring.asc
+raye-system  release/apt/raye-mesa-fresh.sources       etc/apt/sources.list.d/raye-mesa-fresh.sources
+raye-system  release/apt/raye-mesa-fresh.pref          etc/apt/preferences.d/60raye-mesa-fresh.pref
 raye-system  release/updates/52raye-unattended-upgrades   etc/apt/apt.conf.d/52raye-unattended-upgrades
 raye-system  release/updates/21raye-periodic              etc/apt/apt.conf.d/21raye-periodic
 # fwupd and Ubuntu's upgrade guard leave memory when they have nothing to do
@@ -78,6 +83,7 @@ raye-system  release/snapshots/raye-snapshots-daily       usr/libexec/raye-snaps
 raye-system  release/snapshots/raye-snapshots-daily.service  usr/lib/systemd/system/raye-snapshots-daily.service
 raye-system  release/snapshots/raye-snapshots-daily.timer    usr/lib/systemd/system/raye-snapshots-daily.timer
 raye-system  release/drivers/raye-drivers                 usr/libexec/raye-drivers
+raye-system  release/drivers/raye-mesa-fresh              usr/bin/raye-mesa-fresh
 raye-system  release/drivers/raye-drivers.service         usr/lib/systemd/system/raye-drivers.service
 raye-system  release/drivers/raye-drivers-check.service   usr/lib/systemd/system/raye-drivers-check.service
 raye-system  release/drivers/50-raye-drivers.rules        usr/share/polkit-1/rules.d/50-raye-drivers.rules
@@ -119,6 +125,7 @@ raye-system  release/tuning/00-raye-hda-power.conf  usr/lib/modprobe.d/00-raye-h
 raye-system  release/tuning/raye-bbr3.service       usr/lib/systemd/system/raye-bbr3.service
 raye-system  ?release/tuning/raye-net.conf          usr/lib/modules-load.d/raye-net.conf
 raye-system  release/tuning/journald.conf          usr/lib/systemd/journald.conf.d/50-raye.conf
+raye-system  release/tuning/background/*.d/*.conf  usr/lib/systemd/system
 # Weekly clean-up (V1.1): package cache, unused Flatpak runtimes, old crash
 # dumps and thumbnails; /var/tmp after a week through systemd-tmpfiles.
 raye-system  release/cleanup/raye-cleanup          usr/libexec/raye-cleanup
@@ -282,6 +289,8 @@ raye-windows-apps  release/windows/raye-windows-components.timer    usr/lib/syst
 # ---------------------------------------------------------------- games
 # Game mode: scheduler while a game runs, quiet updates (KP-6).
 raye-gaming  release/gaming/gamemode.ini                        etc/gamemode.ini
+raye-gaming  release/gaming/scx_loader.toml                     etc/scx_loader/config.toml
+raye-gaming  release/gaming/raye-scx-mode                       usr/bin/raye-scx-mode
 raye-gaming  release/gaming/raye-game-scheduler.service         usr/lib/systemd/system/raye-game-scheduler.service  no-start
 raye-gaming  release/gaming/raye-game-mode.service             usr/lib/systemd/user/raye-game-mode.service
 raye-gaming  release/gaming/raye-game-watch.service            usr/lib/systemd/user/raye-game-watch.service
@@ -366,6 +375,7 @@ raye-desktop  release/tuning/user/speech-dispatcher.service.d/raye-idle.conf  us
 raye-desktop  release/tuning/user/plasma-gmenudbusmenuproxy.service.d/raye-idle.conf  usr/lib/systemd/user/plasma-gmenudbusmenuproxy.service.d/raye-idle.conf
 raye-desktop  release/tuning/user/plasma-xembedsniproxy.service.d/raye-idle.conf  usr/lib/systemd/user/plasma-xembedsniproxy.service.d/raye-idle.conf
 raye-desktop  release/tuning/user/plasma-kaccess.service.d/raye-idle.conf  usr/lib/systemd/user/plasma-kaccess.service.d/raye-idle.conf
+raye-desktop  release/tuning/user/kde-baloo.service.d/raye-background.conf  usr/lib/systemd/user/kde-baloo.service.d/raye-background.conf
 # Ctrl+Win+Enter: the screen reader, with or without the accessibility
 # service running.
 raye-desktop  release/access/raye-screen-reader  usr/libexec/raye-screen-reader

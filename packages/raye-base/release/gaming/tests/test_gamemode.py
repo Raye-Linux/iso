@@ -4,6 +4,7 @@ import configparser
 import pathlib
 import shutil
 import subprocess
+import tomllib
 
 import pytest
 
@@ -112,6 +113,9 @@ const out = [
     ask("org.freedesktop.systemd1.manage-units", "raye-game-scheduler.service", "start", true, true),
     ask("org.freedesktop.systemd1.manage-units", "raye-game-scheduler.service", "restart", true, true),
     ask("org.freedesktop.systemd1.manage-units", "ssh.service", "stop", true, true),
+    ask("org.scx.loader.manage-schedulers", "", "", true, true),
+    ask("org.scx.loader.manage-schedulers", "", "", true, false),
+    ask("org.scx.loader.manage-schedulers", "", "", false, true),
     ask("com.feralinteractive.GameMode.governor-helper", "", "", true, true),
     ask("com.feralinteractive.GameMode.governor-helper", "", "", true, false),
     ask("com.feralinteractive.GameMode.procsys-helper", "", "", false, true),
@@ -121,4 +125,17 @@ console.log(out.join(" "));
 """
     out = subprocess.run([node, "-e", script, str(GAMING / "50-raye-game-scheduler.rules")],
                          capture_output=True, text=True, check=True).stdout.split()
-    assert out == ["yes", "nh", "nh", "yes", "nh", "nh", "nh"]
+    assert out == ["yes", "nh", "nh", "yes", "nh", "nh", "yes", "nh", "nh", "nh"]
+
+
+def test_scx_loader_config_keeps_bore_as_desktop_default():
+    cfg = tomllib.loads((GAMING / "scx_loader.toml").read_text())
+    # Kernel BORE stays default at idle/boot: no default_sched set
+    assert "default_sched" not in cfg
+    lavd = cfg["scheds"]["scx_lavd"]
+    assert "--performance" in lavd["gaming_mode"]
+    assert "--autopilot" not in lavd["gaming_mode"]
+    assert "--autopilot" in lavd["auto_mode"]
+    bpfland = cfg["scheds"]["scx_bpfland"]
+    assert bpfland["auto_mode"]
+    assert bpfland["gaming_mode"]

@@ -1,0 +1,104 @@
+#!/bin/sh
+# Manage the opt-in Kisak Mesa Fresh graphics channel on Raye Linux.
+#
+#   raye-mesa-fresh status              show channel state and Mesa version
+#   raye-mesa-fresh enable [--no-apt]   enable Kisak Mesa Fresh PPA (and upgrade)
+#   raye-mesa-fresh disable [--no-apt]  disable PPA and safely roll back to Ubuntu Mesa
+#
+# By default the channel is disabled so Ubuntu 26.04 LTS amd64v3 Mesa stays active.
+set -eu
+
+ROOT=${RAYE_MESA_ROOT:-}
+SRC=$ROOT/etc/apt/sources.list.d/raye-mesa-fresh.sources
+ROLLBACK_PIN=$ROOT/etc/apt/preferences.d/99raye-mesa-rollback.pref
+APT_GET=${RAYE_APT_GET:-apt-get}
+DPKG_QUERY=${RAYE_DPKG_QUERY:-dpkg-query}
+
+say() { echo "raye-mesa-fresh: $*" >&2; }
+
+cleanup_rollback_pin() {
+    rm -f "$ROLLBACK_PIN"
+}
+
+is_enabled() {
+    [ -f "$SRC" ] && grep -Eq '^[[:space:]]*Enabled:[[:space:]]*yes[[:space:]]*$' "$SRC"
+}
+
+set_enabled() {
+    want=$1
+    [ -f "$SRC" ] || { say "missing $SRC"; return 1; }
+    tmp="$SRC.raye-tmp.$$"
+    if grep -Eq '^[[:space:]]*Enabled:' "$SRC"; then
+        sed "s/^[[:space:]]*Enabled:.*/Enabled: $want/" "$SRC" > "$tmp"
+    else
+        { cat "$SRC"; echo "Enabled: $want"; } > "$tmp"
+    fi
+    chmod 644 "$tmp"
+    mv -f "$tmp" "$SRC"
+}
+
+kisak_packages() {
+    "$DPKG_QUERY" -W -f='${db:Status-Abbrev}\t${Package}:${Architecture}\t${Version}\n' 2>/dev/null |
+        awk -F '\t' '$1 ~ /^ii/ && $3 ~ /~kisak/ { print $2 }'
+}
+
+cmd_status() {
+    if is_enabled; then
+        echo "channel: enabled ($SRC)"
+    elif [ -f "$SRC" ]; then
+        echo "channel: disabled ($SRC)"
+    else
+        echo "channel: missing ($SRC)"
+    fi
+    if command -v "$DPKG_QUERY" >/dev/null 2>&1; then
+        ver=$("$DPKG_QUERY" -W -f='${Version} (${Architecture})\n' mesa-vulkan-drivers 2>/dev/null || echo "not installed")
+        echo "mesa-vulkan-drivers: $ver"
+    fi
+}
+
+cmd_enable() {
+    no_apt=0
+    [ "${1:-}" = "--no-apt" ] && no_apt=1
+    cleanup_rollback_pin
+    set_enabled yes
+    if [ "$no_apt" -eq 0 ]; then
+        "$APT_GET" update
+        "$APT_GET" upgrade -y
+    fi
+}
+
+cmd_disable() {
+    no_apt=0
+    [ "${1:-}" = "--no-apt" ] && no_apt=1
+    set_enabled no
+    if [ "$no_apt" -eq 1 ]; then
+        cleanup_rollback_pin
+        return 0
+    fi
+    pkgs=$(kisak_packages || true)
+    "$APT_GET" update
+    if [ -n "$pkgs" ]; then
+        trap cleanup_rollback_pin EXIT INT TERM
+        mkdir -p "${ROLLBACK_PIN%/*}"
+        cat > "$ROLLBACK_PIN" <<'EOF'
+# Temporary rollback pin written by raye-mesa-fresh disable.
+Package: *
+Pin: release o=Ubuntu
+Pin-Priority: 1001
+EOF
+        # shellcheck disable=SC2086  # package list is space/newline separated tokens
+        "$APT_GET" install -y --allow-downgrades $pkgs
+        cleanup_rollback_pin
+        trap - EXIT INT TERM
+    fi
+}
+
+case "${1:-status}" in
+    status)  cmd_status ;;
+    enable)  cmd_enable "${2:-}" ;;
+    disable) cmd_disable "${2:-}" ;;
+    *)
+        say "usage: raye-mesa-fresh status | enable [--no-apt] | disable [--no-apt]"
+        exit 2
+        ;;
+esac

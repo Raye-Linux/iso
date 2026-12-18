@@ -284,6 +284,8 @@ raye-windows-apps  release/windows/raye-windows-components.timer    usr/lib/syst
 # ---------------------------------------------------------------- games
 # Game mode: scheduler while a game runs, quiet updates (KP-6).
 raye-gaming  release/gaming/gamemode.ini                        etc/gamemode.ini
+raye-gaming  release/gaming/scx_loader.toml                     etc/scx_loader/config.toml
+raye-gaming  release/gaming/raye-scx-mode                       usr/bin/raye-scx-mode
 raye-gaming  release/gaming/raye-game-scheduler.service         usr/lib/systemd/system/raye-game-scheduler.service  no-start
 raye-gaming  release/gaming/raye-game-mode.service             usr/lib/systemd/user/raye-game-mode.service
 raye-gaming  release/gaming/raye-game-watch.service            usr/lib/systemd/user/raye-game-watch.service

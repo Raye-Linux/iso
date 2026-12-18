@@ -146,7 +146,9 @@ raye-system  release/sleep/org.raye.sleep-guard.policy  usr/share/polkit-1/actio
 raye-system  release/power/raye-power-tune          usr/libexec/raye-power-tune
 raye-system  release/power/raye-power-tune.service  usr/lib/systemd/system/raye-power-tune.service
 raye-system  release/power/raye-ac-epp.service      usr/lib/systemd/system/raye-ac-epp.service
+raye-system  release/power/50-raye-ac-epp.rules     usr/share/polkit-1/rules.d/50-raye-ac-epp.rules
 raye-system  release/power/60-raye-power-source.rules  usr/lib/udev/rules.d/60-raye-power-source.rules
+raye-desktop  release/power/raye-ac-epp-login.service  usr/lib/systemd/user/raye-ac-epp-login.service
 raye-desktop  release/power/raye-energy-saver          usr/libexec/raye-energy-saver
 raye-desktop  release/power/raye-energy-saver.service  usr/lib/systemd/user/raye-energy-saver.service
 

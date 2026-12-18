@@ -292,14 +292,19 @@ def apply_epp(run=subprocess.run):
 
     done = {c["target"] for c in state.get("epp_changed", [])}
     for epp, avail, cur in targets:
-        if epp in done or "performance" not in avail:
+        if "performance" not in avail or cur == "performance":
             continue
         # Only upgrade balanced/default EPP; never override an explicit
         # power-saving EPP ('power' or 'balance_power') set by another tool.
+        # Even if epp is already recorded in state.json (e.g. power-profiles-daemon
+        # reset sysfs to balance_performance on login), re-apply performance
+        # without duplicating the state entry.
         if cur not in ("balance_performance", "default"):
             continue
         if write(epp, "performance"):
-            state["epp_changed"].append({"target": epp, "before": cur, "after": "performance"})
+            if epp not in done:
+                state["epp_changed"].append({"target": epp, "before": cur, "after": "performance"})
+                done.add(epp)
             print(f"ac-epp: {epp} {cur} -> performance")
     save_state(state)
     return "ac-performance"

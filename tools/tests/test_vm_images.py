@@ -108,7 +108,7 @@ class LayoutTests(unittest.TestCase):
                          ["/", "/boot", "/boot/efi", "/home", "/var/cache", "/var/log"])
         root = rows[0]
         self.assertEqual(root[0], "UUID=1111-aaaa")
-        self.assertEqual(root[3], "subvol=/@,defaults,noatime,compress=zstd:1")
+        self.assertEqual(root[3], "subvol=/@,defaults,noatime,compress=zstd:1,discard=async,space_cache=v2")
         self.assertEqual(root[5], "0")
         self.assertEqual(rows[2][3], "umask=0077")
         with self.assertRaises(vm.LayoutError):

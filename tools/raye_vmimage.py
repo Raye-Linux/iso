@@ -37,7 +37,7 @@ VIDEO_MIB = 128
 
 # installer mount.conf: subvolume, mount point
 SUBVOLUMES = [("@", "/"), ("@home", "/home"), ("@var_log", "/var/log"), ("@cache", "/var/cache")]
-BTRFS_OPTIONS = "defaults,noatime,compress=zstd:1"
+BTRFS_OPTIONS = "defaults,noatime,compress=zstd:1,discard=async,space_cache=v2"
 ESP_OPTIONS = "umask=0077"
 
 # What the image keeps for the first start: Raye Setup asks for the account

@@ -1,3 +1,22 @@
+raye-base (1.0.41) resolute; urgency=medium
+
+  * Raye 3.0: auto-detect x86-64-v3 CPUs and manage
+    /etc/apt/apt.conf.d/99enable-amd64v3 with safe baseline amd64 fallback
+    (raye-apt-v3, raye-apt-v3.service).
+  * Raye 3.0: wire scx_loader configuration (keeping kernel BORE as the
+    desktop default), Polkit rule, Game Mode switching, and raye-scx-mode.
+  * Raye 3.0: tune dirty writeback byte limits, vfs_cache_pressure, NMI
+    watchdog, NVMe/SSD/HDD I/O scheduler udev rules, and idle priority
+    drop-ins for background maintenance (fwupd-refresh, man-db, fstrim,
+    snapper-cleanup, kde-baloo).
+  * Raye 3.0: add opt-in Kisak Mesa Fresh channel (disabled by default) with
+    verified keyring and safe rollback CLI (raye-mesa-fresh).
+  * Raye 3.0: set Intel/AMD CPU energy_performance_preference (EPP) to
+    performance on AC power while respecting power-profiles-daemon
+    (raye-power-tune, raye-ac-epp.service).
+
+ -- techoraye <techoraye@users.noreply.github.com>  Fri, 18 Dec 2026 09:46:00 +0000
+
 raye-base (1.0.40) resolute; urgency=medium
 
   * Raye 3.0: headphones no longer pop or click when the sound goes quiet.

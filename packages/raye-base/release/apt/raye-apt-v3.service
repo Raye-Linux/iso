@@ -1,0 +1,16 @@
+[Unit]
+Description=Enable amd64v3 APT architecture variant on capable CPUs
+Documentation=https://github.com/Raye-Linux/handbook
+DefaultDependencies=no
+After=local-fs.target
+Before=sysinit.target shutdown.target apt-daily.service apt-daily-upgrade.service raye-update.service
+Conflicts=shutdown.target
+ConditionPathIsReadWrite=/etc/apt/apt.conf.d
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/raye-apt-v3 apply
+
+[Install]
+WantedBy=sysinit.target

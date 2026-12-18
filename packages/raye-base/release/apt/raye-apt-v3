@@ -1,0 +1,159 @@
+#!/bin/sh
+# Enables Ubuntu's amd64v3 (x86-64-v3) package variant automatically on
+# capable CPUs, and falls back to baseline amd64 on older hardware.
+#
+#   raye-apt-v3 apply    sync /etc/apt/apt.conf.d/99enable-amd64v3 with this CPU
+#   raye-apt-v3 check    exit 0 if this CPU supports x86-64-v3, 1 otherwise
+#   raye-apt-v3 status   show CPU capability and current APT variant state
+#   raye-apt-v3 enable   clear opt-out and enable amd64v3 (if CPU supports it)
+#   raye-apt-v3 disable  opt out (/etc/raye/amd64v3.off) and remove managed config
+#
+# Never touches a hand-written /etc/apt/apt.conf.d/99enable-amd64v3 that does
+# not carry our managed marker, and never writes into a chroot/image build.
+set -eu
+
+ROOT=${RAYE_APT_V3_ROOT:-}
+CPUINFO=${RAYE_CPUINFO:-/proc/cpuinfo}
+ARCH=${RAYE_ARCH:-$(uname -m)}
+CONF=$ROOT/etc/apt/apt.conf.d/99enable-amd64v3
+OFF=$ROOT/etc/raye/amd64v3.off
+MARKER="Managed by /usr/libexec/raye-apt-v3"
+
+say() { echo "raye-apt-v3: $*" >&2; }
+
+is_chroot_build() {
+    # Explicit test roots bypass the host chroot check.
+    [ -n "$ROOT" ] && return 1
+    [ -n "${DPKG_ROOT:-}" ] && return 0
+    [ -n "${RAYE_APT_V3_ALLOW_CHROOT:-}" ] && return 1
+    if [ -r /proc/1/root/. ]; then
+        r1=$(stat -c %d:%i / 2>/dev/null || true)
+        r2=$(stat -c %d:%i /proc/1/root/. 2>/dev/null || true)
+        [ -n "$r1" ] && [ -n "$r2" ] && [ "$r1" != "$r2" ] && return 0
+    fi
+    return 1
+}
+
+cpu_supports_v3() {
+    if [ "$ARCH" != "x86_64" ] && [ "$ARCH" != "amd64" ]; then
+        [ "${1:-}" = "quiet" ] || say "architecture $ARCH is not x86_64"
+        return 1
+    fi
+    if [ ! -r "$CPUINFO" ]; then
+        [ "${1:-}" = "quiet" ] || say "cannot read $CPUINFO"
+        return 1
+    fi
+    flags=$(sed -n 's/^flags[[:space:]]*:[[:space:]]*//p' "$CPUINFO" | head -n 1)
+    miss=
+    for want in cx16 lahf_lm popcnt sse4_1 sse4_2 ssse3 avx avx2 bmi1 bmi2 f16c fma movbe xsave; do
+        case " $flags " in
+            *" $want "*) ;;
+            *) miss="$miss $want" ;;
+        esac
+    done
+    # Linux exposes LZCNT as "abm" on Intel/AMD x86-64-v3 CPUs; accept "lzcnt" too.
+    case " $flags " in
+        *" abm "*|*" lzcnt "*) ;;
+        *) miss="$miss abm" ;;
+    esac
+    if [ -n "$miss" ]; then
+        [ "${1:-}" = "quiet" ] || say "this processor lacks:$miss"
+        return 1
+    fi
+    return 0
+}
+
+is_managed_conf() {
+    [ -f "$CONF" ] && grep -Fq "$MARKER" "$CONF" 2>/dev/null
+}
+
+remove_managed_conf() {
+    if is_managed_conf; then
+        rm -f "$CONF"
+    fi
+}
+
+write_managed_conf() {
+    if [ -e "$CONF" ] && ! is_managed_conf; then
+        say "leaving custom $CONF untouched"
+        return 0
+    fi
+    mkdir -p "${CONF%/*}"
+    tmp="$CONF.raye-tmp.$$"
+    cat > "$tmp" <<'EOF'
+// Managed by /usr/libexec/raye-apt-v3.
+// Enables Ubuntu x86-64-v3 (amd64v3) packages on capable CPUs.
+// To stay on baseline amd64 packages, run:
+//   sudo /usr/libexec/raye-apt-v3 disable && sudo apt update && sudo apt upgrade
+APT::Architecture-Variants "amd64v3";
+EOF
+    chmod 644 "$tmp"
+    if [ -f "$CONF" ] && cmp -s "$tmp" "$CONF"; then
+        rm -f "$tmp"
+    else
+        mv -f "$tmp" "$CONF"
+    fi
+}
+
+cmd_apply() {
+    if is_chroot_build; then
+        return 0
+    fi
+    if [ -e "$OFF" ]; then
+        remove_managed_conf
+        return 0
+    fi
+    if cpu_supports_v3 quiet; then
+        write_managed_conf
+    else
+        remove_managed_conf
+    fi
+}
+
+cmd_status() {
+    if cpu_supports_v3 quiet; then
+        v3=yes
+    else
+        v3=no
+    fi
+    if [ -e "$OFF" ]; then
+        optout=yes
+    else
+        optout=no
+    fi
+    if [ ! -e "$CONF" ]; then
+        state=disabled
+    elif is_managed_conf; then
+        state=enabled
+    else
+        state=custom
+    fi
+    echo "arch: $ARCH"
+    echo "cpu-v3: $v3"
+    echo "opt-out: $optout"
+    echo "config: $state ($CONF)"
+}
+
+cmd_enable() {
+    cpu_supports_v3 || return 1
+    rm -f "$OFF"
+    cmd_apply
+}
+
+cmd_disable() {
+    mkdir -p "${OFF%/*}"
+    : > "$OFF"
+    remove_managed_conf
+}
+
+case "${1:-apply}" in
+    apply)   cmd_apply ;;
+    check)   cpu_supports_v3 ;;
+    status)  cmd_status ;;
+    enable)  cmd_enable ;;
+    disable) cmd_disable ;;
+    *)
+        say "usage: raye-apt-v3 apply|check|status|enable|disable"
+        exit 2
+        ;;
+esac

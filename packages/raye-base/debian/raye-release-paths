@@ -60,6 +60,8 @@ raye-system  release/apt/ubuntu-security-mirrors.list  etc/apt/mirrors/ubuntu-se
 raye-system  release/apt/raye-timeouts.conf             etc/apt/apt.conf.d/60raye-timeouts
 raye-system  release/apt/raye-ubuntu-mirrors.conf       etc/apt/apt.conf.d/59raye-ubuntu-mirrors
 raye-system  release/apt/raye-ubuntu-mirrors           usr/libexec/raye-ubuntu-mirrors
+raye-system  release/apt/raye-apt-v3                   usr/libexec/raye-apt-v3
+raye-system  release/apt/raye-apt-v3.service           usr/lib/systemd/system/raye-apt-v3.service  no-start
 raye-system  release/updates/52raye-unattended-upgrades   etc/apt/apt.conf.d/52raye-unattended-upgrades
 raye-system  release/updates/21raye-periodic              etc/apt/apt.conf.d/21raye-periodic
 # fwupd and Ubuntu's upgrade guard leave memory when they have nothing to do

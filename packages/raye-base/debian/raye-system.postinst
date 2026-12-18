@@ -46,6 +46,11 @@ if [ "$1" = configure ]; then
         "$DPKG_ROOT/usr/libexec/raye-ubuntu-mirrors"
     fi
 
+    # enable amd64v3 APT architecture variant on capable CPUs (skips image chroots)
+    if [ -z "$DPKG_ROOT" ] && [ -x /usr/libexec/raye-apt-v3 ]; then
+        /usr/libexec/raye-apt-v3 apply || true
+    fi
+
     # A file this version no longer replaces gets its stock one back.
     # --list does not filter by package: keep the lines that end in ours
     dpkg-divert --list | while read -r kind _ file _ to _ owner; do

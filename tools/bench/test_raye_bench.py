@@ -37,6 +37,7 @@ bench = load(HERE / "raye-bench", "raye_bench")
 common = load(HERE / "suites" / "common.py", "t_common")
 boot = load(HERE / "suites" / "boot.py", "t_boot")
 memory = load(HERE / "suites" / "memory.py", "t_memory")
+mem_bw = load(HERE / "suites" / "mem_bw.py", "t_mem_bw")
 latency = load(HERE / "suites" / "latency.py", "t_latency")
 throughput = load(HERE / "suites" / "throughput.py", "t_throughput")
 fio = load(HERE / "suites" / "io.py", "t_io")
@@ -108,6 +109,21 @@ class TestMemory(unittest.TestCase):
 
     def test_empty(self):
         self.assertIsNone(memory.parse_meminfo("")["used_mib"])
+
+
+class TestMemBw(unittest.TestCase):
+    def test_parse_stressng_yaml(self):
+        sample = (
+            "metrics:\n"
+            "  - stressor: stream\n"
+            "    bogo-ops-per-second-real-time: 1234.567\n"
+            "  - stressor: memcpy\n"
+            "    bogo-ops-per-second-real-time: 5678.9\n"
+        )
+        self.assertEqual(
+            mem_bw.parse_stressng_yaml(sample),
+            {"stream": 1234.57, "memcpy": 5678.9},
+        )
 
 
 class TestLatency(unittest.TestCase):
@@ -355,6 +371,9 @@ class TestRunner(unittest.TestCase):
         self.assertEqual(bench.parse_lsblk_model(lsblk), "Samsung SSD 980 PRO 1TB (nvme, ssd)")
         self.assertEqual(bench.parse_lsblk_model('MODEL="WDC WD40" ROTA="1" TRAN=""'), "WDC WD40 (hdd)")
         self.assertIsNone(bench.parse_lsblk_model('MODEL="" ROTA="0" TRAN=""'))
+        self.assertEqual(bench.parse_active_bracket("none mq-deadline [adios] "), "adios")
+        self.assertEqual(bench.parse_active_bracket("none voluntary full [lazy]"), "lazy")
+        self.assertIsNone(bench.parse_active_bracket("no brackets here"))
 
     def test_power_state(self):
         with tempfile.TemporaryDirectory() as d:
@@ -444,6 +463,19 @@ class TestRunner(unittest.TestCase):
     def test_no_launch_tool_from_outside_the_archive(self):
         for p in [HERE / "raye-bench"] + sorted((HERE / "suites").glob("*.py")):
             self.assertNotIn("kdotool", p.read_text(), p.name)
+
+    def test_parity_wrapper_compare(self):
+        wrapper = HERE / "raye-parity-bench"
+        self.assertTrue(os.access(wrapper, os.X_OK))
+        with tempfile.TemporaryDirectory() as d:
+            a, b = pathlib.Path(d, "a.json"), pathlib.Path(d, "b.json")
+            a.write_text(json.dumps(report({"mem_bw": [{"stream_ops_s": 1000.0}]})))
+            b.write_text(json.dumps(report({"mem_bw": [{"stream_ops_s": 1250.0}]})))
+            res = subprocess.run([str(wrapper), "--compare", str(a), str(b)],
+                                 capture_output=True, text=True, timeout=30)
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertIn("+25.0 %", res.stdout)
+            self.assertIn("better", res.stdout)
 
 
 if __name__ == "__main__":

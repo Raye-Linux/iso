@@ -55,3 +55,32 @@ def test_tpm_check_runs_at_idle_priority():
     service = cfg["Service"]
     for key, value in IDLE.items():
         assert service[key] == value, key
+
+
+MORE_DROPINS = {
+    "release/updates/raye-update.service.d/raye-background.conf":
+        "usr/lib/systemd/system/raye-update.service.d/raye-background.conf",
+    "release/updates/raye-store-catalog.service.d/raye-background.conf":
+        "usr/lib/systemd/system/raye-store-catalog.service.d/raye-background.conf",
+}
+
+
+def test_update_check_and_store_catalog_at_idle_priority():
+    # the 6-hourly look for updates took 10.4 s of CPU, the catalog 1-3.4 s
+    for source, target in MORE_DROPINS.items():
+        cfg = configparser.ConfigParser(interpolation=None, strict=False)
+        cfg.optionxform = str
+        cfg.read_string((RELEASE.parent / source).read_text())
+        assert dict(cfg["Service"]) == IDLE, source
+        assert shipped(source) == ("raye-system", target), source
+
+
+def test_windows_components_look_at_idle_priority():
+    # each look re-hashes about 100 MB (0.3 s of CPU) every 30 minutes; the
+    # timer stays (a first start without network gets its runtimes soon)
+    windows = RELEASE / "windows"
+    unit = configparser.ConfigParser(interpolation=None, strict=False)
+    unit.optionxform = str
+    unit.read_string((windows / "raye-windows-components.service").read_text())
+    for key, value in IDLE.items():
+        assert unit["Service"][key] == value, key

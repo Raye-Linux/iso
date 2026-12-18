@@ -21,7 +21,8 @@
 #   raye-game-watch           runs until the session ends
 #   raye-game-watch --once    looks once (tests)
 #
-# Every two seconds it reads a few small files. /proc is searched only
+# Every two seconds it reads a few small files and starts no program but
+# sleep. /proc is searched only
 # for Steam while Steam runs, for Windows around a run marked by
 # raye-run-windows, and for native games while an AppImage is mounted or
 # Quadra's Flatpak runs. A grep over every process costs about 10 ms.
@@ -185,9 +186,23 @@ store() {
 
 # Roblox through Quadra and Horizon. Search only while an AppImage is
 # mounted or Quadra's Flatpak runs.
+# Read by the shell itself: this runs every two seconds for a whole
+# session, and a grep each time was a program started for nothing.
+native_host() {
+    while IFS= read -r line; do
+        case $line in *'/.mount_'*) return 0 ;; esac
+    done < "$proc/mounts" 2>/dev/null
+    for info in "$xrt"/.flatpak/*/info; do
+        [ -r "$info" ] || continue
+        while IFS= read -r line; do
+            [ "$line" = name=org.quadrahq.Quadra ] && return 0
+        done < "$info"
+    done
+    return 1
+}
+
 natives() {
-    grep -qs '/\.mount_' "$proc/mounts" ||
-        grep -qsx 'name=org.quadrahq.Quadra' "$xrt"/.flatpak/*/info || return 0
+    native_host || return 0
     for f in $(grep -lsa -e 'RobloxPlayer\.app' -e 'horizon-client' "$proc"/[0-9]*/cmdline); do
         pid=${f%/cmdline}; pid=${pid##*/}
         listed "$known" "$pid" && continue

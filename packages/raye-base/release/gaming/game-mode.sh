@@ -27,13 +27,15 @@ cursor_effects=${RAYE_GAME_CURSOR_EFFECTS:-shakecursor}
 statedir=${RAYE_GAME_STATE:-${XDG_STATE_HOME:-$HOME/.local/state}/raye/game-mode}
 
 read_conf() {
-    enabled=true effects=true scheduler=true power=true on="" off=""
+    # the game scheduler (scx_lavd) is opt-in: on VM 186 frames came late
+    # 100 times more often with it than with the kernel's own (2026-12-18)
+    enabled=true effects=true scheduler=false power=true on="" off=""
     [ -r "$conf" ] || return 0
     while IFS='=' read -r key value; do
         case $key in
             enabled) [ "$value" = false ] && enabled=false ;;
             effects) [ "$value" = false ] && effects=false ;;
-            scheduler) [ "$value" = false ] && scheduler=false ;;
+            scheduler) case $value in true|1|on|yes) scheduler=true ;; *) scheduler=false ;; esac ;;
             power) [ "$value" = false ] && power=false ;;
             on) on=$value ;;
             off) off=$value ;;

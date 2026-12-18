@@ -1,3 +1,15 @@
+raye-base (1.0.39) resolute; urgency=medium
+
+  * Raye 3.0: Game Mode no longer swaps the kernel's scheduler for
+    scx_lavd unless "Game scheduler" is turned on in Settings: with it,
+    frames came late a hundred times more often (measured 2026-12-18).
+  * Raye 3.0: the game watcher starts no program but sleep every two
+    seconds (it started two greps each time).
+  * Raye 3.0: the regular look for system updates, the Store's catalog
+    refresh and the Windows runtimes check run at idle priority.
+
+ -- techoraye <techoraye@users.noreply.github.com>  Fri, 18 Dec 2026 03:18:35 +0000
+
 raye-base (1.0.38) resolute; urgency=medium
 
   * Raye 3.0: closing an app for low memory is the last resort again. A

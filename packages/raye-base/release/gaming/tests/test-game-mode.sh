@@ -257,6 +257,13 @@ run_start() { : > "$log"; sh "$gaming/raye-game-start"; }
 run_end() { : > "$log"; sh "$gaming/raye-game-end"; }
 printf 'blur\ncontrast\nraye_windows\n' > "$work/kwin"
 run_start
+# 2026-12-18: scx_lavd made frames late 100x more often than the kernel's
+# scheduler (VM 186): opt-in only, a setting never saved means off
+expect "start: no game scheduler unless asked" hasnt "$log" "raye-game-scheduler"
+run_end
+printf 'blur\ncontrast\nraye_windows\n' > "$work/kwin"
+printf 'scheduler=true\n' > "$conf"
+run_start
 expect "start: blur stops while a game runs" eval '! grep -qx blur "$work/kwin"'
 expect "start: see-through backgrounds stop too" eval '! grep -qx contrast "$work/kwin"'
 expect "start: other effects are left alone" grep -qx raye_windows "$work/kwin"
@@ -268,6 +275,7 @@ expect "end: see-through backgrounds come back" grep -qx contrast "$work/kwin"
 expect "end: the game scheduler stops" has "$log" "systemctl --no-ask-password stop raye-game-scheduler.service"
 expect "end: nothing is left behind" test ! -e "$xrt/raye-game-mode/effects"
 expect "end: Settings no longer says on now" test ! -e "$xrt/raye-game-mode/active"
+rm "$conf"
 
 # the cursor that grows when the mouse moves fast: never in a game
 printf 'shakecursor\nraye_windows\n' > "$work/kwin"
@@ -294,11 +302,12 @@ expect "start: effects kept when you said so" grep -qx blur "$work/kwin"
 expect "start: no game scheduler when you said so" hasnt "$log" "raye-game-scheduler"
 run_end
 expect "end: nothing to stop that was not started" hasnt "$log" "stop raye-game-scheduler"
-rm "$conf"
+printf 'scheduler=true\n' > "$conf"
 rmdir "$sys/kernel/sched_ext"
 run_start
 expect "start: no game scheduler on a kernel without sched_ext" hasnt "$log" "raye-game-scheduler"
 run_end
+rm "$conf"
 mkdir "$sys/kernel/sched_ext"
 printf 'enabled=false\n' > "$conf"
 printf 'blur\n' > "$work/kwin"
@@ -335,6 +344,24 @@ rm "$conf"
 printf '* balanced:\n\n  power-saver:\n' > "$work/profiles"
 hold
 expect "power: no best performance mode on this PC, nothing held" hasnt "$log" "launch"
+
+# ------------------------------------------------------- cost of a look
+# a look with nothing that could be a game starts no program: every two
+# seconds for a whole session, each grep was a fork and an exec
+rm -f "$proc/mounts" "$work/steam.pid"; rm -rf "$xrt/.flatpak" "$xrt/raye-game-mode/windows"
+printf 'tmpfs /run tmpfs rw 0 0\n' > "$proc/mounts"
+cat > "$work/bin/grep" <<'SH'
+#!/bin/sh
+echo "grep $*" >> "$RAYE_TEST_LOG"
+exec /usr/bin/grep "$@"
+SH
+chmod +x "$work/bin/grep"
+PATH=$work/bin:$PATH watch
+expect "idle look: no grep" hasnt "$log" "grep "
+mkdir -p "$xrt/.flatpak/123"; printf '[Application]\nname=org.quadrahq.Quadra\n' > "$xrt/.flatpak/123/info"
+PATH=$work/bin:$PATH watch
+expect "quadra running: the process search runs" has "$log" "grep -lsa"
+rm -rf "$xrt/.flatpak" "$work/bin/grep" "$proc/mounts"
 
 echo
 if [ "$failures" -eq 0 ]; then echo "all passed"; else echo "$failures failed"; exit 1; fi

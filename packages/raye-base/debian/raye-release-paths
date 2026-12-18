@@ -70,6 +70,8 @@ raye-system  release/updates/unattended-upgrades.service.d/raye-on-demand.conf  
 raye-system  release/updates/apt-daily.service.d/raye-background.conf  usr/lib/systemd/system/apt-daily.service.d/raye-background.conf
 raye-system  release/updates/apt-daily-upgrade.service.d/raye-background.conf  usr/lib/systemd/system/apt-daily-upgrade.service.d/raye-background.conf
 raye-system  release/snapshots/snapperd.service.d/raye-background.conf  usr/lib/systemd/system/snapperd.service.d/raye-background.conf
+raye-system  release/updates/raye-update.service.d/raye-background.conf  usr/lib/systemd/system/raye-update.service.d/raye-background.conf
+raye-system  release/updates/raye-store-catalog.service.d/raye-background.conf  usr/lib/systemd/system/raye-store-catalog.service.d/raye-background.conf
 raye-system  release/snapshots/raye-snapshots-setup       usr/libexec/raye-snapshots-setup
 raye-system  release/snapshots/raye-snapshots.service     usr/lib/systemd/system/raye-snapshots.service
 raye-system  release/snapshots/raye-snapshots-daily       usr/libexec/raye-snapshots-daily

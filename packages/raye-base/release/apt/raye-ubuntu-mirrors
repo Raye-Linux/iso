@@ -25,6 +25,15 @@
 #    stopped syncing still answers, with old files, and apt takes them.
 # A mirror that fails one of the last two is left alone for a day.
 #
+# Then every server of the two lists is timed on this machine (1 MB of
+# the package index, 4 seconds at most, all at once) and the lists are
+# written fastest first. archive.ubuntu.com answers from many servers and
+# some are slow: 218 kB/s was seen from it while ca.archive.ubuntu.com
+# gave 18 MB/s on the same line. The measure is kept for 6 hours; a server
+# that did not answer goes last, it is never dropped; with nothing measured
+# the order is the files' order. apt still fails over down the list.
+# An empty /etc/apt/mirrors/no-speed-ranking turns the ranking off.
+#
 # Machines installed before 0.3 have ubuntu.sources pointing straight at
 # archive.ubuntu.com and security.ubuntu.com; those lines move to the
 # lists as well. Lines naming any other server are the owner's choice and
@@ -59,10 +68,18 @@ BEHIND_SECONDS=172800
 
 DEFAULT_ARCHIVE='http://archive.ubuntu.com/ubuntu/
 http://ca.archive.ubuntu.com/ubuntu/
+http://us.archive.ubuntu.com/ubuntu/
 http://gb.archive.ubuntu.com/ubuntu/'
 DEFAULT_SECURITY='http://security.ubuntu.com/ubuntu/
 http://ca.archive.ubuntu.com/ubuntu/
+http://us.archive.ubuntu.com/ubuntu/
 http://gb.archive.ubuntu.com/ubuntu/'
+
+SPEED=$STATE/ubuntu-speed
+SPEED_TTL=21600
+SPEED_TIMEOUT=${RAYE_MIRROR_SPEED_TIMEOUT:-4}
+SPEED_BYTES=1048575
+OFF=$MIRRORS/no-speed-ranking
 
 say() { echo "raye-ubuntu-mirrors: $*" >&2; }
 
@@ -176,6 +193,66 @@ usable_mirror() {
     echo "$url"
 }
 
+# ------------------------------------------------------- how fast is it?
+
+# Bytes per second for the first megabyte of a server's package index;
+# nothing when it did not answer.
+speed_of() {
+    if [ -n "${RAYE_MIRROR_SPEED:-}" ]; then
+        $RAYE_MIRROR_SPEED "$1"
+        return
+    fi
+    command -v curl >/dev/null 2>&1 || return 1
+    suite=$(codename)
+    [ -n "$suite" ] || return 1
+    timeout $((SPEED_TIMEOUT + 2)) curl -fsS -L --proto '=http,https' -o /dev/null \
+        --connect-timeout "$SPEED_TIMEOUT" --max-time "$SPEED_TIMEOUT" -r 0-$SPEED_BYTES \
+        -w '%{speed_download}' "${1}dists/$suite/main/binary-amd64/Packages.xz" 2>/dev/null |
+        sed 's/\..*//'
+}
+
+# Times the servers on stdin (one URL per line) at once and writes
+# $SPEED, "<bytes/s><TAB><url>". Does nothing while the last measure is
+# recent and covers them all.
+measure_speeds() {
+    urls=$(sort -u)
+    if [ -f "$SPEED" ] && [ $(( $(date +%s) - $(stat -c %Y "$SPEED") )) -lt "$SPEED_TTL" ]; then
+        missing=
+        for u in $urls; do grep -q "	$u\$" "$SPEED" || missing=1; done
+        [ -z "$missing" ] && return 0
+    fi
+    dir=$(mktemp -d) || return 0
+    n=0
+    for u in $urls; do
+        n=$((n + 1))
+        ( b=$(speed_of "$u" 2>/dev/null) || b=0
+          case "$b" in ''|*[!0-9]*) b=0 ;; esac
+          printf '%s\t%s\n' "$b" "$u" > "$dir/$n" ) &
+    done
+    wait
+    cat "$dir"/* 2>/dev/null > "$dir.all" || true
+    if awk -F'\t' '$1 > 0 { found = 1 } END { exit !found }' "$dir.all"; then
+        mkdir -p "$STATE"
+        mv -f "$dir.all" "$SPEED"
+    fi
+    rm -rf "$dir" "$dir.all"
+}
+
+# "<uri><TAB><meta>" lines on stdin, fastest first by the last measure;
+# unmeasured and silent servers keep their order after the others.
+rank_servers() {
+    if [ ! -s "$SPEED" ]; then cat; return; fi
+    awk -F'\t' -v f="$SPEED" '
+        BEGIN { while ((getline l < f) > 0) { split(l, a, "\t"); sp[a[2]] = a[1] + 0 } }
+        { printf "%d\t%d\t%s\t%s\n", sp[$1] + 0, NR, $1, $2 }' |
+        sort -s -t "$(printf '\t')" -k1,1nr -k2,2n | cut -f3-
+}
+
+want_ranking() {
+    [ ! -e "$OFF" ] || return 1
+    [ -n "${RAYE_MIRROR_SPEED:-}" ] || [ -z "${RAYE_MIRROR_PROBE:-}" ]
+}
+
 # --------------------------------------------------------------- the lists
 
 # The servers of a conffile list, lowest priority first, one per line as
@@ -214,9 +291,15 @@ write_list() {
                    awk -v c="$country" 'NR == 1 { print; print c "\t"; next } { print } END { if (NR == 0) print c "\t" }') ;;
         esac
     fi
+    if want_ranking; then
+        servers=$(printf '%s\n' "$servers" | rank_servers)
+    fi
     {
         echo "# Written by /usr/libexec/raye-ubuntu-mirrors before each update."
         echo "# The servers come from ${conf#"$ROOT"}: change that file, not this one."
+        if want_ranking && [ -s "$SPEED" ]; then
+            echo "# Fastest first, as timed on this machine."
+        fi
         if [ -n "$country" ]; then
             echo "# ${country} is the mirror of the time zone's country ($ZONE: $CC)."
         else
@@ -235,6 +318,11 @@ write_lists() {
     CC=$(country_of_zone "$ZONE" "")
     country=
     [ -n "$CC" ] && country=$(usable_mirror "$CC")
+    if want_ranking; then
+        { servers_of "$MIRRORS/ubuntu.list" "$DEFAULT_ARCHIVE"
+          servers_of "$MIRRORS/ubuntu-security.list" "$DEFAULT_SECURITY"
+          [ -z "$country" ] || printf '%s\t\n' "$country"; } | cut -f1 | measure_speeds || true
+    fi
     write_list "$MIRRORS/ubuntu-nearby.list" "$MIRRORS/ubuntu.list" \
         "$DEFAULT_ARCHIVE" "$country" first
     write_list "$MIRRORS/ubuntu-security-nearby.list" "$MIRRORS/ubuntu-security.list" \

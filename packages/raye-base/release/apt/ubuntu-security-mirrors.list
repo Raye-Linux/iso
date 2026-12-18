@@ -1,5 +1,7 @@
 # Security updates. They land on security.ubuntu.com first; the archive
 # servers below carry the same -security pocket a few minutes later.
+# Timed and ordered like ubuntu.list.
 http://security.ubuntu.com/ubuntu/	priority:1
 http://ca.archive.ubuntu.com/ubuntu/	priority:2
-http://gb.archive.ubuntu.com/ubuntu/	priority:3
+http://us.archive.ubuntu.com/ubuntu/	priority:3
+http://gb.archive.ubuntu.com/ubuntu/	priority:4

@@ -142,9 +142,9 @@ def m(tmp_path):
 
 
 STOCK_ARCHIVE = ["http://archive.ubuntu.com/ubuntu/", "http://ca.archive.ubuntu.com/ubuntu/",
-                 "http://gb.archive.ubuntu.com/ubuntu/"]
+                 "http://us.archive.ubuntu.com/ubuntu/", "http://gb.archive.ubuntu.com/ubuntu/"]
 STOCK_SECURITY = ["http://security.ubuntu.com/ubuntu/", "http://ca.archive.ubuntu.com/ubuntu/",
-                  "http://gb.archive.ubuntu.com/ubuntu/"]
+                  "http://us.archive.ubuntu.com/ubuntu/", "http://gb.archive.ubuntu.com/ubuntu/"]
 FR = "http://fr.archive.ubuntu.com/ubuntu/"
 
 

@@ -1,6 +1,9 @@
-# Where the Ubuntu packages come from, tried in this order. All three are
-# Canonical's own servers, at different addresses: when one stops
-# answering, apt moves on to the next instead of failing the update.
+# Where the Ubuntu packages come from. All four are Canonical's own
+# servers, at different addresses. Before each update they are timed on
+# this machine and written fastest first (/etc/apt/mirrors/
+# ubuntu-nearby.list); this order is used when nothing could be timed.
+# When one stops answering, apt moves on to the next.
 http://archive.ubuntu.com/ubuntu/	priority:1
 http://ca.archive.ubuntu.com/ubuntu/	priority:2
-http://gb.archive.ubuntu.com/ubuntu/	priority:3
+http://us.archive.ubuntu.com/ubuntu/	priority:3
+http://gb.archive.ubuntu.com/ubuntu/	priority:4

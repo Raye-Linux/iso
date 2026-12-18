@@ -41,10 +41,14 @@ def test_dirty_writeback_and_latency_sysctls():
 def test_iosched_rules_cover_nvme_ssd_and_hdd():
     rules = (TUNING / "60-raye-iosched.rules").read_text()
     lines = [l.strip() for l in rules.splitlines() if l.strip() and not l.startswith("#")]
-    assert any('nvme[0-9]n[0-9]*' in l and 'ATTR{queue/scheduler}="adios"' in l for l in lines)
-    assert any('nvme[0-9]n[0-9]*' in l and 'ATTR{queue/scheduler}="none"' in l for l in lines)
-    assert any('sd[a-z]*|mmcblk[0-9]*' in l and 'ATTR{queue/scheduler}="adios"' in l for l in lines)
-    assert any('sd[a-z]*|mmcblk[0-9]*' in l and 'ATTR{queue/scheduler}="mq-deadline"' in l for l in lines)
+    # NVMe always gets none (never adios)
+    assert any('nvme[0-9]*n[0-9]*' in l and 'ATTR{queue/scheduler}="none"' in l for l in lines)
+    assert not any('nvme' in l and 'ATTR{queue/scheduler}="adios"' in l for l in lines)
+    # Non-NVMe SATA/eMMC SSDs get adios with mq-deadline fallback
+    assert any('sd[a-z]*|mmcblk[0-9]*' in l and 'ATTR{queue/rotational}=="0"' in l and 'ATTR{queue/scheduler}="adios"' in l for l in lines)
+    assert any('sd[a-z]*|mmcblk[0-9]*' in l and 'ATTR{queue/rotational}=="0"' in l and 'ATTR{queue/scheduler}="mq-deadline"' in l for l in lines)
+    # Rotational drives get adios with bfq fallback
+    assert any('ATTR{queue/rotational}=="1"' in l and 'ATTR{queue/scheduler}="adios"' in l for l in lines)
     assert any('ATTR{queue/rotational}=="1"' in l and 'ATTR{queue/scheduler}="bfq"' in l for l in lines)
 
 

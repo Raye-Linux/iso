@@ -6,14 +6,18 @@ Run by udev when the charger is plugged or unplugged, and once at boot
 (raye-power-tune.service):
 
     raye-power-tune apply     put the PC in the right state for its power source
+    raye-power-tune epp       set CPU energy_performance_preference for AC/battery
     raye-power-tune status    what it would do, and what it did, changing nothing
     raye-power-tune wifi-up IFACE   Wi-Fi connected (NetworkManager hook)
 
 On battery it lets idle PCI devices, the internal USB devices and the SATA
-links sleep, and turns Wi-Fi power saving on when it was off. On the
-charger it puts back exactly what it changed, and nothing else: it keeps
-what it wrote, and what each setting was, in /run/raye-power-tune/state.json,
-and leaves a setting alone that something else has changed since.
+links sleep, turns Wi-Fi power saving on when it was off, and restores CPU
+energy_performance_preference (EPP) back to balance_performance. On AC power
+(plugged-in laptops and desktops) it restores device power states and sets
+Intel/AMD CPU EPP to performance when power-profiles-daemon is not in
+power-saver mode. It keeps what it wrote, and what each setting was, in
+/run/raye-power-tune/state.json, and leaves alone any setting changed by
+something else since.
 
 What it never touches: graphics cards, audio (clicks and pops), USB
 controllers, network cards, PCIe ports, keyboards and mice, storage and
@@ -205,9 +209,12 @@ def _have(program):
 def load_state():
     try:
         with open(path(RUN_DIR, "state.json")) as f:
-            return json.load(f)
+            state = json.load(f)
+            state.setdefault("changed", [])
+            state.setdefault("epp_changed", [])
+            return state
     except (OSError, ValueError):
-        return {"changed": []}
+        return {"changed": [], "epp_changed": []}
 
 
 def save_state(state):
@@ -216,6 +223,86 @@ def save_state(state):
     with open(target + ".part", "w") as f:
         json.dump(state, f)
     os.replace(target + ".part", target)
+
+
+def active_power_profile(run=subprocess.run):
+    """Active power-profiles-daemon profile ('balanced', 'performance',
+    'power-saver'), or None when unavailable."""
+    if not _have("powerprofilesctl"):
+        return None
+    try:
+        res = run(["powerprofilesctl", "get"], capture_output=True, text=True)
+    except OSError:
+        return None
+    if res.returncode != 0:
+        return None
+    return res.stdout.strip() or None
+
+
+def cpu_epp_targets():
+    """Sorted list of (epp_path, available_set, current_value) for CPUs exposing EPP."""
+    base = path("sys/devices/system/cpu")
+    if not os.path.isdir(base):
+        return []
+    out = []
+    for name in sorted(os.listdir(base)):
+        if not name.startswith("cpu") or not name[3:].isdigit():
+            continue
+        cpufreq = os.path.join(base, name, "cpufreq")
+        epp = os.path.join(cpufreq, "energy_performance_preference")
+        if not os.path.exists(epp):
+            continue
+        cur = read_abs(epp)
+        if not cur:
+            continue
+        avail_raw = read_abs(os.path.join(cpufreq, "energy_performance_available_preferences"))
+        avail = set(avail_raw.split()) if avail_raw else {"performance", "balance_performance"}
+        out.append((epp, avail, cur))
+    return out
+
+
+def restore_epp(state):
+    """Restore any CPU EPP values raised by raye-power-tune, unless externally changed."""
+    for change in reversed(state.get("epp_changed", [])):
+        target, before, after = change["target"], change["before"], change["after"]
+        if read_abs(target) != after:
+            print(f"epp: {target} changed by something else, left alone")
+            continue
+        if write(target, before):
+            print(f"epp: {target} {after} -> {before}")
+    state["epp_changed"] = []
+
+
+def apply_epp(run=subprocess.run):
+    """Tune Intel/AMD CPU EPP: 'performance' on AC power (unless power-saver
+    is selected in power-profiles-daemon), restored to balance_performance on
+    battery or when disabled."""
+    targets = cpu_epp_targets()
+    state = load_state()
+    if not targets and not state.get("epp_changed"):
+        return "unsupported"
+    switched_off = os.path.exists(path(OFF_FILE))
+    battery = on_battery()
+    profile = active_power_profile(run)
+
+    if switched_off or battery or profile == "power-saver":
+        restore_epp(state)
+        save_state(state)
+        return "battery" if battery else ("power-saver" if profile == "power-saver" else "off")
+
+    done = {c["target"] for c in state.get("epp_changed", [])}
+    for epp, avail, cur in targets:
+        if epp in done or "performance" not in avail:
+            continue
+        # Only upgrade balanced/default EPP; never override an explicit
+        # power-saving EPP ('power' or 'balance_power') set by another tool.
+        if cur not in ("balance_performance", "default"):
+            continue
+        if write(epp, "performance"):
+            state["epp_changed"].append({"target": epp, "before": cur, "after": "performance"})
+            print(f"ac-epp: {epp} {cur} -> performance")
+    save_state(state)
+    return "ac-performance"
 
 
 def set_wifi(name, value, run=subprocess.run):
@@ -252,7 +339,8 @@ def go_charger(run=subprocess.run):
             continue
         if write(target, before):
             print(f"charger: {target} {after} -> {before}")
-    save_state({"changed": []})
+    state["changed"] = []
+    save_state(state)
 
 
 def wifi_up(name, run=subprocess.run):
@@ -278,31 +366,39 @@ def apply(run=subprocess.run):
     switched_off = os.path.exists(path(OFF_FILE))
     if not is_laptop() or switched_off or not on_battery():
         go_charger(run)
+        apply_epp(run)
         return "charger"
     go_battery(run)
+    apply_epp(run)
     return "battery"
 
 
 def status(run=subprocess.run):
     print("laptop:", "yes" if is_laptop() else "no")
     print("power: ", "battery" if on_battery() else "charger or no battery")
+    print("profile:", active_power_profile(run) or "unknown")
     print("off switch:", "present" if os.path.exists(path(OFF_FILE)) else "absent")
     for change in wanted_changes(run):
         print("would set:", change[1], change[2], "->", change[3])
-    for change in load_state()["changed"]:
+    state = load_state()
+    for change in state["changed"]:
         print("set:", change["target"], change["before"], "->", change["after"])
+    for change in state.get("epp_changed", []):
+        print("epp:", change["target"], change["before"], "->", change["after"])
 
 
 def main(argv):
     command = argv[1] if len(argv) > 1 else "status"
     if command == "apply":
         apply()
+    elif command == "epp":
+        apply_epp()
     elif command == "status":
         status()
     elif command == "wifi-up" and len(argv) == 3:
         wifi_up(argv[2])
     else:
-        print("usage: raye-power-tune apply|status|wifi-up IFACE", file=sys.stderr)
+        print("usage: raye-power-tune apply|epp|status|wifi-up IFACE", file=sys.stderr)
         return 2
     return 0
 

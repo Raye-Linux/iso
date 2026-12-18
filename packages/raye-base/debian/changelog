@@ -4,10 +4,11 @@ raye-base (1.0.42) resolute; urgency=medium
     A download from archive.ubuntu.com ran at 218 kB/s while
     ca.archive.ubuntu.com gave 18 MB/s on the same line, because
     archive.ubuntu.com answers from many servers and some are slow. Before
-    each update the Ubuntu servers (now also us.archive.ubuntu.com) are
-    timed on the PC and written fastest first; a silent server goes last,
+    each update the Ubuntu servers (now also us.archive.ubuntu.com) and the
+    first official mirrors of your country (from mirrors.ubuntu.com, only
+    when fresh) are timed on the PC and written fastest first; a silent server goes last,
     apt still moves to the next one, and signatures are checked as before.
-    The timing is kept for 6 hours. An empty /etc/apt/mirrors/no-speed-ranking
+    The timing is kept for 6 hours, the country list for a day. An empty /etc/apt/mirrors/no-speed-ranking
     turns it off. Added servers in /etc/apt/mirrors/ubuntu.list are ranked,
     never dropped.
 

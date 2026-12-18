@@ -121,6 +121,7 @@ raye-system  release/tuning/00-raye-hda-power.conf  usr/lib/modprobe.d/00-raye-h
 raye-system  release/tuning/raye-bbr3.service       usr/lib/systemd/system/raye-bbr3.service
 raye-system  ?release/tuning/raye-net.conf          usr/lib/modules-load.d/raye-net.conf
 raye-system  release/tuning/journald.conf          usr/lib/systemd/journald.conf.d/50-raye.conf
+raye-system  release/tuning/background/*.d/*.conf  usr/lib/systemd/system
 # Weekly clean-up (V1.1): package cache, unused Flatpak runtimes, old crash
 # dumps and thumbnails; /var/tmp after a week through systemd-tmpfiles.
 raye-system  release/cleanup/raye-cleanup          usr/libexec/raye-cleanup
@@ -370,6 +371,7 @@ raye-desktop  release/tuning/user/speech-dispatcher.service.d/raye-idle.conf  us
 raye-desktop  release/tuning/user/plasma-gmenudbusmenuproxy.service.d/raye-idle.conf  usr/lib/systemd/user/plasma-gmenudbusmenuproxy.service.d/raye-idle.conf
 raye-desktop  release/tuning/user/plasma-xembedsniproxy.service.d/raye-idle.conf  usr/lib/systemd/user/plasma-xembedsniproxy.service.d/raye-idle.conf
 raye-desktop  release/tuning/user/plasma-kaccess.service.d/raye-idle.conf  usr/lib/systemd/user/plasma-kaccess.service.d/raye-idle.conf
+raye-desktop  release/tuning/user/kde-baloo.service.d/raye-background.conf  usr/lib/systemd/user/kde-baloo.service.d/raye-background.conf
 # Ctrl+Win+Enter: the screen reader, with or without the accessibility
 # service running.
 raye-desktop  release/access/raye-screen-reader  usr/libexec/raye-screen-reader

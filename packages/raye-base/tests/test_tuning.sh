@@ -81,7 +81,12 @@ else
 	}
 	want vm.swappiness 150
 	want vm.page-cluster 0
+	want vm.dirty_bytes 268435456
+	want vm.dirty_background_bytes 67108864
+	want vm.dirty_writeback_centisecs 1500
+	want vm.vfs_cache_pressure 50
 	want kernel.split_lock_mitigate 0
+	want kernel.nmi_watchdog 0
 	want net.core.default_qdisc fq
 	want net.ipv4.tcp_congestion_control bbr
 	want kernel.printk '3 4 1 3'
@@ -136,11 +141,14 @@ else
 	else
 		fail "60-raye-iosched.rules: rotational==1 -> scheduler bfq expected"
 	fi
-	# SSDs and NVMe keep the kernel's choice (mq-deadline, none)
-	if printf %s "$body" | grep -q 'ATTR{queue/rotational}=="0"'; then
-		fail "60-raye-iosched.rules touches non-rotational disks"
+	# NVMe uses adios when available, none on fallback kernels; SATA/eMMC SSD uses adios or mq-deadline
+	if printf %s "$body" | grep -q 'KERNEL=="nvme\[0-9\]n\[0-9\]\*"' \
+		&& printf %s "$body" | grep -q 'ATTR{queue/scheduler}="adios"' \
+		&& printf %s "$body" | grep -q 'ATTR{queue/scheduler}="none"' \
+		&& printf %s "$body" | grep -q 'ATTR{queue/scheduler}="mq-deadline"'; then
+		pass "NVMe and SSDs get adios (with none/mq-deadline fallback)"
 	else
-		pass "SSDs and NVMe keep the kernel's scheduler"
+		fail "60-raye-iosched.rules: NVMe/SSD adios + none/mq-deadline fallback expected"
 	fi
 	printf %s "$body" | grep -q 'ACTION=="add|change"' \
 		&& pass "rule runs on add and change" \

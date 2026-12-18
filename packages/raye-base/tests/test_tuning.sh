@@ -137,18 +137,18 @@ else
 	body=$(grep -vE '^[[:space:]]*(#|$)' "$iosched")
 	if printf %s "$body" | grep -q 'ATTR{queue/rotational}=="1"' \
 		&& printf %s "$body" | grep -q 'ATTR{queue/scheduler}="bfq"'; then
-		pass "spinning disks get bfq"
+		pass "spinning disks get adios with bfq fallback"
 	else
-		fail "60-raye-iosched.rules: rotational==1 -> scheduler bfq expected"
+		fail "60-raye-iosched.rules: rotational==1 -> adios with bfq fallback expected"
 	fi
-	# NVMe uses adios when available, none on fallback kernels; SATA/eMMC SSD uses adios or mq-deadline
-	if printf %s "$body" | grep -q 'KERNEL=="nvme\[0-9\]n\[0-9\]\*"' \
-		&& printf %s "$body" | grep -q 'ATTR{queue/scheduler}="adios"' \
-		&& printf %s "$body" | grep -q 'ATTR{queue/scheduler}="none"' \
+	# NVMe always uses none (direct multi-queue); SATA/eMMC SSD uses adios with mq-deadline fallback
+	if printf %s "$body" | grep -q 'KERNEL=="nvme\[0-9\]\*n\[0-9\]\*", ATTR{queue/scheduler}="none"' \
+		&& ! printf %s "$body" | grep -q 'nvme.*ATTR{queue/scheduler}="adios"' \
+		&& printf %s "$body" | grep -q 'KERNEL=="sd\[a-z\]\*|mmcblk\[0-9\]\*".*ATTR{queue/scheduler}="adios"' \
 		&& printf %s "$body" | grep -q 'ATTR{queue/scheduler}="mq-deadline"'; then
-		pass "NVMe and SSDs get adios (with none/mq-deadline fallback)"
+		pass "NVMe gets none; SATA/eMMC SSDs get adios (with mq-deadline fallback)"
 	else
-		fail "60-raye-iosched.rules: NVMe/SSD adios + none/mq-deadline fallback expected"
+		fail "60-raye-iosched.rules: NVMe=none and SATA/SSD=adios (fallback mq-deadline) expected"
 	fi
 	printf %s "$body" | grep -q 'ACTION=="add|change"' \
 		&& pass "rule runs on add and change" \

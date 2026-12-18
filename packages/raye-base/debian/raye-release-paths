@@ -62,6 +62,9 @@ raye-system  release/apt/raye-ubuntu-mirrors.conf       etc/apt/apt.conf.d/59ray
 raye-system  release/apt/raye-ubuntu-mirrors           usr/libexec/raye-ubuntu-mirrors
 raye-system  release/apt/raye-apt-v3                   usr/libexec/raye-apt-v3
 raye-system  release/apt/raye-apt-v3.service           usr/lib/systemd/system/raye-apt-v3.service  no-start
+raye-system  release/apt/kisak-mesa-keyring.asc        usr/share/keyrings/kisak-mesa-keyring.asc
+raye-system  release/apt/raye-mesa-fresh.sources       etc/apt/sources.list.d/raye-mesa-fresh.sources
+raye-system  release/apt/raye-mesa-fresh.pref          etc/apt/preferences.d/60raye-mesa-fresh.pref
 raye-system  release/updates/52raye-unattended-upgrades   etc/apt/apt.conf.d/52raye-unattended-upgrades
 raye-system  release/updates/21raye-periodic              etc/apt/apt.conf.d/21raye-periodic
 # fwupd and Ubuntu's upgrade guard leave memory when they have nothing to do
@@ -80,6 +83,7 @@ raye-system  release/snapshots/raye-snapshots-daily       usr/libexec/raye-snaps
 raye-system  release/snapshots/raye-snapshots-daily.service  usr/lib/systemd/system/raye-snapshots-daily.service
 raye-system  release/snapshots/raye-snapshots-daily.timer    usr/lib/systemd/system/raye-snapshots-daily.timer
 raye-system  release/drivers/raye-drivers                 usr/libexec/raye-drivers
+raye-system  release/drivers/raye-mesa-fresh              usr/bin/raye-mesa-fresh
 raye-system  release/drivers/raye-drivers.service         usr/lib/systemd/system/raye-drivers.service
 raye-system  release/drivers/raye-drivers-check.service   usr/lib/systemd/system/raye-drivers-check.service
 raye-system  release/drivers/50-raye-drivers.rules        usr/share/polkit-1/rules.d/50-raye-drivers.rules

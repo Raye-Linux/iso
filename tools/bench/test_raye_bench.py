@@ -170,6 +170,14 @@ class TestThroughput(unittest.TestCase):
             for n in names:
                 self.assertEqual(pathlib.Path(a, n).read_text(), pathlib.Path(b, n).read_text())
 
+    def test_zstd_mibs_writes_to_devnull(self):
+        if not common.have("zstd"):
+            self.skipTest("zstd not installed")
+        with tempfile.TemporaryDirectory() as d:
+            rate = throughput.zstd_mibs(d, 1)
+            self.assertIsNotNone(rate)
+            self.assertGreater(rate, 0)
+
 
 class TestIO(unittest.TestCase):
     def test_recorded_four_jobs(self):

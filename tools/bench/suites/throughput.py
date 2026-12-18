@@ -12,6 +12,7 @@ import os
 import pathlib
 import re
 import shlex
+import subprocess
 import sys
 import tempfile
 import time
@@ -104,9 +105,17 @@ def zstd_mibs(workdir, size_mib):
             f.write(chunk)
     actual_mib = os.path.getsize(src) / (1024 * 1024)
     t0 = time.monotonic()
-    res = common.run(["zstd", "-3", "-T0", "-q", "-c", src], timeout=120)
+    try:
+        res = subprocess.run(
+            ["zstd", "-3", "-T0", "-q", "-f", "-o", os.devnull, src],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=120,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
     elapsed = time.monotonic() - t0
-    if res is None or res.returncode != 0 or elapsed <= 0:
+    if res.returncode != 0 or elapsed <= 0:
         return None
     return round(actual_mib / elapsed, 1)
 

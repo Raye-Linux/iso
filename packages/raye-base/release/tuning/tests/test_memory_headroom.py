@@ -39,3 +39,11 @@ def test_the_kernels_free_reserve_is_not_lowered():
     assert not (TUNING / "raye-min-free").exists()
     postinst = (BASE / "debian" / "raye-system.postinst").read_text()
     assert "deb-systemd-helper purge raye-min-free.service" in postinst
+
+
+def test_the_kernels_upstream_compaction_defaults():
+    # the Raye 7.3 kernel turns both off by default (raye-desktop-defaults
+    # patch); without them free memory breaks into single pages and a
+    # multi-page kernel allocation ends a program with swap still free
+    assert sysctl("vm.compaction_proactiveness") == "20"
+    assert sysctl("vm.watermark_boost_factor") == "15000"

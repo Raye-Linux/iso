@@ -1,3 +1,14 @@
+raye-base (1.0.37) resolute; urgency=medium
+
+  * Raye 3.0: restore points no longer compare every file after an update
+    and at cleanup (snapperd took 32 s of CPU and 3.3 GB of memory ten
+    minutes after a start); snapperd waits for idle CPU and disk time.
+  * Raye 3.0: apt's daily runs and unattended-upgrade run at idle priority,
+    and apt no longer downloads every upgrade each day: Raye Update
+    downloads its own sets.
+
+ -- techoraye <techoraye@users.noreply.github.com>  Fri, 18 Dec 2026 00:41:36 +0000
+
 raye-base (1.0.36) resolute; urgency=medium
 
   * Raye 2.5: VMware's and Spice's guest agents start only inside a virtual

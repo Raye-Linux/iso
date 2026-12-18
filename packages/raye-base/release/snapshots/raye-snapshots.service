@@ -1,6 +1,6 @@
 [Unit]
 Description=Set up system restore points
-ConditionPathExists=!/var/lib/raye/snapshots-v3
+ConditionPathExists=!/var/lib/raye/snapshots-v4
 After=local-fs.target
 # the config must exist before snapperd reads its list (D1)
 Before=snapperd.service snapper-boot.service

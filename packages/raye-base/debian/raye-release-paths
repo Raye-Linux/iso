@@ -66,6 +66,10 @@ raye-system  release/updates/21raye-periodic              etc/apt/apt.conf.d/21r
 raye-system  release/updates/fwupd.conf  var/etc/fwupd/fwupd.conf
 raye-system  release/updates/apt-daily-upgrade.service.d/raye-shutdown-guard.conf  usr/lib/systemd/system/apt-daily-upgrade.service.d/raye-shutdown-guard.conf
 raye-system  release/updates/unattended-upgrades.service.d/raye-on-demand.conf  usr/lib/systemd/system/unattended-upgrades.service.d/raye-on-demand.conf
+# background apt work and restore points run at idle priority
+raye-system  release/updates/apt-daily.service.d/raye-background.conf  usr/lib/systemd/system/apt-daily.service.d/raye-background.conf
+raye-system  release/updates/apt-daily-upgrade.service.d/raye-background.conf  usr/lib/systemd/system/apt-daily-upgrade.service.d/raye-background.conf
+raye-system  release/snapshots/snapperd.service.d/raye-background.conf  usr/lib/systemd/system/snapperd.service.d/raye-background.conf
 raye-system  release/snapshots/raye-snapshots-setup       usr/libexec/raye-snapshots-setup
 raye-system  release/snapshots/raye-snapshots.service     usr/lib/systemd/system/raye-snapshots.service
 raye-system  release/snapshots/raye-snapshots-daily       usr/libexec/raye-snapshots-daily

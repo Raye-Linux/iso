@@ -1,5 +1,7 @@
-// Look for updates every day and install the security ones.
+// Look for updates every day and install the security ones. Raye Update
+// downloads its own sets: apt fetching every upgrade each day as well
+// cost 8.8 s of CPU and 546 MB of downloads (measured 2026-12-18).
 APT::Periodic::Update-Package-Lists "1";
-APT::Periodic::Download-Upgradeable-Packages "1";
+APT::Periodic::Download-Upgradeable-Packages "0";
 APT::Periodic::Unattended-Upgrade "1";
 APT::Periodic::AutocleanInterval "7";

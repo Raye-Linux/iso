@@ -1,12 +1,12 @@
 #!/bin/sh
-# Lightweight before-and-after benchmark runner for Raye Linux vs CachyOS parity.
-# Wraps raye-bench with preflight checks so both sides of a comparison capture
-# identical CPU, memory, disk, latency, and gaming 1% low measurements.
+# Lightweight before-and-after benchmark runner for Raye Linux 3.0 tuning.
+# Wraps raye-bench with preflight checks so every snapshot captures identical
+# CPU, memory, disk, latency, and gaming 1% low measurements.
 #
 # Usage:
-#   ./raye-parity-bench --label before [--out-dir DIR] [--runs 3] [--quick]
-#                       [--with-latency] [--mangohud-dir DIR]
-#   ./raye-parity-bench --compare before.json after.json
+#   ./raye-perf-bench --label before [--out-dir DIR] [--runs 3] [--quick]
+#                     [--with-latency] [--mangohud-dir DIR]
+#   ./raye-perf-bench --compare before.json after.json
 set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -15,11 +15,11 @@ bench=$here/raye-bench
 usage() {
     cat >&2 <<'EOF'
 Usage:
-  raye-parity-bench --label NAME [options]
-  raye-parity-bench --compare BEFORE.json AFTER.json
+  raye-perf-bench --label NAME [options]
+  raye-perf-bench --compare BEFORE.json AFTER.json
 
 Options:
-  --label NAME          Snapshot name (e.g. raye-before, raye-after, cachyos)
+  --label NAME          Snapshot name (e.g. raye-before, raye-after, raye-scx)
   --out-dir DIR         Output directory (default: ~/raye-bench-results)
   --runs N              Runs per suite (default: 3)
   --quick               Short smoke run (verify tools without full duration)
@@ -58,7 +58,7 @@ if [ -n "$compare_a" ]; then
     exec "$bench" --compare "$compare_a" "$compare_b"
 fi
 
-[ -n "$label" ] || { echo "raye-parity-bench: --label is required" >&2; usage; }
+[ -n "$label" ] || { echo "raye-perf-bench: --label is required" >&2; usage; }
 
 mkdir -p "$out_dir"
 out_json="$out_dir/${label}.json"
@@ -100,7 +100,7 @@ if [ -n "$mangohud_dir" ]; then
         shift 2
         set -- --suites "${suites},games" "$@"
     else
-        echo "raye-parity-bench: warning: no MangoHud CSV logs found in $mangohud_dir" >&2
+        echo "raye-perf-bench: warning: no MangoHud CSV logs found in $mangohud_dir" >&2
     fi
 fi
 

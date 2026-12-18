@@ -472,8 +472,8 @@ class TestRunner(unittest.TestCase):
         for p in [HERE / "raye-bench"] + sorted((HERE / "suites").glob("*.py")):
             self.assertNotIn("kdotool", p.read_text(), p.name)
 
-    def test_parity_wrapper_compare(self):
-        wrapper = HERE / "raye-parity-bench"
+    def test_perf_bench_wrapper_compare(self):
+        wrapper = HERE / "raye-perf-bench"
         self.assertTrue(os.access(wrapper, os.X_OK))
         with tempfile.TemporaryDirectory() as d:
             a, b = pathlib.Path(d, "a.json"), pathlib.Path(d, "b.json")

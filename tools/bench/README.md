@@ -47,6 +47,7 @@ sudo apt install rt-tests stress-ng fio hyperfine build-essential mangohud
 sudo ./raye-bench --suites latency --out latency.json   # real-time priority
 ./raye-bench --compare before.json after.json
 ./raye-bench --list
+./raye-perf-bench --label raye-before --runs 3   # before/after tuning checklist (docs/bench/raye-3.0-perf-checklist.md)
 ```
 
 Boot, memory and disk give one value per boot. Restart (a full power off

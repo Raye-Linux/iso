@@ -241,7 +241,7 @@ class Thrashing(unittest.TestCase):
 
     def test_the_override_has_the_shipped_name(self):
         self.assertTrue(self.SHIPPED.exists())
-        self.assertIn("min_ttl_ms - - - - 1000", self.SHIPPED.read_text())
+        self.assertIn("min_ttl_ms - - - - 0", self.SHIPPED.read_text())
 
     def test_3_gb_and_more_keep_the_rule(self):
         for gib in (3, 4, 16):

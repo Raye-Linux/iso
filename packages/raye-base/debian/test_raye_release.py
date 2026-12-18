@@ -554,13 +554,15 @@ def test_system_postinst_starts_the_upgrade_guard_on_demand_once(tmp_path):
     proc, log = run(script, bin_dir, tmp_path, "configure", "")
     assert proc.returncode == 0, proc.stderr
     # apt-daily-upgrade.service brings it along for each run
-    helper = [l for l in log if l.startswith("deb-systemd-helper")]
+    helper = [l for l in log if l.startswith("deb-systemd-helper") and "raye-min-free" not in l]
     assert helper == ["deb-systemd-helper disable unattended-upgrades.service"]
+    # the unit raye-system no longer ships is forgotten at each configure
+    assert "deb-systemd-helper purge raye-min-free.service" in log
     assert (tmp_path / "root/var/lib/raye-system/upgrade-guard-on-demand").exists()
     # an upgrade leaves alone a guard someone turned back on
     proc, log = run(script, bin_dir, tmp_path, "configure", "0.1")
     assert proc.returncode == 0, proc.stderr
-    assert not any(l.startswith("deb-systemd-helper") for l in log)
+    assert not any(l.startswith("deb-systemd-helper") and "raye-min-free" not in l for l in log)
 
 
 def test_system_postinst_sets_up_the_firewall(tmp_path):

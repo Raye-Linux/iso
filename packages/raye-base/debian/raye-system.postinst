@@ -25,6 +25,13 @@ if [ "$1" = configure ]; then
         : > "$DPKG_ROOT$GUARD_ON_DEMAND"
     fi
 
+    # raye-min-free (up to 1.0.37) lowered the kernel's free reserve at each
+    # start; its unit is gone: forget that it was enabled. The kernel's own
+    # value, min_ttl_ms 0 and the new watermarks apply from the next start.
+    if command -v deb-systemd-helper >/dev/null 2>&1; then
+        deb-systemd-helper purge raye-min-free.service >/dev/null 2>&1 || true
+    fi
+
     # older installs name one server per line in ubuntu.sources
     if [ -x "$DPKG_ROOT/usr/libexec/raye-ubuntu-mirrors" ]; then
         "$DPKG_ROOT/usr/libexec/raye-ubuntu-mirrors"

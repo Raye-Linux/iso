@@ -152,10 +152,10 @@ mglru=$TUNING_DIR/raye-mglru.conf
 if [ ! -f "$mglru" ]; then
 	fail "raye-mglru.conf is missing"
 else
-	if grep -qE '^w-?[[:space:]]+/sys/kernel/mm/lru_gen/min_ttl_ms[[:space:]]+-[[:space:]]+-[[:space:]]+-[[:space:]]+-[[:space:]]+1000[[:space:]]*$' "$mglru"; then
-		pass "MGLRU min_ttl_ms = 1000"
+	if grep -qE '^w-?[[:space:]]+/sys/kernel/mm/lru_gen/min_ttl_ms[[:space:]]+-[[:space:]]+-[[:space:]]+-[[:space:]]+-[[:space:]]+0[[:space:]]*$' "$mglru"; then
+		pass "MGLRU min_ttl_ms = 0"
 	else
-		fail "raye-mglru.conf: 'w /sys/kernel/mm/lru_gen/min_ttl_ms - - - - 1000' expected"
+		fail "raye-mglru.conf: 'w /sys/kernel/mm/lru_gen/min_ttl_ms - - - - 0' expected"
 	fi
 	# only ever --dry-run: as root the real run would write /sys
 	if command -v systemd-tmpfiles >/dev/null 2>&1 \

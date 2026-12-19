@@ -1,3 +1,13 @@
+raye-base (1.0.44) resolute; urgency=medium
+
+  * Raye 3.0: amd64v3 (x86-64-v3) packages are opt-in. Raye no longer
+    switches a capable PC by itself; "raye-apt-v3 enable --yes" does it
+    after a warning (the disk then needs an x86-64-v3 processor, and the
+    next update reinstalls about 1500 packages). PCs already switched stay
+    switched.
+
+ -- techoraye <techoraye@users.noreply.github.com>  Sat, 19 Dec 2026 01:44:41 +0000
+
 raye-base (1.0.43) resolute; urgency=medium
 
   * Raye 3.0: the CPU stays at its performance setting on AC power from the

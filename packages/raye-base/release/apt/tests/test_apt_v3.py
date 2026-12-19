@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Tests for automatic x86-64-v3 (amd64v3) APT architecture variant opt-in."""
+"""Tests for the opt-in x86-64-v3 (amd64v3) APT architecture variant."""
 import os
 import pathlib
 import subprocess
@@ -76,8 +76,8 @@ def test_check_rejects_v2_and_non_x86(tmp_path):
     assert proc.returncode == 1
 
 
-def test_apply_writes_valid_apt_config_on_v3(tmp_path):
-    proc, root = run_v3(tmp_path, "apply", flags=V3_FLAGS)
+def test_enable_writes_valid_apt_config_on_v3(tmp_path):
+    proc, root = run_v3(tmp_path, "enable", "--yes", flags=V3_FLAGS)
     assert proc.returncode == 0, proc.stderr
     conf = root / "etc/apt/apt.conf.d/99enable-amd64v3"
     assert conf.is_file()
@@ -100,7 +100,7 @@ def test_apply_writes_valid_apt_config_on_v3(tmp_path):
 
 def test_apply_falls_back_safely_on_non_v3_cpu(tmp_path):
     # Enable on a v3 CPU, then simulate moving the disk to a v2 CPU.
-    proc, root = run_v3(tmp_path, "apply", flags=V3_FLAGS)
+    proc, root = run_v3(tmp_path, "enable", "--yes", flags=V3_FLAGS)
     assert proc.returncode == 0
     conf = root / "etc/apt/apt.conf.d/99enable-amd64v3"
     assert conf.exists()
@@ -111,7 +111,7 @@ def test_apply_falls_back_safely_on_non_v3_cpu(tmp_path):
 
 
 def test_disable_and_enable_opt_out(tmp_path):
-    proc, root = run_v3(tmp_path, "apply", flags=V3_FLAGS)
+    proc, root = run_v3(tmp_path, "enable", "--yes", flags=V3_FLAGS)
     assert proc.returncode == 0
     conf = root / "etc/apt/apt.conf.d/99enable-amd64v3"
     off = root / "etc/raye/amd64v3.off"
@@ -128,13 +128,13 @@ def test_disable_and_enable_opt_out(tmp_path):
     assert not conf.exists()
 
     # Enable refuses on non-v3 hardware.
-    proc, _ = run_v3(tmp_path, "enable", flags=V2_FLAGS)
+    proc, _ = run_v3(tmp_path, "enable", "--yes", flags=V2_FLAGS)
     assert proc.returncode == 1
     assert off.exists()
     assert not conf.exists()
 
     # Enable succeeds on v3 hardware and restores config.
-    proc, _ = run_v3(tmp_path, "enable", flags=V3_FLAGS)
+    proc, _ = run_v3(tmp_path, "enable", "--yes", flags=V3_FLAGS)
     assert proc.returncode == 0
     assert not off.exists()
     assert conf.exists()
@@ -174,3 +174,66 @@ def test_dpkg_root_skips_host_cpu_bake(tmp_path):
     proc = subprocess.run([str(SCRIPT), "apply"], env=env, capture_output=True, text=True)
     assert proc.returncode == 0
     assert not (fake_root / "etc/apt/apt.conf.d/99enable-amd64v3").exists()
+
+
+def test_apply_never_switches_a_v3_cpu_on_its_own(tmp_path):
+    proc, root = run_v3(tmp_path, "apply", flags=V3_FLAGS)
+    assert proc.returncode == 0, proc.stderr
+    assert not (root / "etc/apt/apt.conf.d/99enable-amd64v3").exists()
+    assert not (root / "etc/raye/amd64v3.on").exists()
+
+    proc, _ = run_v3(tmp_path, "status", flags=V3_FLAGS)
+    assert "opt-in: no" in proc.stdout
+    assert "config: disabled" in proc.stdout
+
+
+def test_enable_without_yes_warns_and_changes_nothing(tmp_path):
+    proc, root = run_v3(tmp_path, "enable", flags=V3_FLAGS)
+    assert proc.returncode == 3
+    assert "will not start on a processor without x86-64-v3" in proc.stderr
+    assert "--yes" in proc.stderr
+    assert not (root / "etc/apt/apt.conf.d/99enable-amd64v3").exists()
+    assert not (root / "etc/raye/amd64v3.on").exists()
+
+
+def test_enable_yes_records_the_opt_in_and_warns(tmp_path):
+    proc, root = run_v3(tmp_path, "enable", "--yes", flags=V3_FLAGS)
+    assert proc.returncode == 0, proc.stderr
+    assert "will not start on a processor without x86-64-v3" in proc.stderr
+    assert (root / "etc/raye/amd64v3.on").exists()
+    assert (root / "etc/apt/apt.conf.d/99enable-amd64v3").exists()
+
+    proc, _ = run_v3(tmp_path, "apply", flags=V3_FLAGS)
+    assert proc.returncode == 0
+    assert (root / "etc/apt/apt.conf.d/99enable-amd64v3").exists()
+
+    proc, _ = run_v3(tmp_path, "status", flags=V3_FLAGS)
+    assert "opt-in: yes" in proc.stdout
+
+
+def test_already_switched_pc_stays_switched(tmp_path):
+    # A PC switched by raye-base 1.0.42/1.0.43 has the managed file, no opt-in marker.
+    root = tmp_path / "root"
+    conf = root / "etc/apt/apt.conf.d/99enable-amd64v3"
+    conf.parent.mkdir(parents=True)
+    conf.write_text('// Managed by /usr/libexec/raye-apt-v3.\nAPT::Architecture-Variants "amd64v3";\n')
+
+    proc, _ = run_v3(tmp_path, "apply", flags=V3_FLAGS)
+    assert proc.returncode == 0, proc.stderr
+    assert conf.exists()
+    assert (root / "etc/raye/amd64v3.on").exists()
+
+
+def test_disable_clears_the_opt_in(tmp_path):
+    proc, root = run_v3(tmp_path, "enable", "--yes", flags=V3_FLAGS)
+    assert proc.returncode == 0
+    proc, _ = run_v3(tmp_path, "disable", flags=V3_FLAGS)
+    assert proc.returncode == 0
+    assert not (root / "etc/raye/amd64v3.on").exists()
+    proc, _ = run_v3(tmp_path, "apply", flags=V3_FLAGS)
+    assert not (root / "etc/apt/apt.conf.d/99enable-amd64v3").exists()
+
+
+def test_postrm_removes_the_opt_in_marker():
+    postrm = (HERE.parents[2] / "debian" / "raye-system.postrm").read_text()
+    assert "etc/raye/amd64v3.on" in postrm

@@ -1,5 +1,5 @@
 [Unit]
-Description=Enable amd64v3 APT architecture variant on capable CPUs
+Description=Keep the opt-in amd64v3 APT architecture variant in line with this CPU
 Documentation=https://github.com/Raye-Linux/handbook
 DefaultDependencies=no
 After=local-fs.target

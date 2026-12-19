@@ -33,7 +33,7 @@ sudo ./raye-bench --suites latency --runs 3 --out ~/raye-bench-results/raye-befo
 ### Phase B — Apply Raye 3.0 Optimizations (`after`)
 1. Enable `amd64v3` packages on x86-64-v3 CPUs:
    ```sh
-   sudo /usr/libexec/raye-apt-v3 apply
+   sudo /usr/libexec/raye-apt-v3 enable --yes
    sudo apt update && sudo apt upgrade
    ```
 2. Verify kernel, scheduler, I/O, and sysctl profile:

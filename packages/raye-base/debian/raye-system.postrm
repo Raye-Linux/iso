@@ -21,6 +21,7 @@ case "$1" in
         if [ -f "$apt_v3_conf" ] && grep -Fq "Managed by /usr/libexec/raye-apt-v3" "$apt_v3_conf" 2>/dev/null; then
             rm -f "$apt_v3_conf"
         fi
+        rm -f "$DPKG_ROOT/etc/raye/amd64v3.on"
         # the drop-ins that started the upgrade guard go with this package
         if [ -e "$DPKG_ROOT$GUARD_ON_DEMAND" ]; then
             if command -v deb-systemd-helper >/dev/null 2>&1; then

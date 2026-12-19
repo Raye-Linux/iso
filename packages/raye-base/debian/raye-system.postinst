@@ -46,7 +46,7 @@ if [ "$1" = configure ]; then
         "$DPKG_ROOT/usr/libexec/raye-ubuntu-mirrors"
     fi
 
-    # enable amd64v3 APT architecture variant on capable CPUs (skips image chroots)
+    # amd64v3 is opt-in: apply keeps only an opted-in or already switched PC (skips image chroots)
     if [ -z "$DPKG_ROOT" ] && [ -x /usr/libexec/raye-apt-v3 ]; then
         /usr/libexec/raye-apt-v3 apply || true
     fi

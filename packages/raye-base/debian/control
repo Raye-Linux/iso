@@ -165,7 +165,8 @@ Provides: libgdk-pixbuf2.0-0 (= 2.44.5)
 Description: Raye Linux games and Windows apps
  Raye's layer for Windows programs, with the kernel's ntsync for games,
  GameMode to give games the whole machine while they run, MangoHud for
- the frame rate overlay, gamescope for upscaling. Steam
+ the frame rate overlay, gamescope for upscaling (raye-stretch plays a
+ low resolution stretched and smooth). Steam
  and the game launchers are offered in the Store, they come with their
  own licence.
 

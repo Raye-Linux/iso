@@ -9,11 +9,12 @@ installer called "setup-the-glue-v1-7-10.exe" lands in the DAW's space as
 surely as one called "*vst*" does.
 
 yes    a plugin maker, or one of the managers and libraries that go with
-       plugins (Native Access, Kontakt, iLok, Arturia Software Center), is
-       named in the file name or in the installer's own version details
-       (CompanyName, ProductName, FileDescription), or those say VST, VST3,
-       AAX or CLAP. A library has to sit in the space of the plugin that
-       reads it, so the managers count as plugins.
+       plugins (Native Access, Kontakt, iLok, eLicenser, Arturia Software
+       Center), is named in the file name, in an enclosing folder inside a
+       download, or in the installer's own version details (CompanyName,
+       ProductName, FileDescription), or those say VST, VST3, AAX or CLAP.
+       A library or companion runtime has to sit in the space of the plugin
+       that reads it, so the managers and subfolder setups count as plugins.
 maybe  the installer's bytes name a plugin folder (Common Files\\VST3,
        VstPlugins, Common Files\\CLAP, .vst3, .aaxplugin), or its name or
        details use a word plugins are called by. A DAW's own installer names
@@ -35,16 +36,24 @@ LIMIT = 512 << 20
 # makers of plugins, and of what plugins need; as words, the way they are
 # spelt in file names and version details ("a.o.m" is the words a, o, m)
 VENDORS = """
-112db | a.o.m | airwindows | arturia | audio damage | audiothing | baby audio |
-best service | brainworx | cableguys | cytomic | d16 group | eastwest | eventide |
-fabfilter | goodhertz | heavyocity | ik multimedia | ilok | image-line | izotope |
-kilohearts | kontakt | korg | lennardigital | meldaproduction | minimal audio |
-native access | native instruments | newfangled audio | oeksound | orchestral tools |
-pace anti-piracy | plugin alliance | plugin boutique | polyverse | refx | roland cloud |
-slate digital | softube | sonible | sonnox | soundtoys | spectrasonics | spitfire audio |
-steinberg | surge synth team | tal software | tokyo dawn | tone2 | toontrack | u-he |
-ujam | universal audio | valhalla dsp | voxengo | waves audio | xfer records |
-xln audio
+112db | a.o.m | airwindows | antares | arturia | audio damage | audiothing |
+baby audio | best service | brainworx | cableguys | celemony | cherry audio |
+cytomic | d16 group | dada life | dadalife | devious machines | dmg audio |
+eastwest | elicenser | eventide | fabfilter | goodhertz | heavyocity |
+ik multimedia | ilok | image-line | izotope | kilohearts | kontakt | korg |
+lennardigital | meldaproduction | melodyne | minimal audio | native access |
+native instruments | neural dsp | neuralnote | newfangled audio | notegrabber |
+oeksound |
+orchestral tools | output arcade | output movement | output portal |
+output thermal | pace anti-piracy | plugin alliance | plugin boutique |
+polyverse | reaktor | refx | reveal sound | roland cloud | slate digital |
+softube | solid state logic | sonible | sonnox | soundtoys | spectrasonics |
+spitfire audio | steinberg | sugar bytes | surge synth team | synapse audio |
+tal software | tokyo dawn | tone2 | toontrack | u-he | ujam |
+universal audio | valhalla delay | valhalla dsp | valhalla plate |
+valhalla room | valhalla shimmer | valhalla supermassive | valhalla ubermod |
+valhalla vintageverb | voxengo | waves audio | waves central | xfer | xln |
+zenology
 """
 VENDORS = [re.findall(r"[a-z0-9]+", v) for v in VENDORS.split("|")]
 FORMATS = {"vst", "vst2", "vst3", "vsti", "aax", "clap"}
@@ -99,6 +108,26 @@ def folders(data):
     return any(form in head for f in FOLDERS for form in (f.encode(), utf16(f)))
 
 
+STOP_FOLDERS = {"desktop", "documents", "downloads", "home", "media", "mnt", "tmp"}
+
+
+def enclosing(path):
+    """Words from up to five enclosing folders inside a downloaded archive."""
+    parts = []
+    cur = os.path.dirname(os.path.abspath(path))
+    home = os.path.abspath(os.path.expanduser("~"))
+    for _ in range(5):
+        base = os.path.basename(cur)
+        if not base or cur == home or base.lower() in STOP_FOLDERS:
+            break
+        parts.append(words(base))
+        parent = os.path.dirname(cur)
+        if parent == cur:
+            break
+        cur = parent
+    return parts
+
+
 def kind(path):
     name = words(os.path.basename(path))
     try:
@@ -107,9 +136,13 @@ def kind(path):
             data = mmap.mmap(fh.fileno(), min(size, LIMIT), access=mmap.ACCESS_READ) if size else b""
     except (OSError, ValueError):
         return "no"
+    if not size:
+        return "no"
+    folders_above = enclosing(path)
     told = words(details(data[:FOLDER_LIMIT]))
-    seen = " ".join(name) + " | " + " ".join(told)
-    if VENDOR_RE.search(seen.encode()) or FORMATS & set(name + told):
+    folder_words = [w for group in folders_above for w in group]
+    seen = " | ".join([" ".join(name), " ".join(told)] + [" ".join(g) for g in folders_above])
+    if VENDOR_RE.search(seen.encode()) or FORMATS & set(name + told + folder_words):
         return "yes"
     # an .msi keeps its maker in its own tables, not in version details
     if path.lower().endswith(".msi"):

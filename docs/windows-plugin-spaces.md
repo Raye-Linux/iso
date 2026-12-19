@@ -16,11 +16,14 @@ hand with `WINEPREFIX`.
 1. **Content, not only the name.** A new tool,
    `/usr/libexec/raye-windows-plugin-kind FILE`, reads the installer without
    running it and answers `yes`, `maybe` or `no`.
-   - `yes`: the file name or the installer's version details
-     (CompanyName, ProductName, FileDescription), or an MSI's own tables,
-     name a plugin maker or a manager or library that goes with plugins
-     (Native Instruments, Native Access, Kontakt, iLok/PACE, Arturia, FabFilter,
-     u-he, Cytomic, Cableguys...), or say VST, VST3, AAX or CLAP.
+   - `yes`: the file name, an enclosing folder inside a downloaded archive,
+     or the installer's version details (CompanyName, ProductName,
+     FileDescription), or an MSI's own tables, name a plugin maker or a
+     manager or library that goes with plugins (Native Instruments, Native
+     Access, Kontakt, Reaktor, iLok/PACE, eLicenser, Arturia, FabFilter,
+     u-he, Cytomic, Cableguys, Xfer, Antares, Soundtoys...), or say VST,
+     VST3, AAX or CLAP. A generic `Setup.exe` or companion runtime inside an
+     unzipped plugin folder lands in the same space as the plugin.
    - `maybe`: the installer's bytes name a plugin folder (`Common Files\VST3`,
      `VstPlugins`, `Common Files\CLAP`, `.vst3`, `.aaxplugin`), or its name uses
      a word plugins go by (plugin, synth, reverb, bundle...). A DAW's own

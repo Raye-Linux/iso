@@ -192,3 +192,55 @@ console.log(out.join(" "));
             capture_output=True, text=True, check=True,
         ).stdout.split()
         assert out == ["yes", "nh", "nh", "nh", "nh"]
+
+
+def test_ac_epp_service_has_no_ordering_cycle_with_ppd():
+    # Ubuntu orders power-profiles-daemon.service After=multi-user.target
+    # (WantedBy=graphical.target): a unit ordered after it but wanted by
+    # multi-user.target makes a cycle, and systemd drops its start job.
+    text = AC_EPP_SERVICE.read_text()
+    assert "After=power-profiles-daemon.service" in text
+    assert "WantedBy=graphical.target" in text
+    assert "WantedBy=multi-user.target" not in text
+
+
+def test_postinst_moves_the_multi_user_link_to_graphical(tmp_path):
+    # debhelper's enable adds no link on upgrade when none of the new ones
+    # exists, so the postinst moves the old link itself, after #DEBHELPER#
+    postinst = (BASE / "debian" / "raye-system.postinst").read_text()
+    start = postinst.index("epp_old=")
+    assert postinst.index("#DEBHELPER#") < start
+    fragment = postinst[start:postinst.index("\nfi\n", start) + 4]
+    wants = tmp_path / "etc/systemd/system"
+    old = wants / "multi-user.target.wants/raye-ac-epp.service"
+    new = wants / "graphical.target.wants/raye-ac-epp.service"
+    old.parent.mkdir(parents=True)
+    old.symlink_to("/usr/lib/systemd/system/raye-ac-epp.service")
+    for _ in range(2):
+        r = subprocess.run(["sh", "-e", "-c", fragment, "sh", "configure"],
+                           env={"DPKG_ROOT": str(tmp_path), "PATH": "/usr/bin:/bin"},
+                           capture_output=True, text=True)
+        assert r.returncode == 0, r.stderr
+    assert not old.is_symlink()
+    assert str(new.readlink()) == "/usr/lib/systemd/system/raye-ac-epp.service"
+
+
+def test_postinst_link_move_runs_nothing_without_the_old_link(tmp_path):
+    postinst = (BASE / "debian" / "raye-system.postinst").read_text()
+    start = postinst.index("epp_old=")
+    fragment = postinst[start:postinst.index("\nfi\n", start) + 4]
+    old = tmp_path / "etc/systemd/system/multi-user.target.wants/raye-ac-epp.service"
+    new = tmp_path / "etc/systemd/system/graphical.target.wants/raye-ac-epp.service"
+    for arg in ("configure", "abort-upgrade"):
+        r = subprocess.run(["/bin/sh", "-e", "-c", fragment, "sh", arg],
+                           env={"DPKG_ROOT": str(tmp_path), "PATH": str(tmp_path / "none")},
+                           capture_output=True, text=True)
+        assert r.returncode == 0, r.stderr
+    assert not new.is_symlink()
+    old.parent.mkdir(parents=True)
+    old.symlink_to("/usr/lib/systemd/system/raye-ac-epp.service")
+    r = subprocess.run(["sh", "-e", "-c", fragment, "sh", "abort-upgrade"],
+                       env={"DPKG_ROOT": str(tmp_path), "PATH": "/usr/bin:/bin"},
+                       capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    assert old.is_symlink() and not new.is_symlink()

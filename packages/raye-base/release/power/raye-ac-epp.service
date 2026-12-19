@@ -11,4 +11,4 @@ ProtectHome=yes
 PrivateTmp=yes
 
 [Install]
-WantedBy=multi-user.target
+WantedBy=graphical.target

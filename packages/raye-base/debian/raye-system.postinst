@@ -163,4 +163,18 @@ fi
 
 #DEBHELPER#
 
+# raye-ac-epp.service is wanted by graphical.target since it orders after
+# power-profiles-daemon (itself after multi-user.target): the 1.0.41-1.0.42
+# multi-user.target link made a cycle and systemd dropped it at each start.
+# debhelper adds no new link on an upgrade, so the link moves here.
+epp_old=$DPKG_ROOT/etc/systemd/system/multi-user.target.wants/raye-ac-epp.service
+epp_new=$DPKG_ROOT/etc/systemd/system/graphical.target.wants/raye-ac-epp.service
+if [ "$1" = configure ] && { [ -L "$epp_old" ] || [ -e "$epp_old" ]; }; then
+    rm -f "$epp_old"
+    if [ ! -L "$epp_new" ] && [ ! -e "$epp_new" ]; then
+        mkdir -p "${epp_new%/*}"
+        ln -s /usr/lib/systemd/system/raye-ac-epp.service "$epp_new"
+    fi
+fi
+
 exit 0

@@ -126,7 +126,9 @@ GitHub refuses a file of 100 MB or more, so the Raye kernel image and Raye Proto
 in the GitHub Pages copy. Such a package goes in the tree and on R2 as usual; publish-github
 lists them (`raye_publish.r2_only`), removes them from its copy before the push, and checks
 that nothing of 100 MB or more is left. The 1 GB limit, and the 72-hour budget, count the
-GitHub copy only. A PC reads R2 first: while R2 is down, the other packages still come from
+GitHub copy only. The x86-64-v3 kernel (`linux-image-`, `linux-headers-` and
+`linux-modules-` packages whose name carries `v3-raye_`) of 10 MB or more stays on R2 too, so the 1 GB
+GitHub limit is not hit. A PC reads R2 first: while R2 is down, the other packages still come from
 GitHub and only these few fail to download until R2 answers again.
 
 ## Tests

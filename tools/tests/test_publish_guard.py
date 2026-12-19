@@ -321,3 +321,29 @@ class WinLayerOnR2Tests(unittest.TestCase):
         self.assertTrue(rp.stays_on_r2(self.rel["wine"], rp.R2_ONLY_MIN))
         self.assertFalse(rp.stays_on_r2(self.rel["other"], rp.R2_ONLY_MIN))
         self.assertFalse(rp.stays_on_r2("dists/resolute/raye-wine/x", rp.GITHUB_FILE_LIMIT))
+
+
+class V3KernelStaysOnR2Tests(unittest.TestCase):
+    """The x86-64-v3 Raye kernel (release name ...-r1v3-raye), its headers and
+    its NVIDIA modules are served from R2 only, so the GitHub Pages copy stays
+    under 1 GB. The generic kernel packages and everything else keep the old rule."""
+
+    V3 = "pool/main/l/linux-upstream/"
+
+    def test_the_v3_kernel_packages_stay_on_r2(self):
+        for name in ("linux-image-7.3.8-r1v3-raye_7.3.8+raye1_amd64.deb",
+                     "linux-headers-7.3.8-r1v3-raye_7.3.8+raye1_amd64.deb",
+                     "linux-modules-nvidia-580-open-7.3.8-r1v3-raye_580.196.07-0ubuntu0.26.04.1+raye1_amd64.deb"):
+            self.assertTrue(rp.stays_on_r2(self.V3 + name, rp.R2_ONLY_MIN), name)
+
+    def test_the_generic_kernel_packages_do_not_change(self):
+        for name in ("linux-headers-7.3.8-r1-raye_7.3.8+raye1_amd64.deb",
+                     "linux-modules-nvidia-580-open-7.3.8-r1-raye_580.196.07-0ubuntu0.26.04.1+raye1_amd64.deb"):
+            self.assertFalse(rp.stays_on_r2(self.V3 + name, rp.R2_ONLY_MIN), name)
+
+    def test_the_small_v3_metapackage_goes_to_github(self):
+        self.assertFalse(rp.stays_on_r2(self.V3 + "raye-kernel-v3_7.3.8+raye1_amd64.deb", 2000))
+        self.assertFalse(rp.stays_on_r2(self.V3 + "linux-image-7.3.8-r1v3-raye_x_amd64.deb", 2000))
+
+    def test_only_the_pool_is_concerned(self):
+        self.assertFalse(rp.stays_on_r2("dists/x/linux-image-7.3.8-r1v3-raye_x_amd64.deb", rp.R2_ONLY_MIN))

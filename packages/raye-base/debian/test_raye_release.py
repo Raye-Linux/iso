@@ -942,3 +942,13 @@ def test_the_release_files_say_the_release():
     drift = [p for p in rn.run(tool.parent.parent, stream=out) if "packages/raye-base" in str(p)]
     assert drift == [], out.getvalue()
     assert f'PRETTY_NAME="Raye Linux {full}"' in (HERE.parent / "release/os-release").read_text()
+
+
+def test_desktop_brings_the_community_app_the_taskbar_pins():
+    """The taskbar pins raye-community.desktop by default: a Suggests left it
+    uninstalled and the pin showed a blank icon. Depends, since the image is
+    built without Recommends."""
+    text = (TOP / "debian/control").read_text()
+    para = [p for p in control_paragraphs(text) if "Package: raye-desktop" in p][0]
+    assert "raye-community" in depends_of(para)
+    assert "raye-community" not in depends_of(para, "Suggests")

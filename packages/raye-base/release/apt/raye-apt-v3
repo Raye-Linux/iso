@@ -132,7 +132,13 @@ installed_pkgs() {
 
 install_v3_kernel() {
     all=$(installed_pkgs linux-image-raye 'linux-modules-*-raye')
-    if ! printf '%s\n' "$all" | grep -qx linux-image-raye; then
+    # the Raye kernel is in use: its meta package, or the kernel running now
+    # (its trial boot comes before linux-raye goes in)
+    case ${RAYE_KERNEL_RELEASE:-$(uname -r)} in
+        *-raye) running_raye=yes ;;
+        *) running_raye=no ;;
+    esac
+    if [ "$running_raye" = no ] && ! printf '%s\n' "$all" | grep -qx linux-image-raye; then
         say "the Raye kernel is not installed: the v3 kernel comes after raye-kernel-setup"
         return 0
     fi

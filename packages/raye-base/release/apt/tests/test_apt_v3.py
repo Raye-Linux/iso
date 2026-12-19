@@ -332,3 +332,20 @@ def test_disable_removes_v3_module_packages(tmp_path):
     proc, _ = run_v3(tmp_path, "disable", flags=V3_FLAGS, extra_env=env)
     assert proc.returncode == 0
     assert "raye-kernel-v3-modules-broadcom-sta" in log.read_text()
+
+
+def test_enable_adds_the_v3_kernel_during_the_raye_kernel_trial(tmp_path):
+    # the trial boot runs linux-image-<ver>-raye before linux-raye/linux-image-raye go in
+    env, log = stub_tools(tmp_path, ["linux-image-7.3.8-r1-raye"])
+    env["RAYE_KERNEL_RELEASE"] = "7.3.8-r1-raye"
+    proc, _ = run_v3(tmp_path, "enable", "--yes", flags=V3_FLAGS, extra_env=env)
+    assert proc.returncode == 0, proc.stderr
+    assert any(l.startswith("install") and "raye-kernel-v3" in l for l in log.read_text().splitlines())
+
+
+def test_enable_skips_the_kernel_on_ubuntus_kernel(tmp_path):
+    env, log = stub_tools(tmp_path, ["linux-image-7.3.8-r1-raye"])
+    env["RAYE_KERNEL_RELEASE"] = "7.0.0-48-generic"
+    proc, _ = run_v3(tmp_path, "enable", "--yes", flags=V3_FLAGS, extra_env=env)
+    assert proc.returncode == 0
+    assert not log.exists() or "install" not in log.read_text()

@@ -1,3 +1,12 @@
+raye-base (1.0.46) resolute; urgency=medium
+
+  * Raye 3.0: raye-desktop brings Raye Community, which the taskbar pins:
+    the pin no longer shows a blank icon.
+  * "raye-apt-v3 enable --yes" also adds the v3 kernel while the Raye kernel
+    runs its trial boot.
+
+ -- techoraye <techoraye@users.noreply.github.com>  Sat, 19 Dec 2026 08:13:59 +0000
+
 raye-base (1.0.45) resolute; urgency=medium
 
   * Raye 3.0: raye-stretch, a Steam launch option that plays a game at a low

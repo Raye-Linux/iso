@@ -1,0 +1,12 @@
+# Opt-in Kisak Mesa Fresh channel (stable upstream Mesa point releases).
+# Disabled by default so Ubuntu 26.04's amd64v3 Mesa 26.2.4+ stays active.
+# Toggle cleanly with:
+#   sudo raye-mesa-fresh enable
+#   sudo raye-mesa-fresh disable   (rolls back cleanly to Ubuntu Mesa)
+Types: deb
+URIs: https://ppa.launchpadcontent.net/kisak/kisak-mesa/ubuntu
+Suites: resolute
+Components: main
+Architectures: amd64 i386
+Signed-By: /usr/share/keyrings/kisak-mesa-keyring.asc
+Enabled: no

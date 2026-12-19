@@ -12,8 +12,10 @@ import os
 import pathlib
 import re
 import shlex
+import subprocess
 import sys
 import tempfile
+import time
 
 sys.dont_write_bytecode = True  # keep the tool folder clean
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
@@ -90,6 +92,34 @@ def stressng(stressor, seconds, workdir):
         return parse_stressng_yaml(f.read()).get(stressor)
 
 
+def zstd_mibs(workdir, size_mib):
+    """Compress a deterministic payload with zstd -3 (sensitive to amd64v3/AVX2)."""
+    if not common.have("zstd"):
+        return None
+    src = os.path.join(workdir, "payload.bin")
+    # Deterministic semi-compressible pattern (text + pseudo-random mix)
+    chunk = (b"RayeLinux3.0-amd64v3-benchmark-payload-" * 20 + bytes(range(256)) * 2)
+    repeats = (size_mib * 1024 * 1024) // len(chunk) + 1
+    with open(src, "wb") as f:
+        for _ in range(repeats):
+            f.write(chunk)
+    actual_mib = os.path.getsize(src) / (1024 * 1024)
+    t0 = time.monotonic()
+    try:
+        res = subprocess.run(
+            ["zstd", "-3", "-T0", "-q", "-f", "-o", os.devnull, src],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=120,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    elapsed = time.monotonic() - t0
+    if res.returncode != 0 or elapsed <= 0:
+        return None
+    return round(actual_mib / elapsed, 1)
+
+
 def measure(opts=None):
     quick = getattr(opts, "quick", False)
     missing = [t for t in ("hyperfine", "stress-ng", "make", "gcc") if not common.have(t)]
@@ -98,11 +128,15 @@ def measure(opts=None):
                            % ", ".join(missing))
     seconds = 5 if quick else 20
     with tempfile.TemporaryDirectory(prefix="raye-bench-") as d:
-        return {
+        out = {
             "compile_s": compile_seconds(d, 2 if quick else 5, 16 if quick else 64),
             "cpu_ops_s": stressng("cpu", seconds, d),
             "matrix_ops_s": stressng("matrix", seconds, d),
         }
+        z = zstd_mibs(d, 16 if quick else 64)
+        if z is not None:
+            out["zstd_mibs"] = z
+        return out
 
 
 if __name__ == "__main__":

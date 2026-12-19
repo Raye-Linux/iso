@@ -1,0 +1,72 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Plays a game at a low resolution stretched to the screen, smooth instead
+# of pixelated, the mouse pointer stretched with it: the game runs inside
+# gamescope, which scales it with the filter chosen in Settings > Gaming.
+#
+# Steam > the game > Properties > Launch options:
+#   raye-stretch %command%             the resolution chosen in Settings
+#   raye-stretch 1280x960 %command%    this game's own resolution
+#
+# ~/.config/raye/stretch.conf, written by Settings:
+#   enabled=true|false
+#   size=WxH                 the game's resolution
+#   scaling=stretch|fit      fill the screen, or keep the shape with bars
+#   filter=smooth|sharp|fsr  linear, nearest neighbour (pixels), AMD FSR
+#   output=WxH               the screen; else the first connected one
+# No resolution, no gamescope, or already inside gamescope: the game
+# starts as it is.
+set -u
+conf=${RAYE_STRETCH_CONF:-${XDG_CONFIG_HOME:-$HOME/.config}/raye/stretch.conf}
+drm=${RAYE_STRETCH_DRM:-/sys/class/drm}
+gamescope=${RAYE_STRETCH_GAMESCOPE:-/usr/bin/gamescope}
+
+enabled=true size="" scaling=stretch filter=smooth output=""
+if [ -r "$conf" ]; then
+    while IFS='=' read -r key value; do
+        case $key in
+            enabled) [ "$value" = false ] && enabled=false ;;
+            size) size=$value ;;
+            scaling) case $value in stretch|fit) scaling=$value ;; esac ;;
+            filter) case $value in smooth|sharp|fsr) filter=$value ;; esac ;;
+            output) output=$value ;;
+        esac
+    done < "$conf"
+fi
+
+valid() { # WxH within 320x200..16384x16384
+    case $1 in *[!0-9x]*|x*|*x|*x*x*|'') return 1 ;; *x*) ;; *) return 1 ;; esac
+    w=${1%x*} h=${1#*x}
+    [ ${#w} -le 5 ] && [ ${#h} -le 5 ] && [ "$w" -ge 320 ] && [ "$h" -ge 200 ] && [ "$w" -le 16384 ] && [ "$h" -le 16384 ]
+}
+
+if [ $# -ge 1 ] && valid "$1"; then
+    size=$1 enabled=true
+    shift
+fi
+if [ $# -eq 0 ]; then
+    echo "raye-stretch: nothing to start; in Steam's launch options write: raye-stretch %command%" >&2
+    exit 2
+fi
+
+plain() { exec "$@"; }
+[ "$enabled" = true ] && valid "$size" || plain "$@"
+[ -n "${GAMESCOPE_WAYLAND_DISPLAY:-}" ] && plain "$@"
+if [ ! -x "$gamescope" ]; then
+    echo "raye-stretch: gamescope is not installed, the game starts without stretching" >&2
+    plain "$@"
+fi
+
+if ! valid "$output"; then
+    output=""
+    for d in "$drm"/card*-*; do
+        [ -r "$d/status" ] && [ "$(cat "$d/status" 2>/dev/null)" = connected ] || continue
+        { read -r output < "$d/modes"; } 2>/dev/null
+        valid "$output" && break
+        output=""
+    done
+fi
+[ -n "$output" ] || output=$size
+
+case $filter in smooth) f=linear ;; sharp) f=nearest ;; fsr) f=fsr ;; esac
+exec "$gamescope" -w "${size%x*}" -h "${size#*x}" -W "${output%x*}" -H "${output#*x}" -S "$scaling" -F "$f" -f -- "$@"

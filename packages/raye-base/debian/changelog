@@ -1,3 +1,161 @@
+raye-base (1.0.47) resolute; urgency=medium
+
+  * Raye 3.0.1: a Windows program's profile can start a companion program
+    beside it (companion="rayewinshare.exe"), as TikTok LIVE Studio's
+    window list; the runner starts it, and it ends on its own.
+
+ -- techoraye <techoraye@users.noreply.github.com>  Sat, 19 Dec 2026 12:30:00 +0000
+
+raye-base (1.0.46) resolute; urgency=medium
+
+  * Raye 3.0: raye-desktop brings Raye Community, which the taskbar pins:
+    the pin no longer shows a blank icon.
+  * "raye-apt-v3 enable --yes" also adds the v3 kernel while the Raye kernel
+    runs its trial boot.
+
+ -- techoraye <techoraye@users.noreply.github.com>  Sat, 19 Dec 2026 08:13:59 +0000
+
+raye-base (1.0.45) resolute; urgency=medium
+
+  * Raye 3.0: raye-stretch, a Steam launch option that plays a game at a low
+    resolution stretched to the screen through gamescope (smooth, sharp or
+    FSR).
+  * The system names itself Raye Linux 3.0 (os-release, lsb-release, the
+    console greeting and the software sources dialog).
+
+ -- techoraye <techoraye@users.noreply.github.com>  Sat, 19 Dec 2026 03:11:14 +0000
+
+raye-base (1.0.44) resolute; urgency=medium
+
+  * Raye 3.0: amd64v3 (x86-64-v3) packages are opt-in. Raye no longer
+    switches a capable PC by itself; "raye-apt-v3 enable --yes" does it
+    after a warning (the disk then needs an x86-64-v3 processor, and the
+    next update reinstalls about 1500 packages). PCs already switched stay
+    switched.
+  * With the Raye kernel in use, "raye-apt-v3 enable --yes" also installs
+    the Raye v3 kernel (raye-kernel-v3, its NVIDIA modules for the branches
+    installed, and the v3 build of other Raye modules such as broadcom-sta
+    when one exists); the generic kernel stays in the boot menu, and a
+    failed kernel install never blocks. "disable" removes those packages.
+    The boot-time service never installs a kernel.
+
+ -- techoraye <techoraye@users.noreply.github.com>  Sat, 19 Dec 2026 01:44:41 +0000
+
+raye-base (1.0.43) resolute; urgency=medium
+
+  * Raye 3.0: the CPU stays at its performance setting on AC power from the
+    start: raye-ac-epp.service is wanted by graphical.target, which ends its
+    ordering cycle with power-profiles-daemon (systemd dropped it at each
+    start); PCs on 1.0.41-1.0.42 get their link moved.
+
+ -- techoraye <techoraye@users.noreply.github.com>  Sat, 19 Dec 2026 01:40:00 +0000
+
+raye-base (1.0.42) resolute; urgency=medium
+
+  * Raye 3.0: downloads from Ubuntu's servers are no longer left to chance.
+    A download from archive.ubuntu.com ran at 218 kB/s while
+    ca.archive.ubuntu.com gave 18 MB/s on the same line, because
+    archive.ubuntu.com answers from many servers and some are slow. Before
+    each update the Ubuntu servers (now also us.archive.ubuntu.com) and the
+    first official mirrors of your country (from mirrors.ubuntu.com, only
+    when fresh) are timed on the PC and written fastest first; a silent server goes last,
+    apt still moves to the next one, and signatures are checked as before.
+    The timing is kept for 6 hours, the country list for a day. An empty /etc/apt/mirrors/no-speed-ranking
+    turns it off. Added servers in /etc/apt/mirrors/ubuntu.list are ranked,
+    never dropped.
+
+ -- techoraye <techoraye@users.noreply.github.com>  Fri, 18 Dec 2026 09:00:00 +0000
+
+raye-base (1.0.41) resolute; urgency=medium
+
+  * Raye 3.0: auto-detect x86-64-v3 CPUs and manage
+    /etc/apt/apt.conf.d/99enable-amd64v3 with safe baseline amd64 fallback
+    (raye-apt-v3, raye-apt-v3.service).
+  * Raye 3.0: wire scx_loader configuration (keeping kernel BORE as the
+    desktop default), Polkit rule, Game Mode switching, and raye-scx-mode.
+  * Raye 3.0: tune dirty writeback byte limits, vfs_cache_pressure, NMI
+    watchdog, NVMe/SSD/HDD I/O scheduler udev rules, and idle priority
+    drop-ins for background maintenance (fwupd-refresh, man-db, fstrim,
+    snapper-cleanup, kde-baloo).
+  * Raye 3.0: add opt-in Kisak Mesa Fresh channel (disabled by default) with
+    verified keyring and safe rollback CLI (raye-mesa-fresh).
+  * Raye 3.0: set Intel/AMD CPU energy_performance_preference (EPP) to
+    performance on AC power while respecting power-profiles-daemon
+    (raye-power-tune, raye-ac-epp.service).
+
+ -- techoraye <techoraye@users.noreply.github.com>  Fri, 18 Dec 2026 09:46:00 +0000
+
+raye-base (1.0.40) resolute; urgency=medium
+
+  * Raye 3.0: headphones no longer pop or click when the sound goes quiet.
+    The sound chip stays powered instead of powering down after one second
+    of silence (snd_hda_intel power_save=0, also on a running PC at once);
+    a file of one's own in /etc/modprobe.d still wins.
+
+ -- techoraye <techoraye@users.noreply.github.com>  Fri, 18 Dec 2026 04:59:37 +0000
+
+raye-base (1.0.39) resolute; urgency=medium
+
+  * Raye 3.0: Game Mode no longer swaps the kernel's scheduler for
+    scx_lavd unless "Game scheduler" is turned on in Settings: with it,
+    frames came late a hundred times more often (measured 2026-12-18).
+  * Raye 3.0: the game watcher starts no program but sleep every two
+    seconds (it started two greps each time).
+  * Raye 3.0: the regular look for system updates, the Store's catalog
+    refresh and the Windows runtimes check run at idle priority.
+
+ -- techoraye <techoraye@users.noreply.github.com>  Fri, 18 Dec 2026 03:18:35 +0000
+
+raye-base (1.0.38) resolute; urgency=medium
+
+  * Raye 3.0: closing an app for low memory is the last resort again. A
+    16 GB PC had an app closed with 4.6 GB of swap free: recently used
+    memory can go to zram (min_ttl_ms 0 on every PC), kswapd keeps more
+    memory free ahead of need (watermark_scale_factor 125), and the kernel's
+    own free reserve for multi-page allocations is no longer lowered
+    (raye-min-free removed). Background compaction and the watermark boost
+    are back on as in upstream Linux. Applies from the next start.
+
+ -- techoraye <techoraye@users.noreply.github.com>  Fri, 18 Dec 2026 01:38:57 +0000
+
+raye-base (1.0.37) resolute; urgency=medium
+
+  * Raye 3.0: restore points no longer compare every file after an update
+    and at cleanup (snapperd took 32 s of CPU and 3.3 GB of memory ten
+    minutes after a start); snapperd waits for idle CPU and disk time.
+  * Raye 3.0: apt's daily runs and unattended-upgrade run at idle priority,
+    and apt no longer downloads every upgrade each day: Raye Update
+    downloads its own sets.
+  * Raye 3.0: the check that the security chip opens an encrypted disk
+    (13 s of CPU and 1 GB of memory at each start) waits for idle time.
+  * The restore point setup no longer waits for snapperd, which it starts
+    before: run during an upgrade, apt waited for ever.
+
+ -- techoraye <techoraye@users.noreply.github.com>  Fri, 18 Dec 2026 00:41:36 +0000
+
+raye-base (1.0.36) resolute; urgency=medium
+
+  * Raye 2.5: VMware's and Spice's guest agents start only inside a virtual
+    machine; before, "VMware User Agent" showed in the Task Manager of a PC
+    that has no VMware.
+  * The Raye kernel no longer takes Ubuntu's signed kernel away while its
+    key is not enrolled (Secure Boot was off when it was set up). Turning
+    Secure Boot on later ended in "bad shim lock signature" with no
+    kernel left that the firmware accepted.
+  * New keyboard option "Accent grave key switches the second layout
+    back" (raye:grave_toggle), for Thai as on Windows: the first layout
+    still types the accent grave.
+  * Unplugging the charger no longer dims the screen unless the person
+    asked for it in Settings (the Energy saver brightness option is off
+    by default; when on, the screen goes to 70 % instead of 60 %). From the
+    Task Manager session; pairs with raye-settings 2.0.6.
+  * Small PCs: with 4 GB of memory or less Raye sizes a zram twice the RAM
+    and Firefox starts lighter; under 2560 MiB the kernel no longer kills
+    the desktop to keep the last second of memory (min_ttl off). Proven on
+    a 1 GB VM by the perf-compat session.
+
+ -- techoraye <techoraye@users.noreply.github.com>  Thu, 17 Dec 2026 06:20:00 +0000
+
 raye-base (1.0.35) resolute; urgency=medium
 
   * Raye 2.5: right-click a plugin's .reg file (a licence, its folder) ›

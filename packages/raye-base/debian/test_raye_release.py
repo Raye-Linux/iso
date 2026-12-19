@@ -554,13 +554,15 @@ def test_system_postinst_starts_the_upgrade_guard_on_demand_once(tmp_path):
     proc, log = run(script, bin_dir, tmp_path, "configure", "")
     assert proc.returncode == 0, proc.stderr
     # apt-daily-upgrade.service brings it along for each run
-    helper = [l for l in log if l.startswith("deb-systemd-helper")]
+    helper = [l for l in log if l.startswith("deb-systemd-helper") and "raye-min-free" not in l]
     assert helper == ["deb-systemd-helper disable unattended-upgrades.service"]
+    # the unit raye-system no longer ships is forgotten at each configure
+    assert "deb-systemd-helper purge raye-min-free.service" in log
     assert (tmp_path / "root/var/lib/raye-system/upgrade-guard-on-demand").exists()
     # an upgrade leaves alone a guard someone turned back on
     proc, log = run(script, bin_dir, tmp_path, "configure", "0.1")
     assert proc.returncode == 0, proc.stderr
-    assert not any(l.startswith("deb-systemd-helper") for l in log)
+    assert not any(l.startswith("deb-systemd-helper") and "raye-min-free" not in l for l in log)
 
 
 def test_system_postinst_sets_up_the_firewall(tmp_path):
@@ -940,3 +942,13 @@ def test_the_release_files_say_the_release():
     drift = [p for p in rn.run(tool.parent.parent, stream=out) if "packages/raye-base" in str(p)]
     assert drift == [], out.getvalue()
     assert f'PRETTY_NAME="Raye Linux {full}"' in (HERE.parent / "release/os-release").read_text()
+
+
+def test_desktop_brings_the_community_app_the_taskbar_pins():
+    """The taskbar pins raye-community.desktop by default: a Suggests left it
+    uninstalled and the pin showed a blank icon. Depends, since the image is
+    built without Recommends."""
+    text = (TOP / "debian/control").read_text()
+    para = [p for p in control_paragraphs(text) if "Package: raye-desktop" in p][0]
+    assert "raye-community" in depends_of(para)
+    assert "raye-community" not in depends_of(para, "Suggests")

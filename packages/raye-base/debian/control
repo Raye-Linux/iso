@@ -62,7 +62,7 @@ Description: Raye Linux base system
 
 Package: raye-desktop
 Architecture: all
-Depends: raye-system (>= ${source:Version}), raye-theme,
+Depends: raye-system (>= ${source:Version}), raye-theme, raye-community,
          raye-style, raye-icon-theme, raye-cursor-theme, raye-sound-theme,
          papirus-icon-theme, sound-theme-freedesktop,
          raye-first-run,
@@ -141,7 +141,6 @@ Depends: raye-system (>= ${source:Version}), raye-theme,
 #        raye-killer-helper,
          spice-vdagent, open-vm-tools-desktop, virtualbox-guest-x11,
          ${misc:Depends}
-Suggests: raye-community
 Description: Raye Linux desktop
  The Plasma desktop as Raye Linux ships it, with the everyday apps,
  printing, audio and Bluetooth. Nothing else.
@@ -165,7 +164,8 @@ Provides: libgdk-pixbuf2.0-0 (= 2.44.5)
 Description: Raye Linux games and Windows apps
  Raye's layer for Windows programs, with the kernel's ntsync for games,
  GameMode to give games the whole machine while they run, MangoHud for
- the frame rate overlay, gamescope for upscaling. Steam
+ the frame rate overlay, gamescope for upscaling (raye-stretch plays a
+ low resolution stretched and smooth). Steam
  and the game launchers are offered in the Store, they come with their
  own licence.
 

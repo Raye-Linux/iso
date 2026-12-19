@@ -19,6 +19,14 @@ the same line Settings > Performance options draws):
     first preparation of the Windows space, wait until the PC has settled
     instead of running in the first minutes (drop-ins written by the
     generator, nothing on disk).
+  - at every start: Firefox gets lighter defaults (fewer content
+    processes, none started ahead, tabs unloaded when memory runs low),
+    written to /run and read through /etc/firefox/defaults/pref. They are
+    defaults: about:config still changes them.
+  - below 2560 MiB (1 and 2 GB PCs), at every start: the kernel may evict
+    pages used in the last second again (raye-mglru.conf's min_ttl_ms off,
+    through /run/tmpfiles.d). On a 1 GB PC the rule made kswapd kill the
+    desktop with most of the zram still free; without it nothing was killed.
 
 On a PC with more memory nothing happens at all.
 """
@@ -44,6 +52,33 @@ USER_DROPINS = {
     # creates the Windows space (a Wine prefix) 2 min after sign-in otherwise
     "raye-windows-prepare.timer": "[Timer]\nOnStartupSec=\nOnStartupSec=20min\n",
 }
+
+# Firefox's defaults on a PC with little memory (read by Firefox through
+# etc/firefox/defaults/pref/raye-low-memory.js, a link to this file in /run)
+FIREFOX_FILE = "firefox-low-memory.js"
+RUN_DIR = "/run/raye"
+FIREFOX_LOW = (
+    # web content processes: 8 by default; site isolation still applies
+    ("dom.ipc.processCount", "4"),
+    # no spare content process kept ready for the next tab
+    ("dom.ipc.processPrelaunch.enabled", "false"),
+    # tabs left alone are unloaded when memory runs low, reloaded on click
+    ("browser.tabs.unloadOnLowMemory", "true"),
+    # the memory cache: 32 MB instead of a share of the RAM
+    ("browser.cache.memory.capacity", "32768"),
+    # no pages or connections opened ahead of a click
+    ("network.prefetch-next", "false"),
+    ("network.predictor.enabled", "false"),
+    ("browser.urlbar.speculativeConnect.enabled", "false"),
+)
+
+# 1 and 2 GB PCs: raye-mglru.conf's "never evict the last second" is
+# switched off for the start, by a file of the same name in /run/tmpfiles.d
+VERY_LOW_MEMORY_KIB = 2560 * 1024
+TMPFILES_DIR = "/run/tmpfiles.d"
+MGLRU_FILE = "raye-mglru.conf"
+MGLRU_OFF = ("# raye-light-mode: %d MiB of memory, kswapd must not kill to keep the last second\n"
+             "w /sys/kernel/mm/lru_gen/min_ttl_ms - - - - 0\n")
 
 # every visual effect off, as Settings writes them (settings
 # src/backends/performance.cpp, setMode("auto") on a slow PC)
@@ -134,8 +169,34 @@ def language(env):
 
 
 # ------------------------------------------------------------ generator
-def generate(kind, normal_dir, kib):
+def firefox_prefs(kib):
+    """The text of FIREFOX_FILE: lighter defaults, or none at all."""
+    head = "// raye-light-mode, written at every start: %d MiB of memory\n" % (kib // 1024)
+    if not is_low(kib):
+        return head + "// Firefox's own defaults on this PC\n"
+    return head + "".join('pref("%s", %s);\n' % pair for pair in FIREFOX_LOW)
+
+
+def write_firefox(run_dir, kib):
+    folder = pathlib.Path(run_dir)
+    folder.mkdir(parents=True, exist_ok=True)
+    folder.joinpath(FIREFOX_FILE).write_text(firefox_prefs(kib), encoding="utf-8")
+
+
+def generate(kind, normal_dir, kib, run_dir=RUN_DIR, tmpfiles_dir=TMPFILES_DIR):
     """Writes the drop-ins of a slow PC; returns the units it wrote for."""
+    if kind == "system" and kib:
+        try:
+            write_firefox(run_dir, kib)
+        except OSError:
+            pass
+        if kib < VERY_LOW_MEMORY_KIB:
+            try:
+                folder = pathlib.Path(tmpfiles_dir)
+                folder.mkdir(parents=True, exist_ok=True)
+                folder.joinpath(MGLRU_FILE).write_text(MGLRU_OFF % (kib // 1024), encoding="ascii")
+            except OSError:
+                pass
     if not is_low(kib):
         return []
     dropins = USER_DROPINS if kind == "user" else SYSTEM_DROPINS

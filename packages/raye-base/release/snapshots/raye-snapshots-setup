@@ -9,7 +9,7 @@
 set -eu
 
 root=${RAYE_SNAPSHOTS_ROOT:-}
-stamp=$root/var/lib/raye/snapshots-v3
+stamp=$root/var/lib/raye/snapshots-v4
 
 [ -n "$root" ] || [ "$(findmnt -no FSTYPE /)" = btrfs ] || exit 0
 grep -qs 'boot=casper' "$root/proc/cmdline" && exit 0
@@ -21,14 +21,18 @@ fi
 # Restore points are for the system: /home, logs and caches are other
 # subvolumes and never go back. No quota groups: they slow btrfs down for
 # little. Without them snapper skips SPACE_LIMIT, so only FREE_LIMIT
-# (keep a fifth of the disk free) caps the space points take.
+# (keep a fifth of the disk free) caps the space points take. No file
+# comparisons: snapper diffing every pre/post pair after an update, and
+# again at cleanup to find empty ones, took 32 s of CPU and 3.3 GB of
+# memory 10 minutes after a start (measured 2026-12-18); NUMBER_LIMIT caps
+# the pairs anyway.
 snapper --no-dbus -c root set-config \
     NUMBER_CLEANUP=yes NUMBER_MIN_AGE=1800 \
     NUMBER_LIMIT=2-6 NUMBER_LIMIT_IMPORTANT=2-4 \
     TIMELINE_CREATE=no TIMELINE_CLEANUP=yes TIMELINE_MIN_AGE=1800 \
     TIMELINE_LIMIT_HOURLY=0 TIMELINE_LIMIT_DAILY=2 TIMELINE_LIMIT_WEEKLY=0 \
     TIMELINE_LIMIT_MONTHLY=0 TIMELINE_LIMIT_YEARLY=0 \
-    EMPTY_PRE_POST_CLEANUP=yes EMPTY_PRE_POST_MIN_AGE=1800 \
+    EMPTY_PRE_POST_CLEANUP=no BACKGROUND_COMPARISON=no \
     FREE_LIMIT=0.2
 
 # Raye Update makes one pair for a whole install: let it turn off the
@@ -47,7 +51,7 @@ fi
 # a snapperd started before this script keeps the list it read then (empty):
 # have it read the new config
 if [ -z "$root" ]; then
-    systemctl try-restart snapperd.service 2>/dev/null || true
+    systemctl --no-block try-restart snapperd.service 2>/dev/null || true
 fi
 
 mkdir -p "$(dirname "$stamp")"

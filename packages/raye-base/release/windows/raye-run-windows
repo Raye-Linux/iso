@@ -400,7 +400,7 @@ needs_update() {
 
 # find a profile whose patterns match the file name; a Start entry runs
 # in a space named after its profile, so it gets the same settings
-profile="" pname="" verbs="" env="" native="" title="" opens="" files="" game="" launcher="" regdefaults="" striptoolbar="" toolbarlabel=""
+profile="" pname="" verbs="" env="" native="" title="" opens="" files="" game="" launcher="" regdefaults="" striptoolbar="" toolbarlabel="" companion=""
 [ -n "$space" ] && [ -f "$profiles/$space.profile" ] && profile=$profiles/$space.profile
 [ -n "$file" ] && [ -z "$space" ] &&
 for p in "$profiles"/*.profile; do
@@ -483,6 +483,7 @@ if [ -n "$profile" ]; then
     regdefaults=$(sed -n 's/^regdefaults="\(.*\)"$/\1/p' "$profile")
     striptoolbar=$(sed -n 's/^striptoolbar="\(.*\)"$/\1/p' "$profile")
     toolbarlabel=$(sed -n 's/^toolbarlabel="\(.*\)"$/\1/p' "$profile")
+    companion=$(sed -n 's/^companion="\([A-Za-z0-9_.-]*\.exe\)"$/\1/p' "$profile")
 fi
 
 # a game its own publisher keeps off this system: say so before anything
@@ -887,6 +888,11 @@ if [ -n "$target" ]; then
             fi ;;
     esac
     mark_game
+    # a Wine program the profile runs beside this one, such as TikTok LIVE
+    # Studio's list of the desktop's windows; it ends on its own after it
+    if [ -n "$companion" ]; then
+        (wine "$companion" </dev/null >/dev/null 2>&1 &)
+    fi
     # shellcheck disable=SC2086  # a shortcut's arguments, one per word
     exec wine "$target" $targs
 fi

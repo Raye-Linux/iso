@@ -31,7 +31,7 @@ sys.path.insert(0, str(SUITES_DIR))
 import common  # noqa: E402
 
 FORMAT = 2
-SUITES = ("boot", "memory", "disk", "launch", "latency", "throughput", "io", "underload", "games")
+SUITES = ("boot", "memory", "mem_bw", "disk", "launch", "latency", "throughput", "io", "underload", "games")
 DEFAULT = ("boot", "memory", "disk", "launch")
 PACKAGES = ("raye-system", "raye-desktop", "systemd", "plasma-workspace", "kwin-wayland",
             "kwin-common", "libgl1-mesa-dri", "mesa-vulkan-drivers")
@@ -105,7 +105,65 @@ def power_state(root="/sys/class/power_supply"):
     return None
 
 
+def parse_active_bracket(text):
+    """Return the active [token] from sysfs files like queue/scheduler or debug/sched/preempt."""
+    m = re.search(r"\[([^\]]+)\]", text or "")
+    return m.group(1) if m else None
+
+
+def active_scheduler():
+    if _read("/sys/kernel/sched_ext/state").strip() == "enabled":
+        ops = _read("/sys/kernel/sched_ext/root/ops").strip()
+        return f"scx:{ops}" if ops else "scx"
+    if _read("/proc/sys/kernel/sched_bore").strip() == "1":
+        return "bore"
+    return "eevdf"
+
+
+def root_io_scheduler():
+    src = common.run(["findmnt", "-n", "-o", "SOURCE", "/"], timeout=10)
+    if not src or src.returncode != 0:
+        return None
+    dev = src.stdout.strip().split("[")[0]
+    res = common.run(["lsblk", "-s", "-n", "-o", "KNAME,TYPE", dev], timeout=10)
+    if not res or res.returncode != 0:
+        return None
+    for line in res.stdout.splitlines():
+        parts = line.split()
+        if len(parts) == 2 and parts[1] == "disk":
+            return parse_active_bracket(_read(f"/sys/block/{parts[0]}/queue/scheduler"))
+    return None
+
+
+def apt_variants():
+    if not common.have("apt-config"):
+        return None
+    res = common.run(["apt-config", "dump", "APT::Architecture-Variants"], timeout=10)
+    if not res or res.returncode != 0:
+        return None
+    m = re.search(r'APT::Architecture-Variants\s+"([^"]+)"', res.stdout)
+    return m.group(1) if m else None
+
+
+def active_preempt(cmdline):
+    p = parse_active_bracket(_read("/sys/kernel/debug/sched/preempt"))
+    if p:
+        return p
+    m = re.search(r"\bpreempt=(none|voluntary|full|lazy)\b", cmdline or "")
+    if m:
+        return m.group(1)
+    cfg = _read(f"/boot/config-{platform.release()}")
+    for flag, name in (("CONFIG_PREEMPT_LAZY=y", "lazy"),
+                       ("CONFIG_PREEMPT=y", "full"),
+                       ("CONFIG_PREEMPT_VOLUNTARY=y", "voluntary"),
+                       ("CONFIG_PREEMPT_NONE=y", "none")):
+        if flag in cfg:
+            return name
+    return None
+
+
 def fingerprint():
+    cmdline = _read("/proc/cmdline").strip()
     fp = {
         "os": parse_os_release(_read("/etc/os-release")),
         "cpu": parse_cpu_model(_read("/proc/cpuinfo")),
@@ -115,9 +173,25 @@ def fingerprint():
         "gpu": [],
         "kernel": platform.release(),
         "kernel_build": platform.version(),
-        "cmdline": _read("/proc/cmdline").strip(),
+        "cmdline": cmdline,
         "governor": _read("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor").strip() or None,
         "epp": _read("/sys/devices/system/cpu/cpu0/cpufreq/energy_performance_preference").strip() or None,
+        "scheduler": active_scheduler(),
+        "preempt": active_preempt(cmdline),
+        "io_scheduler": root_io_scheduler(),
+        "apt_variants": apt_variants(),
+        "zram_algo": parse_active_bracket(_read("/sys/block/zram0/comp_algorithm")),
+        "sysctls": {
+            k: _read(f"/proc/sys/{k.replace('.', '/')}").strip() or None
+            for k in (
+                "vm.swappiness",
+                "vm.dirty_bytes",
+                "vm.dirty_background_bytes",
+                "vm.vfs_cache_pressure",
+                "kernel.nmi_watchdog",
+                "net.ipv4.tcp_congestion_control",
+            )
+        },
         "on_mains": power_state(),
         "virtual": None,
         "packages": {},

@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Exec=/usr/libexec/raye-vm-only /usr/bin/vmware-user-suid-wrapper
+Name=VMware User Agent
+NoDisplay=true
+X-KDE-autostart-phase=1

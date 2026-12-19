@@ -1,0 +1,14 @@
+[Unit]
+Description=Set CPU energy performance preference on AC power
+Documentation=https://github.com/Raye-Linux/handbook
+After=power-profiles-daemon.service
+ConditionPathExistsGlob=/sys/devices/system/cpu/cpu*/cpufreq/energy_performance_preference
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/raye-power-tune epp
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=graphical.target

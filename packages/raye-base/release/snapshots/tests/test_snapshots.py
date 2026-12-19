@@ -53,12 +53,14 @@ class Setup(Base):
         config = next(c for c in calls if "set-config" in c)
         for word in ("TIMELINE_CREATE=no", "TIMELINE_LIMIT_HOURLY=0", "FREE_LIMIT=0.2",
                      "NUMBER_LIMIT=2-6", "NUMBER_LIMIT_IMPORTANT=2-4",
-                     "TIMELINE_LIMIT_DAILY=2", "EMPTY_PRE_POST_CLEANUP=yes"):
+                     "TIMELINE_LIMIT_DAILY=2", "EMPTY_PRE_POST_CLEANUP=no",
+                     "BACKGROUND_COMPARISON=no"):
             self.assertIn(word, config.split())
         self.assertFalse(any("create-config" in c for c in calls))
         # without quota groups snapper skips it: it would only mislead
         self.assertFalse([w for w in config.split() if w.startswith("SPACE_LIMIT=")])
-        self.assertTrue((self.root / "var/lib/raye/snapshots-v3").exists())
+        # v4: PCs set up by v3 compare every pre/post pair; they run it again
+        self.assertTrue((self.root / "var/lib/raye/snapshots-v4").exists())
 
     def test_creates_the_config_when_missing(self):
         (self.root / "etc/snapper/configs/root").unlink()
@@ -136,7 +138,10 @@ class FirstBootOrder(unittest.TestCase):
 
     def test_a_snapperd_already_running_reads_the_new_config(self):
         script = SETUP.read_text()
-        self.assertIn("systemctl try-restart snapperd.service", script)
+        # --no-block: this unit runs Before=snapperd.service, so a restart
+        # job that waits would wait for this very unit (apt hung for good
+        # during an upgrade, 2026-12-18: the apt hook keeps snapperd up)
+        self.assertIn("systemctl --no-block try-restart snapperd.service", script)
 
 
 if __name__ == "__main__":

@@ -407,6 +407,13 @@ ubuntu_kernel_pkgs() {
 # what boots next); a failure leaves everything as it was.
 retire_ubuntu() {
     case "$(uname -r)" in *-raye) ;; *) return 1 ;; esac
+    # without the key in the MOK, Secure Boot turned on later would refuse
+    # the Raye kernel ("bad shim lock signature"): Ubuntu's signed kernel
+    # stays as the one that still starts
+    enrolled || {
+        note "the Raye key is not enrolled: Ubuntu's kernel stays"
+        return 1
+    }
     [ -e "$R/var/lib/dpkg/info/linux-image-$(uname -r).list" ] || {
         note "the running kernel is not a package: Ubuntu's kernel stays"
         return 1

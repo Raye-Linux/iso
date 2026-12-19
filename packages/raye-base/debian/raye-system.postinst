@@ -25,9 +25,30 @@ if [ "$1" = configure ]; then
         : > "$DPKG_ROOT$GUARD_ON_DEMAND"
     fi
 
+    # raye-min-free (up to 1.0.37) lowered the kernel's free reserve at each
+    # start; its unit is gone: forget that it was enabled. The kernel's own
+    # value, min_ttl_ms 0 and the new watermarks apply from the next start.
+    if command -v deb-systemd-helper >/dev/null 2>&1; then
+        deb-systemd-helper purge raye-min-free.service >/dev/null 2>&1 || true
+    fi
+
+    # the sound chip stays powered (00-raye-hda-power.conf): a running PC gets
+    # it now, not at the next start. Never in a chroot (an image build): its
+    # /sys is the host's.
+    hda=/sys/module/snd_hda_intel/parameters/power_save
+    if [ -z "$DPKG_ROOT" ] && [ -w "$hda" ] && [ "$(stat -c %d:%i / 2>/dev/null)" = "$(stat -c %d:%i /proc/1/root/. 2>/dev/null)" ]; then
+        grep -qs "^[[:space:]]*options[[:space:]]\+snd[_-]hda[_-]intel.*power_save" /etc/modprobe.d/*.conf ||
+            echo 0 > "$hda" 2>/dev/null || true
+    fi
+
     # older installs name one server per line in ubuntu.sources
     if [ -x "$DPKG_ROOT/usr/libexec/raye-ubuntu-mirrors" ]; then
         "$DPKG_ROOT/usr/libexec/raye-ubuntu-mirrors"
+    fi
+
+    # amd64v3 is opt-in: apply keeps only an opted-in or already switched PC (skips image chroots)
+    if [ -z "$DPKG_ROOT" ] && [ -x /usr/libexec/raye-apt-v3 ]; then
+        /usr/libexec/raye-apt-v3 apply || true
     fi
 
     # A file this version no longer replaces gets its stock one back.
@@ -141,5 +162,19 @@ if [ "$1" = configure ] &&
 fi
 
 #DEBHELPER#
+
+# raye-ac-epp.service is wanted by graphical.target since it orders after
+# power-profiles-daemon (itself after multi-user.target): the 1.0.41-1.0.42
+# multi-user.target link made a cycle and systemd dropped it at each start.
+# debhelper adds no new link on an upgrade, so the link moves here.
+epp_old=$DPKG_ROOT/etc/systemd/system/multi-user.target.wants/raye-ac-epp.service
+epp_new=$DPKG_ROOT/etc/systemd/system/graphical.target.wants/raye-ac-epp.service
+if [ "$1" = configure ] && { [ -L "$epp_old" ] || [ -e "$epp_old" ]; }; then
+    rm -f "$epp_old"
+    if [ ! -L "$epp_new" ] && [ ! -e "$epp_new" ]; then
+        mkdir -p "${epp_new%/*}"
+        ln -s /usr/lib/systemd/system/raye-ac-epp.service "$epp_new"
+    fi
+fi
 
 exit 0

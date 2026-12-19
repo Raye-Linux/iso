@@ -81,7 +81,12 @@ else
 	}
 	want vm.swappiness 150
 	want vm.page-cluster 0
+	want vm.dirty_bytes 268435456
+	want vm.dirty_background_bytes 67108864
+	want vm.dirty_writeback_centisecs 1500
+	want vm.vfs_cache_pressure 50
 	want kernel.split_lock_mitigate 0
+	want kernel.nmi_watchdog 0
 	want net.core.default_qdisc fq
 	want net.ipv4.tcp_congestion_control bbr
 	want kernel.printk '3 4 1 3'
@@ -97,18 +102,17 @@ fi
 # ------------------------------------------------------------------ zram
 zram=$TUNING_DIR/50-raye.conf
 if [ -f "$zram" ] && grep -q '^\[zram0\]' "$zram" \
-	&& grep -qE '^zram-size[[:space:]]*=[[:space:]]*min\(ram, 8192\)' "$zram" \
+	&& grep -qE '^zram-size[[:space:]]*=[[:space:]]*min\(ram \* 2, max\(ram, 6144\), 8192\)' "$zram" \
 	&& grep -qE '^compression-algorithm[[:space:]]*=[[:space:]]*zstd' "$zram"; then
-	pass "50-raye.conf: zram0, up to the size of the RAM and 8 GiB at most, zstd"
+	pass "50-raye.conf: zram0, 2x a small RAM, 6 GiB from 3 to 6 GB, the size of the RAM above, 8 GiB at most, zstd"
 else
-	# min(ram, 8192), not min(ram / 2, 8192). The half-RAM value was the
-	# original one; it was raised deliberately on 2026-11-01 (12e850e,
-	# "perf(raye-base): lighter at idle" -- "zram can grow to the size of the
-	# RAM, 8G at most"), and this check stayed behind for five days because
-	# NOTHING RAN IT. Found on 2026-11-06 by the first run of tools/raye-tests.
-	# If this fires, read 50-raye.conf first: the config is the decision, this
-	# line only follows it.
-	fail "50-raye.conf: zram0 with min(ram, 8192) and zstd expected"
+	# History: min(ram / 2, 8192) at first, min(ram, 8192) from 2026-11-01
+	# (12e850e). On 2026-12-17 (perf-compat) a 1 GB live session already had
+	# 405 MiB of its 888 MiB zram in use two minutes after the desktop came
+	# up; with Setup open the zram was full (743 MiB held in 104 MiB, 7:1)
+	# and the kernel killed plasmashell. Small PCs get twice their RAM. Read 50-raye.conf first: the config is the
+	# decision, this line only follows it.
+	fail "50-raye.conf: zram0 with min(ram * 2, max(ram, 6144), 8192) and zstd expected"
 fi
 
 # ------------------------------------------------------------------ udev
@@ -133,15 +137,18 @@ else
 	body=$(grep -vE '^[[:space:]]*(#|$)' "$iosched")
 	if printf %s "$body" | grep -q 'ATTR{queue/rotational}=="1"' \
 		&& printf %s "$body" | grep -q 'ATTR{queue/scheduler}="bfq"'; then
-		pass "spinning disks get bfq"
+		pass "spinning disks get adios with bfq fallback"
 	else
-		fail "60-raye-iosched.rules: rotational==1 -> scheduler bfq expected"
+		fail "60-raye-iosched.rules: rotational==1 -> adios with bfq fallback expected"
 	fi
-	# SSDs and NVMe keep the kernel's choice (mq-deadline, none)
-	if printf %s "$body" | grep -q 'ATTR{queue/rotational}=="0"'; then
-		fail "60-raye-iosched.rules touches non-rotational disks"
+	# NVMe always uses none (direct multi-queue); SATA/eMMC SSD uses adios with mq-deadline fallback
+	if printf %s "$body" | grep -q 'KERNEL=="nvme\[0-9\]\*n\[0-9\]\*", ATTR{queue/scheduler}="none"' \
+		&& ! printf %s "$body" | grep -q 'nvme.*ATTR{queue/scheduler}="adios"' \
+		&& printf %s "$body" | grep -q 'KERNEL=="sd\[a-z\]\*|mmcblk\[0-9\]\*".*ATTR{queue/scheduler}="adios"' \
+		&& printf %s "$body" | grep -q 'ATTR{queue/scheduler}="mq-deadline"'; then
+		pass "NVMe gets none; SATA/eMMC SSDs get adios (with mq-deadline fallback)"
 	else
-		pass "SSDs and NVMe keep the kernel's scheduler"
+		fail "60-raye-iosched.rules: NVMe=none and SATA/SSD=adios (fallback mq-deadline) expected"
 	fi
 	printf %s "$body" | grep -q 'ACTION=="add|change"' \
 		&& pass "rule runs on add and change" \
@@ -153,10 +160,10 @@ mglru=$TUNING_DIR/raye-mglru.conf
 if [ ! -f "$mglru" ]; then
 	fail "raye-mglru.conf is missing"
 else
-	if grep -qE '^w-?[[:space:]]+/sys/kernel/mm/lru_gen/min_ttl_ms[[:space:]]+-[[:space:]]+-[[:space:]]+-[[:space:]]+-[[:space:]]+1000[[:space:]]*$' "$mglru"; then
-		pass "MGLRU min_ttl_ms = 1000"
+	if grep -qE '^w-?[[:space:]]+/sys/kernel/mm/lru_gen/min_ttl_ms[[:space:]]+-[[:space:]]+-[[:space:]]+-[[:space:]]+-[[:space:]]+0[[:space:]]*$' "$mglru"; then
+		pass "MGLRU min_ttl_ms = 0"
 	else
-		fail "raye-mglru.conf: 'w /sys/kernel/mm/lru_gen/min_ttl_ms - - - - 1000' expected"
+		fail "raye-mglru.conf: 'w /sys/kernel/mm/lru_gen/min_ttl_ms - - - - 0' expected"
 	fi
 	# only ever --dry-run: as root the real run would write /sys
 	if command -v systemd-tmpfiles >/dev/null 2>&1 \

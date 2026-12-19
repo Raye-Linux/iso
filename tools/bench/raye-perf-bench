@@ -1,0 +1,107 @@
+#!/bin/sh
+# Lightweight before-and-after benchmark runner for Raye Linux 3.0 tuning.
+# Wraps raye-bench with preflight checks so every snapshot captures identical
+# CPU, memory, disk, latency, and gaming 1% low measurements.
+#
+# Usage:
+#   ./raye-perf-bench --label before [--out-dir DIR] [--runs 3] [--quick]
+#                     [--with-latency] [--mangohud-dir DIR]
+#   ./raye-perf-bench --compare before.json after.json
+set -eu
+
+here=$(cd "$(dirname "$0")" && pwd)
+bench=$here/raye-bench
+
+usage() {
+    cat >&2 <<'EOF'
+Usage:
+  raye-perf-bench --label NAME [options]
+  raye-perf-bench --compare BEFORE.json AFTER.json
+
+Options:
+  --label NAME          Snapshot name (e.g. raye-before, raye-after, raye-scx)
+  --out-dir DIR         Output directory (default: ~/raye-bench-results)
+  --runs N              Runs per suite (default: 3)
+  --quick               Short smoke run (verify tools without full duration)
+  --with-latency        Include cyclictest wakeup latency suite (needs root/CAP_SYS_NICE)
+  --mangohud-dir DIR    Include all MangoHud *.csv logs in DIR (excluding *_summary.csv)
+  --compare A B         Print side-by-side comparison table for two JSON reports
+EOF
+    exit 2
+}
+
+label=
+out_dir=${HOME:-/tmp}/raye-bench-results
+runs=3
+quick=0
+with_latency=0
+mangohud_dir=
+compare_a=
+compare_b=
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --label) [ $# -ge 2 ] || usage; label=$2; shift ;;
+        --out-dir) [ $# -ge 2 ] || usage; out_dir=$2; shift ;;
+        --runs) [ $# -ge 2 ] || usage; runs=$2; shift ;;
+        --quick) quick=1 ;;
+        --with-latency) with_latency=1 ;;
+        --mangohud-dir) [ $# -ge 2 ] || usage; mangohud_dir=$2; shift ;;
+        --compare) [ $# -ge 3 ] || usage; compare_a=$2; compare_b=$3; shift 2 ;;
+        -h|--help) usage ;;
+        *) usage ;;
+    esac
+    shift
+done
+
+if [ -n "$compare_a" ]; then
+    exec "$bench" --compare "$compare_a" "$compare_b"
+fi
+
+[ -n "$label" ] || { echo "raye-perf-bench: --label is required" >&2; usage; }
+
+mkdir -p "$out_dir"
+out_json="$out_dir/${label}.json"
+
+echo "=== Preflight: $label ==="
+echo "  OS:        $(sed -n 's/^PRETTY_NAME=//p' /etc/os-release 2>/dev/null | tr -d '"')"
+echo "  Kernel:    $(uname -r)"
+echo "  Governor:  $(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor 2>/dev/null || echo unknown) (EPP: $(cat /sys/devices/system/cpu/cpu0/cpufreq/energy_performance_preference 2>/dev/null || echo n/a))"
+if [ -r /sys/kernel/sched_ext/state ] && [ "$(cat /sys/kernel/sched_ext/state)" = "enabled" ]; then
+    echo "  Scheduler: sched_ext ($(cat /sys/kernel/sched_ext/root/ops 2>/dev/null || echo unknown))"
+elif [ -r /proc/sys/kernel/sched_bore ] && [ "$(cat /proc/sys/kernel/sched_bore)" = "1" ]; then
+    echo "  Scheduler: kernel BORE"
+else
+    echo "  Scheduler: kernel EEVDF"
+fi
+if command -v apt-config >/dev/null 2>&1; then
+    echo "  APT arch:  $(apt-config dump APT::Architecture-Variants 2>/dev/null | tr '\n' ' ' || echo baseline)"
+fi
+echo "  Load avg:  $(cat /proc/loadavg 2>/dev/null || echo unknown)"
+echo "  Output:    $out_json"
+echo
+
+suites="memory,disk,throughput,mem_bw,io"
+[ "$with_latency" -eq 1 ] && suites="${suites},latency"
+
+set -- --suites "$suites" --runs "$runs" --out "$out_json" --text
+[ "$quick" -eq 1 ] && set -- "$@" --quick
+
+if [ -n "$mangohud_dir" ]; then
+    found=0
+    for f in "$mangohud_dir"/*.csv; do
+        [ -f "$f" ] || continue
+        case "$f" in *_summary.csv) continue ;; esac
+        set -- "$@" --mangohud-log "$f"
+        found=1
+    done
+    if [ "$found" -eq 1 ]; then
+        # Replace suites arg to include games
+        shift 2
+        set -- --suites "${suites},games" "$@"
+    else
+        echo "raye-perf-bench: warning: no MangoHud CSV logs found in $mangohud_dir" >&2
+    fi
+fi
+
+exec "$bench" "$@"

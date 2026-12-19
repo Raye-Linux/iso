@@ -26,6 +26,7 @@ export HOME=$home XDG_CONFIG_HOME= XDG_STATE_HOME= XDG_RUNTIME_DIR=
 export RAYE_GAME_LIB=$gaming/game-mode.sh RAYE_GAME_PROC=$proc RAYE_GAME_SYS=$sys
 export RAYE_GAME_XDG_RUNTIME=$xrt RAYE_GAME_BUSCTL=$work/bin/busctl RAYE_GAME_SYSTEMCTL=$work/bin/systemctl
 export RAYE_GAME_PPCTL=$work/bin/powerprofilesctl RAYE_GAME_SCX=$work/bin/scx_lavd
+export RAYE_GAME_SCXCTL=$work/bin/scxctl
 export RAYE_GAME_FLATPAK_EXPORTS=$work/exports RAYE_GAME_STEAM_LIBS=$work/steamapps
 export RAYE_GAME_STEAM_PIDFILES=$work/steam.pid
 conf=$home/.config/raye/game-mode.conf
@@ -44,7 +45,18 @@ SH
 cat > "$work/bin/systemctl" <<'SH'
 #!/bin/sh
 echo "systemctl $*" >> "$RAYE_TEST_LOG"
-case "$*" in *is-active*) [ -e "$RAYE_TEST_ACTIVE" ] ;; esac
+case "$*" in
+    *is-active*scx_loader.service*) [ -e "$RAYE_TEST_SCX_LOADER" ] ;;
+    *is-active*) [ -e "$RAYE_TEST_ACTIVE" ] ;;
+esac
+SH
+cat > "$work/bin/scxctl" <<'SH'
+#!/bin/sh
+echo "scxctl $*" >> "$RAYE_TEST_LOG"
+if [ "${1:-}" = get ]; then
+    cat "$RAYE_TEST_SCX_STATE" 2>/dev/null || echo "no scx scheduler running"
+fi
+exit 0
 SH
 cat > "$work/bin/powerprofilesctl" <<'SH'
 #!/bin/sh
@@ -55,6 +67,7 @@ SH
 printf '#!/bin/sh\n' > "$work/bin/scx_lavd"
 chmod +x "$work/bin/"*
 export RAYE_TEST_LOG=$log RAYE_TEST_KWIN=$work/kwin RAYE_TEST_ACTIVE=$work/active
+export RAYE_TEST_SCX_LOADER=$work/scx-loader-active RAYE_TEST_SCX_STATE=$work/scx-state
 export RAYE_TEST_PROFILES=$work/profiles RAYE_TEST_NOGAMEMODE=$work/no-gamemode
 
 nul() { printf '%s\0' "$@"; }
@@ -257,6 +270,13 @@ run_start() { : > "$log"; sh "$gaming/raye-game-start"; }
 run_end() { : > "$log"; sh "$gaming/raye-game-end"; }
 printf 'blur\ncontrast\nraye_windows\n' > "$work/kwin"
 run_start
+# 2026-12-18: scx_lavd made frames late 100x more often than the kernel's
+# scheduler (VM 186): opt-in only, a setting never saved means off
+expect "start: no game scheduler unless asked" hasnt "$log" "raye-game-scheduler"
+run_end
+printf 'blur\ncontrast\nraye_windows\n' > "$work/kwin"
+printf 'scheduler=true\n' > "$conf"
+run_start
 expect "start: blur stops while a game runs" eval '! grep -qx blur "$work/kwin"'
 expect "start: see-through backgrounds stop too" eval '! grep -qx contrast "$work/kwin"'
 expect "start: other effects are left alone" grep -qx raye_windows "$work/kwin"
@@ -268,6 +288,7 @@ expect "end: see-through backgrounds come back" grep -qx contrast "$work/kwin"
 expect "end: the game scheduler stops" has "$log" "systemctl --no-ask-password stop raye-game-scheduler.service"
 expect "end: nothing is left behind" test ! -e "$xrt/raye-game-mode/effects"
 expect "end: Settings no longer says on now" test ! -e "$xrt/raye-game-mode/active"
+rm "$conf"
 
 # the cursor that grows when the mouse moves fast: never in a game
 printf 'shakecursor\nraye_windows\n' > "$work/kwin"
@@ -294,11 +315,12 @@ expect "start: effects kept when you said so" grep -qx blur "$work/kwin"
 expect "start: no game scheduler when you said so" hasnt "$log" "raye-game-scheduler"
 run_end
 expect "end: nothing to stop that was not started" hasnt "$log" "stop raye-game-scheduler"
-rm "$conf"
+printf 'scheduler=true\n' > "$conf"
 rmdir "$sys/kernel/sched_ext"
 run_start
 expect "start: no game scheduler on a kernel without sched_ext" hasnt "$log" "raye-game-scheduler"
 run_end
+rm "$conf"
 mkdir "$sys/kernel/sched_ext"
 printf 'enabled=false\n' > "$conf"
 printf 'blur\n' > "$work/kwin"
@@ -306,6 +328,24 @@ run_start
 expect "start: Game Mode off leaves the desktop alone (gamemoderun by hand)" grep -qx blur "$work/kwin"
 run_end
 rm "$conf"
+
+# scx_loader active: starts scx_lavd gaming mode from BORE and stops back to BORE
+: > "$RAYE_TEST_SCX_LOADER"
+echo "no scx scheduler running" > "$RAYE_TEST_SCX_STATE"
+printf 'scheduler=true\n' > "$conf"
+run_start
+expect "scx_loader: starts lavd in gaming mode from BORE" has "$log" "scxctl start -s lavd -m gaming"
+expect "scx_loader: does not start legacy unit when loader is active" hasnt "$log" "start raye-game-scheduler.service"
+run_end
+expect "scx_loader: stops back to BORE when game ends" has "$log" "scxctl stop"
+
+# scx_loader active with prior bpfland auto: switches to lavd gaming and restores bpfland auto
+echo "running Bpfland in Auto mode" > "$RAYE_TEST_SCX_STATE"
+run_start
+expect "scx_loader: switches active bpfland to lavd gaming" has "$log" "scxctl switch -s lavd -m gaming"
+run_end
+expect "scx_loader: restores prior bpfland auto mode when game ends" has "$log" "scxctl switch -s bpfland -m auto"
+rm -f "$RAYE_TEST_SCX_LOADER" "$RAYE_TEST_SCX_STATE" "$conf"
 
 # ----------------------------------------------------------- power mode
 hold() { : > "$log"; sh "$gaming/raye-game-hold" --check; }
@@ -335,6 +375,24 @@ rm "$conf"
 printf '* balanced:\n\n  power-saver:\n' > "$work/profiles"
 hold
 expect "power: no best performance mode on this PC, nothing held" hasnt "$log" "launch"
+
+# ------------------------------------------------------- cost of a look
+# a look with nothing that could be a game starts no program: every two
+# seconds for a whole session, each grep was a fork and an exec
+rm -f "$proc/mounts" "$work/steam.pid"; rm -rf "$xrt/.flatpak" "$xrt/raye-game-mode/windows"
+printf 'tmpfs /run tmpfs rw 0 0\n' > "$proc/mounts"
+cat > "$work/bin/grep" <<'SH'
+#!/bin/sh
+echo "grep $*" >> "$RAYE_TEST_LOG"
+exec /usr/bin/grep "$@"
+SH
+chmod +x "$work/bin/grep"
+PATH=$work/bin:$PATH watch
+expect "idle look: no grep" hasnt "$log" "grep "
+mkdir -p "$xrt/.flatpak/123"; printf '[Application]\nname=org.quadrahq.Quadra\n' > "$xrt/.flatpak/123/info"
+PATH=$work/bin:$PATH watch
+expect "quadra running: the process search runs" has "$log" "grep -lsa"
+rm -rf "$xrt/.flatpak" "$work/bin/grep" "$proc/mounts"
 
 echo
 if [ "$failures" -eq 0 ]; then echo "all passed"; else echo "$failures failed"; exit 1; fi

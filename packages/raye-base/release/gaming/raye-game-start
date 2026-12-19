@@ -24,9 +24,29 @@ rm -f "$runtime/effects" "$runtime/scheduler"
 # for Settings: "on now"
 : > "$runtime/active"
 
-if [ "$scheduler" = true ] && [ -d "$sys/kernel/sched_ext" ] && [ -x "$scx" ] &&
-   "$systemctl" --no-ask-password start raye-game-scheduler.service 2>/dev/null; then
-    : > "$runtime/scheduler"
+if [ "$scheduler" = true ] && [ -d "$sys/kernel/sched_ext" ]; then
+    if [ -x "$scxctl" ] && "$systemctl" is-active --quiet scx_loader.service 2>/dev/null; then
+        prev=$("$scxctl" get 2>/dev/null || true)
+        case "$prev" in
+            *"no scx scheduler running"*|"")
+                if "$scxctl" start -s "$scheduler_name" -m "$scheduler_mode" >/dev/null 2>&1; then
+                    echo "scx_loader:none" > "$runtime/scheduler"
+                fi ;;
+            running\ *\ in\ *\ mode*)
+                prev_sched=$(printf '%s\n' "$prev" | awk '{print tolower($2)}')
+                prev_mode=$(printf '%s\n' "$prev" | awk '{print tolower($4)}')
+                if "$scxctl" switch -s "$scheduler_name" -m "$scheduler_mode" >/dev/null 2>&1; then
+                    echo "scx_loader:$prev_sched:$prev_mode" > "$runtime/scheduler"
+                fi ;;
+            *)
+                if "$scxctl" switch -s "$scheduler_name" -m "$scheduler_mode" >/dev/null 2>&1; then
+                    echo "scx_loader:none" > "$runtime/scheduler"
+                fi ;;
+        esac
+    elif [ -x "$scx" ] &&
+         "$systemctl" --no-ask-password start raye-game-scheduler.service 2>/dev/null; then
+        echo "systemd" > "$runtime/scheduler"
+    fi
 fi
 
 paused=$cursor_effects

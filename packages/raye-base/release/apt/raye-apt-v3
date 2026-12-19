@@ -1,0 +1,258 @@
+#!/bin/sh
+# Ubuntu's amd64v3 (x86-64-v3) package variant, opt-in only.
+#
+#   raye-apt-v3 apply          keep /etc/apt/apt.conf.d/99enable-amd64v3 in line
+#                              with the opt-in and this CPU (never switches alone)
+#   raye-apt-v3 check          exit 0 if this CPU supports x86-64-v3, 1 otherwise
+#   raye-apt-v3 status         show CPU capability and current APT variant state
+#   raye-apt-v3 enable --yes   opt in (/etc/raye/amd64v3.on) on a capable CPU, and
+#                              add the Raye v3 kernel when the Raye kernel is in use
+#   raye-apt-v3 disable        opt out (/etc/raye/amd64v3.off), remove managed config
+#                              and the v3 kernel packages (the generic kernel stays)
+#
+# A PC switched by an older raye-base (managed config, no marker) stays switched.
+# Never touches a hand-written /etc/apt/apt.conf.d/99enable-amd64v3 that does
+# not carry our managed marker, and never writes into a chroot/image build.
+set -eu
+
+ROOT=${RAYE_APT_V3_ROOT:-}
+CPUINFO=${RAYE_CPUINFO:-/proc/cpuinfo}
+ARCH=${RAYE_ARCH:-$(uname -m)}
+CONF=$ROOT/etc/apt/apt.conf.d/99enable-amd64v3
+OFF=$ROOT/etc/raye/amd64v3.off
+ON=$ROOT/etc/raye/amd64v3.on
+MARKER="Managed by /usr/libexec/raye-apt-v3"
+
+say() { echo "raye-apt-v3: $*" >&2; }
+
+is_chroot_build() {
+    # Explicit test roots bypass the host chroot check.
+    [ -n "$ROOT" ] && return 1
+    [ -n "${DPKG_ROOT:-}" ] && return 0
+    [ -n "${RAYE_APT_V3_ALLOW_CHROOT:-}" ] && return 1
+    if [ -r /proc/1/root/. ]; then
+        r1=$(stat -c %d:%i / 2>/dev/null || true)
+        r2=$(stat -c %d:%i /proc/1/root/. 2>/dev/null || true)
+        [ -n "$r1" ] && [ -n "$r2" ] && [ "$r1" != "$r2" ] && return 0
+    fi
+    return 1
+}
+
+cpu_supports_v3() {
+    if [ "$ARCH" != "x86_64" ] && [ "$ARCH" != "amd64" ]; then
+        [ "${1:-}" = "quiet" ] || say "architecture $ARCH is not x86_64"
+        return 1
+    fi
+    if [ ! -r "$CPUINFO" ]; then
+        [ "${1:-}" = "quiet" ] || say "cannot read $CPUINFO"
+        return 1
+    fi
+    flags=$(sed -n 's/^flags[[:space:]]*:[[:space:]]*//p' "$CPUINFO" | head -n 1)
+    miss=
+    for want in cx16 lahf_lm popcnt sse4_1 sse4_2 ssse3 avx avx2 bmi1 bmi2 f16c fma movbe xsave; do
+        case " $flags " in
+            *" $want "*) ;;
+            *) miss="$miss $want" ;;
+        esac
+    done
+    # Linux exposes LZCNT as "abm" on Intel/AMD x86-64-v3 CPUs; accept "lzcnt" too.
+    case " $flags " in
+        *" abm "*|*" lzcnt "*) ;;
+        *) miss="$miss abm" ;;
+    esac
+    if [ -n "$miss" ]; then
+        [ "${1:-}" = "quiet" ] || say "this processor lacks:$miss"
+        return 1
+    fi
+    return 0
+}
+
+is_managed_conf() {
+    [ -f "$CONF" ] && grep -Fq "$MARKER" "$CONF" 2>/dev/null
+}
+
+remove_managed_conf() {
+    if is_managed_conf; then
+        rm -f "$CONF"
+    fi
+}
+
+write_managed_conf() {
+    if [ -e "$CONF" ] && ! is_managed_conf; then
+        say "leaving custom $CONF untouched"
+        return 0
+    fi
+    mkdir -p "${CONF%/*}"
+    tmp="$CONF.raye-tmp.$$"
+    cat > "$tmp" <<'EOF'
+// Managed by /usr/libexec/raye-apt-v3.
+// Enables Ubuntu x86-64-v3 (amd64v3) packages on capable CPUs.
+// To stay on baseline amd64 packages, run:
+//   sudo /usr/libexec/raye-apt-v3 disable && sudo apt update && sudo apt upgrade
+APT::Architecture-Variants "amd64v3";
+EOF
+    chmod 644 "$tmp"
+    if [ -f "$CONF" ] && cmp -s "$tmp" "$CONF"; then
+        rm -f "$tmp"
+    else
+        mv -f "$tmp" "$CONF"
+    fi
+}
+
+cmd_apply() {
+    if is_chroot_build; then
+        return 0
+    fi
+    if [ -e "$OFF" ]; then
+        remove_managed_conf
+        return 0
+    fi
+    if ! cpu_supports_v3 quiet; then
+        remove_managed_conf
+        return 0
+    fi
+    if [ ! -e "$ON" ] && is_managed_conf; then
+        mkdir -p "${ON%/*}"
+        : > "$ON"
+    fi
+    if [ -e "$ON" ]; then
+        write_managed_conf
+    fi
+}
+
+kernel_step_allowed() {
+    [ -n "${RAYE_APT_V3_KERNEL:-}" ] && return 0
+    [ -z "$ROOT" ] && ! is_chroot_build
+}
+
+installed_pkgs() {
+    dpkg-query -W -f '${Package} ${Status}\n' "$@" 2>/dev/null |
+        awk '$(NF-1) == "ok" && $NF == "installed" { print $1 }'
+}
+
+install_v3_kernel() {
+    all=$(installed_pkgs linux-image-raye 'linux-modules-*-raye')
+    # the Raye kernel is in use: its meta package, or the kernel running now
+    # (its trial boot comes before linux-raye goes in)
+    case ${RAYE_KERNEL_RELEASE:-$(uname -r)} in
+        *-raye) running_raye=yes ;;
+        *) running_raye=no ;;
+    esac
+    if [ "$running_raye" = no ] && ! printf '%s\n' "$all" | grep -qx linux-image-raye; then
+        say "the Raye kernel is not installed: the v3 kernel comes after raye-kernel-setup"
+        return 0
+    fi
+    if ! apt-get update -q >/dev/null 2>&1; then
+        say "the v3 kernel could not be installed: the generic Raye kernel stays in use"
+        return 0
+    fi
+    pkgs=raye-kernel-v3
+    for m in $(printf '%s\n' "$all" | grep -x 'linux-modules-.*-raye'); do
+        n=${m#linux-modules-}
+        n=${n%-raye}
+        case $n in
+            nvidia-*) pkgs="$pkgs raye-kernel-v3-$n" ;;
+            *) if apt-cache show "raye-kernel-v3-modules-$n" >/dev/null 2>&1; then
+                   pkgs="$pkgs raye-kernel-v3-modules-$n"
+               fi ;;
+        esac
+    done
+    say "installing the Raye v3 kernel: $pkgs"
+    # shellcheck disable=SC2086
+    if apt-get install -y $pkgs; then
+        say "the v3 kernel starts at the next restart; the generic kernel stays in the boot menu"
+    else
+        say "the v3 kernel could not be installed: the generic Raye kernel stays in use"
+    fi
+    return 0
+}
+
+remove_v3_kernel() {
+    pkgs=$(installed_pkgs raye-kernel-v3 'raye-kernel-v3-nvidia-*' 'raye-kernel-v3-modules-*' |
+        grep -x 'raye-kernel-v3\(-nvidia-.*\|-modules-.*\)\{0,1\}' || true)
+    [ -n "$pkgs" ] || return 0
+    # shellcheck disable=SC2086
+    apt-get remove -y $pkgs || say "could not remove $pkgs: the generic kernel is still installed"
+    return 0
+}
+
+warn_enable() {
+    cat >&2 <<'EOF'
+raye-apt-v3: amd64v3 packages are built for x86-64-v3 processors only.
+  - After the switch, this disk will not start on a processor without x86-64-v3:
+    keep it in this PC (no move to an older CPU, motherboard or VM CPU model).
+  - The next update downloads about 750 MB and reinstalls about 1500 packages.
+  - With the Raye kernel, the Raye v3 kernel is added and starts first; the
+    generic kernel stays in the boot menu.
+  - "raye-apt-v3 disable" stops new amd64v3 packages; installed ones stay
+    amd64v3 until they are updated.
+EOF
+}
+
+cmd_status() {
+    if cpu_supports_v3 quiet; then
+        v3=yes
+    else
+        v3=no
+    fi
+    if [ -e "$OFF" ]; then
+        optout=yes
+    else
+        optout=no
+    fi
+    if [ -e "$ON" ]; then
+        optin=yes
+    else
+        optin=no
+    fi
+    if [ ! -e "$CONF" ]; then
+        state=disabled
+    elif is_managed_conf; then
+        state=enabled
+    else
+        state=custom
+    fi
+    echo "arch: $ARCH"
+    echo "cpu-v3: $v3"
+    echo "opt-in: $optin"
+    echo "opt-out: $optout"
+    echo "config: $state ($CONF)"
+}
+
+cmd_enable() {
+    cpu_supports_v3 || return 1
+    warn_enable
+    if [ "${1:-}" != "--yes" ]; then
+        say "nothing changed: run 'raye-apt-v3 enable --yes' to switch"
+        return 3
+    fi
+    rm -f "$OFF"
+    mkdir -p "${ON%/*}"
+    : > "$ON"
+    cmd_apply
+    if is_managed_conf && kernel_step_allowed; then
+        install_v3_kernel
+    fi
+}
+
+cmd_disable() {
+    mkdir -p "${OFF%/*}"
+    : > "$OFF"
+    rm -f "$ON"
+    remove_managed_conf
+    if kernel_step_allowed; then
+        remove_v3_kernel
+    fi
+}
+
+case "${1:-apply}" in
+    apply)   cmd_apply ;;
+    check)   cpu_supports_v3 ;;
+    status)  cmd_status ;;
+    enable)  cmd_enable "${2:-}" ;;
+    disable) cmd_disable ;;
+    *)
+        say "usage: raye-apt-v3 apply|check|status|enable --yes|disable"
+        exit 2
+        ;;
+esac

@@ -620,6 +620,27 @@ class RunWindows(unittest.TestCase):
         self.assertIn("reg query ", calls)
         self.assertNotIn("reg add ", calls)
 
+    def test_a_profile_companion_starts_beside_the_program(self):
+        self.profile("tiktok-live-studio", 'name="TikTok LIVE Studio"\nmatch="tiktok*"\n'
+                                           'companion="rayewinshare.exe"\n')
+        self.make_space("tiktok-live-studio")
+        self.run_it("--space", "tiktok-live-studio", "--run", r"C:\TikTok\TikTok LIVE Studio.exe")
+        # it runs in the background, so it may log after the runner is gone
+        for _ in range(50):
+            if "|rayewinshare.exe" in self.log.read_text():
+                break
+            time.sleep(0.1)
+        calls = [l.split("|") for l in self.log.read_text().splitlines()]
+        self.assertIn("rayewinshare.exe", [c[3] for c in calls if len(c) > 3])
+        self.assertIn(r"C:\TikTok\TikTok LIVE Studio.exe", [c[3] for c in calls if len(c) > 3])
+
+    def test_a_companion_that_is_not_a_plain_exe_name_is_ignored(self):
+        self.profile("odd", 'name="Odd"\nmatch="odd*"\ncompanion="../x.exe; rm -rf ~"\n')
+        self.make_space("odd")
+        self.run_it("--space", "odd", "--run", r"C:\odd.exe")
+        time.sleep(0.5)
+        self.assertNotIn("x.exe", self.log.read_text())
+
     def test_profile_strips_fl_system_buttons_from_toolbar_presets(self):
         self.profile("fl-studio", 'name="FL Studio"\nmatch="flstudio*"\n'
                                   'striptoolbar="SysBtnsPanel"\n'

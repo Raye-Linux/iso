@@ -28,6 +28,7 @@ class PluginKind(unittest.TestCase):
 
     def kind(self, name, data=b"MZ"):
         path = self.tmp / name
+        path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
         r = subprocess.run([str(TOOL), str(path)], capture_output=True, text=True, timeout=30)
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -37,6 +38,21 @@ class PluginKind(unittest.TestCase):
         self.assertEqual(self.kind("Cableguys-ShaperBox-3.5.1-setup.exe"), "yes")
         self.assertEqual(self.kind("FabFilter Pro-Q 4 x64 Setup.exe"), "yes")
         self.assertEqual(self.kind("setup-a-o-m-total-bundle.exe"), "yes")
+        self.assertEqual(self.kind("Install_Xfer_OTT_137.exe"), "yes")
+        self.assertEqual(self.kind("DADALIFE_Sausage_Fattener_1.4.1.exe"), "yes")
+        self.assertEqual(self.kind("Antares Auto-Tune bundle.exe"), "yes")
+        self.assertEqual(self.kind("Roland ZENOLOGY Pro v2.0.7.exe"), "yes")
+
+    def test_maker_or_format_in_an_enclosing_folder(self):
+        # unzipped plugin archives often carry a plain Setup.exe or a
+        # companion runtime / licence tool in a subfolder
+        self.assertEqual(self.kind("SoundToys.v5.0.1.Win/Setup.exe"), "yes")
+        self.assertEqual(self.kind("AOM Total Bundle v1.18.9/Runtime/RuntimeSetup.exe"), "yes")
+        self.assertEqual(self.kind("Reaktor 6 Windows/data/OFFLINE/mFileBag/bag/vcredist_x64.exe"), "yes")
+        self.assertEqual(self.kind("FreeSynth_VST3_Win64/Setup.exe"), "yes")
+        # a folder above Downloads never makes a plain setup a plugin
+        self.assertEqual(self.kind("FabFilter/Downloads/ChromeSetup.exe",
+                                   b"MZ$PLUGINSDIR\\nsExec.dll"), "no")
 
     def test_maker_in_the_version_details(self):
         # Cytomic's setup says nothing of itself in its name
@@ -48,6 +64,8 @@ class PluginKind(unittest.TestCase):
         self.assertEqual(self.kind("Native Access.exe"), "yes")
         details = version_details(CompanyName="PACE Anti-Piracy, Inc.", ProductName="iLok License Manager")
         self.assertEqual(self.kind("LicenseSupportInstallerWin64.exe", b"MZ" + details), "yes")
+        self.assertEqual(self.kind("eLicenserControlSetup.exe",
+                                   b"MZ" + version_details(ProductName="eLicenser Control")), "yes")
         self.assertEqual(self.kind("Kontakt 8 Installer.exe"), "yes")
 
     def big(self, name, at):

@@ -6,8 +6,9 @@ raye-base (1.0.44) resolute; urgency=medium
     next update reinstalls about 1500 packages). PCs already switched stay
     switched.
   * With the Raye kernel in use, "raye-apt-v3 enable --yes" also installs
-    the Raye v3 kernel (raye-kernel-v3, plus its NVIDIA modules for the
-    branches installed); the generic kernel stays in the boot menu, and a
+    the Raye v3 kernel (raye-kernel-v3, its NVIDIA modules for the branches
+    installed, and the v3 build of other Raye modules such as broadcom-sta
+    when one exists); the generic kernel stays in the boot menu, and a
     failed kernel install never blocks. "disable" removes those packages.
     The boot-time service never installs a kernel.
 

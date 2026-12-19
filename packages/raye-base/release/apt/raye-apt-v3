@@ -131,19 +131,29 @@ installed_pkgs() {
 }
 
 install_v3_kernel() {
-    all=$(installed_pkgs linux-image-raye 'linux-modules-nvidia-*-raye')
+    all=$(installed_pkgs linux-image-raye 'linux-modules-*-raye')
     if ! printf '%s\n' "$all" | grep -qx linux-image-raye; then
         say "the Raye kernel is not installed: the v3 kernel comes after raye-kernel-setup"
         return 0
     fi
+    if ! apt-get update -q >/dev/null 2>&1; then
+        say "the v3 kernel could not be installed: the generic Raye kernel stays in use"
+        return 0
+    fi
     pkgs=raye-kernel-v3
-    for m in $(printf '%s\n' "$all" | grep -x 'linux-modules-nvidia-.*-raye'); do
-        b=${m#linux-modules-nvidia-}
-        pkgs="$pkgs raye-kernel-v3-nvidia-${b%-raye}"
+    for m in $(printf '%s\n' "$all" | grep -x 'linux-modules-.*-raye'); do
+        n=${m#linux-modules-}
+        n=${n%-raye}
+        case $n in
+            nvidia-*) pkgs="$pkgs raye-kernel-v3-$n" ;;
+            *) if apt-cache show "raye-kernel-v3-modules-$n" >/dev/null 2>&1; then
+                   pkgs="$pkgs raye-kernel-v3-modules-$n"
+               fi ;;
+        esac
     done
     say "installing the Raye v3 kernel: $pkgs"
     # shellcheck disable=SC2086
-    if apt-get update -q >/dev/null 2>&1 && apt-get install -y $pkgs; then
+    if apt-get install -y $pkgs; then
         say "the v3 kernel starts at the next restart; the generic kernel stays in the boot menu"
     else
         say "the v3 kernel could not be installed: the generic Raye kernel stays in use"
@@ -152,7 +162,8 @@ install_v3_kernel() {
 }
 
 remove_v3_kernel() {
-    pkgs=$(installed_pkgs raye-kernel-v3 'raye-kernel-v3-nvidia-*' | grep -x 'raye-kernel-v3\(-nvidia-.*\)\{0,1\}' || true)
+    pkgs=$(installed_pkgs raye-kernel-v3 'raye-kernel-v3-nvidia-*' 'raye-kernel-v3-modules-*' |
+        grep -x 'raye-kernel-v3\(-nvidia-.*\|-modules-.*\)\{0,1\}' || true)
     [ -n "$pkgs" ] || return 0
     # shellcheck disable=SC2086
     apt-get remove -y $pkgs || say "could not remove $pkgs: the generic kernel is still installed"

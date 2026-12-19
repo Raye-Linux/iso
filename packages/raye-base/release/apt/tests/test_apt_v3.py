@@ -237,3 +237,74 @@ def test_disable_clears_the_opt_in(tmp_path):
 def test_postrm_removes_the_opt_in_marker():
     postrm = (HERE.parents[2] / "debian" / "raye-system.postrm").read_text()
     assert "etc/raye/amd64v3.on" in postrm
+
+
+def stub_tools(tmp_path, installed):
+    """Fake dpkg-query/apt-get: `installed` lists the packages dpkg reports as installed."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir(exist_ok=True)
+    log = tmp_path / "apt.log"
+    (bin_dir / "dpkg-query").write_text(
+        "#!/bin/sh\n"
+        "for p in " + " ".join(installed) + "; do\n"
+        '  printf "%s install ok installed\\n" "$p"\n'
+        "done\n"
+    )
+    (bin_dir / "apt-get").write_text(f'#!/bin/sh\necho "$*" >> {log}\nexit ${{APT_RC:-0}}\n')
+    for f in ("dpkg-query", "apt-get"):
+        (bin_dir / f).chmod(0o755)
+    env = {
+        "PATH": f"{bin_dir}:" + os.environ.get("PATH", "/usr/bin:/bin"),
+        "RAYE_APT_V3_KERNEL": "1",
+    }
+    return env, log
+
+
+def test_enable_installs_the_v3_kernel_with_the_raye_kernel(tmp_path):
+    env, log = stub_tools(tmp_path, ["linux-image-raye", "linux-modules-nvidia-580-open-raye"])
+    proc, _ = run_v3(tmp_path, "enable", "--yes", flags=V3_FLAGS, extra_env=env)
+    assert proc.returncode == 0, proc.stderr
+    lines = log.read_text().splitlines()
+    assert any(l.startswith("install") and "raye-kernel-v3 " in l + " " and
+               "raye-kernel-v3-nvidia-580-open" in l for l in lines), lines
+
+
+def test_enable_skips_the_kernel_without_the_raye_kernel(tmp_path):
+    env, log = stub_tools(tmp_path, [])
+    proc, root = run_v3(tmp_path, "enable", "--yes", flags=V3_FLAGS, extra_env=env)
+    assert proc.returncode == 0, proc.stderr
+    assert (root / "etc/apt/apt.conf.d/99enable-amd64v3").exists()
+    assert not log.exists() or "install" not in log.read_text()
+
+
+def test_enable_keeps_amd64v3_when_the_kernel_install_fails(tmp_path):
+    env, log = stub_tools(tmp_path, ["linux-image-raye"])
+    env["APT_RC"] = "100"
+    proc, root = run_v3(tmp_path, "enable", "--yes", flags=V3_FLAGS, extra_env=env)
+    assert proc.returncode == 0, proc.stderr
+    assert "generic" in proc.stderr
+    assert (root / "etc/apt/apt.conf.d/99enable-amd64v3").exists()
+
+
+def test_apply_never_installs_a_kernel(tmp_path):
+    env, log = stub_tools(tmp_path, ["linux-image-raye"])
+    proc, _ = run_v3(tmp_path, "enable", "--yes", flags=V3_FLAGS, extra_env=env)
+    log.unlink()
+    proc, _ = run_v3(tmp_path, "apply", flags=V3_FLAGS, extra_env=env)
+    assert proc.returncode == 0
+    assert not log.exists()
+
+
+def test_disable_removes_only_installed_v3_kernel_packages(tmp_path):
+    env, log = stub_tools(tmp_path, ["linux-image-raye", "raye-kernel-v3", "raye-kernel-v3-nvidia-580-open"])
+    proc, _ = run_v3(tmp_path, "disable", flags=V3_FLAGS, extra_env=env)
+    assert proc.returncode == 0, proc.stderr
+    text = log.read_text()
+    assert "remove" in text and "raye-kernel-v3 " in text and "raye-kernel-v3-nvidia-580-open" in text
+
+
+def test_disable_without_v3_kernel_runs_no_apt(tmp_path):
+    env, log = stub_tools(tmp_path, ["linux-image-raye"])
+    proc, _ = run_v3(tmp_path, "disable", flags=V3_FLAGS, extra_env=env)
+    assert proc.returncode == 0
+    assert not log.exists()

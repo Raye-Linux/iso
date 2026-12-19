@@ -5,6 +5,11 @@ raye-base (1.0.44) resolute; urgency=medium
     after a warning (the disk then needs an x86-64-v3 processor, and the
     next update reinstalls about 1500 packages). PCs already switched stay
     switched.
+  * With the Raye kernel in use, "raye-apt-v3 enable --yes" also installs
+    the Raye v3 kernel (raye-kernel-v3, plus its NVIDIA modules for the
+    branches installed); the generic kernel stays in the boot menu, and a
+    failed kernel install never blocks. "disable" removes those packages.
+    The boot-time service never installs a kernel.
 
  -- techoraye <techoraye@users.noreply.github.com>  Sat, 19 Dec 2026 01:44:41 +0000
 

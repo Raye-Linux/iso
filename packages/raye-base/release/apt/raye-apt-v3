@@ -5,8 +5,10 @@
 #                              with the opt-in and this CPU (never switches alone)
 #   raye-apt-v3 check          exit 0 if this CPU supports x86-64-v3, 1 otherwise
 #   raye-apt-v3 status         show CPU capability and current APT variant state
-#   raye-apt-v3 enable --yes   opt in (/etc/raye/amd64v3.on) on a capable CPU
+#   raye-apt-v3 enable --yes   opt in (/etc/raye/amd64v3.on) on a capable CPU, and
+#                              add the Raye v3 kernel when the Raye kernel is in use
 #   raye-apt-v3 disable        opt out (/etc/raye/amd64v3.off), remove managed config
+#                              and the v3 kernel packages (the generic kernel stays)
 #
 # A PC switched by an older raye-base (managed config, no marker) stays switched.
 # Never touches a hand-written /etc/apt/apt.conf.d/99enable-amd64v3 that does
@@ -118,12 +120,53 @@ cmd_apply() {
     fi
 }
 
+kernel_step_allowed() {
+    [ -n "${RAYE_APT_V3_KERNEL:-}" ] && return 0
+    [ -z "$ROOT" ] && ! is_chroot_build
+}
+
+installed_pkgs() {
+    dpkg-query -W -f '${Package} ${Status}\n' "$@" 2>/dev/null |
+        awk '$(NF-1) == "ok" && $NF == "installed" { print $1 }'
+}
+
+install_v3_kernel() {
+    all=$(installed_pkgs linux-image-raye 'linux-modules-nvidia-*-raye')
+    if ! printf '%s\n' "$all" | grep -qx linux-image-raye; then
+        say "the Raye kernel is not installed: the v3 kernel comes after raye-kernel-setup"
+        return 0
+    fi
+    pkgs=raye-kernel-v3
+    for m in $(printf '%s\n' "$all" | grep -x 'linux-modules-nvidia-.*-raye'); do
+        b=${m#linux-modules-nvidia-}
+        pkgs="$pkgs raye-kernel-v3-nvidia-${b%-raye}"
+    done
+    say "installing the Raye v3 kernel: $pkgs"
+    # shellcheck disable=SC2086
+    if apt-get update -q >/dev/null 2>&1 && apt-get install -y $pkgs; then
+        say "the v3 kernel starts at the next restart; the generic kernel stays in the boot menu"
+    else
+        say "the v3 kernel could not be installed: the generic Raye kernel stays in use"
+    fi
+    return 0
+}
+
+remove_v3_kernel() {
+    pkgs=$(installed_pkgs raye-kernel-v3 'raye-kernel-v3-nvidia-*' | grep -x 'raye-kernel-v3\(-nvidia-.*\)\{0,1\}' || true)
+    [ -n "$pkgs" ] || return 0
+    # shellcheck disable=SC2086
+    apt-get remove -y $pkgs || say "could not remove $pkgs: the generic kernel is still installed"
+    return 0
+}
+
 warn_enable() {
     cat >&2 <<'EOF'
 raye-apt-v3: amd64v3 packages are built for x86-64-v3 processors only.
   - After the switch, this disk will not start on a processor without x86-64-v3:
     keep it in this PC (no move to an older CPU, motherboard or VM CPU model).
   - The next update downloads about 750 MB and reinstalls about 1500 packages.
+  - With the Raye kernel, the Raye v3 kernel is added and starts first; the
+    generic kernel stays in the boot menu.
   - "raye-apt-v3 disable" stops new amd64v3 packages; installed ones stay
     amd64v3 until they are updated.
 EOF
@@ -170,6 +213,9 @@ cmd_enable() {
     mkdir -p "${ON%/*}"
     : > "$ON"
     cmd_apply
+    if is_managed_conf && kernel_step_allowed; then
+        install_v3_kernel
+    fi
 }
 
 cmd_disable() {
@@ -177,6 +223,9 @@ cmd_disable() {
     : > "$OFF"
     rm -f "$ON"
     remove_managed_conf
+    if kernel_step_allowed; then
+        remove_v3_kernel
+    fi
 }
 
 case "${1:-apply}" in

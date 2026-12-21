@@ -279,7 +279,8 @@ build_packages() {
     # own file, and a FAILURE prints the tail of it -- a build that dies has
     # earned the right to be noisy.
     local name buildlog
-    for dir in "$here/packages/raye-base" "$here/packages/raye-firmware-pc" "$src/update"; do
+    # raye-firmware needs its upstream/, which fetch-firmware.sh fills once
+    for dir in "$here/packages/raye-base" "$here/packages/raye-firmware" "$here/packages/raye-firmware-pc" "$src/update"; do
         cp -a "$dir" "$pkgsrc/"
         name=$(basename "$dir")
         buildlog=$WORK/$name.build.log

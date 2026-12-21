@@ -1,0 +1,2 @@
+# ModemManager's condition (raye-with-modem.conf) is checked at each start
+ACTION=="add", SUBSYSTEM=="wwan|usbmisc|tty", KERNEL=="wwan*|cdc-wdm*|ttyUSB*|ttyACM*", TAG+="systemd", ENV{SYSTEMD_WANTS}+="ModemManager.service"

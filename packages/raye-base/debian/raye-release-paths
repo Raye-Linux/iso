@@ -94,6 +94,8 @@ raye-system  release/drivers/80raye-gpu-driver            etc/apt/apt.conf.d/80r
 raye-system  release/drivers/raye-hw-drivers              usr/libexec/raye-hw-drivers
 raye-system  release/drivers/raye-hw-drivers.service      usr/lib/systemd/system/raye-hw-drivers.service  no-start
 raye-system  release/drivers/70-raye-hw-drivers.rules     usr/lib/udev/rules.d/70-raye-hw-drivers.rules
+raye-system  release/network/ModemManager.service.d/raye-with-modem.conf  usr/lib/systemd/system/ModemManager.service.d/raye-with-modem.conf
+raye-system  release/network/72-raye-modem.rules          usr/lib/udev/rules.d/72-raye-modem.rules
 raye-system  release/drivers/raye-modules.index           usr/share/raye/drivers/raye-modules.index
 # Chromebooks: the top row through keyd, which only starts when a config
 # exists, and the Pixelbook's Search key. Nothing happens on other machines.

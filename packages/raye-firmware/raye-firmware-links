@@ -18,10 +18,10 @@ if [ -d "$up" ]; then
         if [ "${1:-}" = remove ] || [ ! -e "$ours/$link" ] ||
            [ -e "$fw/$name" ] || [ -e "$fw/$name.zst" ] || [ -e "$fw/$name.xz" ]; then
             rm -f "$up/$link"
+            ( cd "$up" && rmdir -p "$(dirname "$link")" 2>/dev/null ) || true
             changed=1
         fi
     done
-    find "$up" -mindepth 1 -type d -empty -delete
 fi
 if [ "${1:-}" != remove ] && [ -d "$ours" ]; then
     for link in $(find "$ours" \( -type f -o -type l \) -name '*.zst' -printf '%P\n'); do

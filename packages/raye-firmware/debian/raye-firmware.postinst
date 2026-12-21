@@ -1,9 +1,11 @@
 #!/bin/sh
 set -e
 case $1 in
-    configure|triggered)
-        if [ "$(/usr/libexec/raye-firmware-links)" = changed ] && command -v update-initramfs >/dev/null; then
-            update-initramfs -u
+    configure|triggered|abort-remove)
+        changed=$(/usr/libexec/raye-firmware-links)
+        # an upgrade may bring a new file under the same name
+        if [ -n "$changed" ] || { [ "$1" = configure ] && [ -n "$2" ]; }; then
+            dpkg-trigger --no-await update-initramfs || true
         fi
         ;;
 esac

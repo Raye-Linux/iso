@@ -2,5 +2,6 @@
 set -e
 if [ "$1" = remove ]; then
     /usr/libexec/raye-firmware-links remove >/dev/null
+    dpkg-trigger --no-await update-initramfs || true
 fi
 #DEBHELPER#

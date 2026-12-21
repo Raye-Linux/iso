@@ -627,9 +627,9 @@ fi
 if [ -n "$file" ] && [ -n "$title" ] && command -v raye-windows-titles >/dev/null &&
    [ "$(raye-windows-titles --state "$title" 2>/dev/null)" = blocked ]; then
     rec=$(raye-windows-titles --json "$title" 2>/dev/null)
-    # the catalogue of titles has these two
-    if [ "$ui" = fr ]; then key=why_fr; else key=why_en; fi
-    why=$(printf '%s' "$rec" | python3 -Ic 'import json,sys; print(json.load(sys.stdin).get(sys.argv[1],""))' "$key" 2>/dev/null)
+    # the catalogue of titles spells Portuguese why_pt_br
+    if [ "$ui" = pt ]; then key=why_pt_br; else key=why_$ui; fi
+    why=$(printf '%s' "$rec" | python3 -Ic 'import json,sys; r = json.load(sys.stdin); print(r.get(sys.argv[1]) or r.get("why_en",""))' "$key" 2>/dev/null)
     q="$(printf "$(msg blocked)" "${pname:-$name}") $why"
     close=$(msg close) anyway=$(msg open_anyway)
     # only a click on "Open anyway" goes on; no answer at all means no

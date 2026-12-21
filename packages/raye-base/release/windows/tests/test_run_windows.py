@@ -362,7 +362,7 @@ class RunWindows(unittest.TestCase):
         tool.mkdir(exist_ok=True)
         self.script(tool / "raye-windows-titles",
                     '#!/bin/sh\ncase "$1" in --state) echo %s ;; --json) cat <<\'EOF\'\n'
-                    '{"why_en": "Its publisher keeps it off.", "why_fr": "Son \u00e9diteur le refuse."}\nEOF\n;; esac\n' % state)
+                    '{"why_en": "Its publisher keeps it off.", "why_fr": "Son \u00e9diteur le refuse.", "why_hu": "A kiadoja tiltja.", "why_pt_br": "A editora recusa."}\nEOF\n;; esac\n' % state)
         self.script(tool / "kdialog", '#!/bin/sh\nprintf "%%s\\n" "$@" > "%s"\nexit %d\n'
                     % (self.tmp / "asked", answer))
         return "%s:%s:/usr/bin:/bin" % (tool, self.system)
@@ -376,6 +376,16 @@ class RunWindows(unittest.TestCase):
         self.assertIn("Game can't run on Raye. Its publisher keeps it off.", asked)
         self.assertIn("Open anyway", asked)
         self.assertFalse((self.home / ".local" / "share" / "raye").exists())
+
+    def test_blocked_game_reason_follows_the_language(self):
+        self.profile("game", 'name="Game"\nmatch="gameplayer*"\ntitle="game"\n')
+        self.exe = self.tmp / "GamePlayerInstaller.exe"
+        self.exe.write_bytes(b"MZ")
+        for locale, why in (("hu_HU.UTF-8", "A kiadoja tiltja."), ("pt_PT.UTF-8", "A editora recusa."),
+                            ("de_DE.UTF-8", "Its publisher keeps it off.")):
+            with self.subTest(locale):
+                self.run_it(PATH=self.titles("blocked", 0), LANG=locale)
+                self.assertIn(why, (self.tmp / "asked").read_text())
 
     def test_blocked_game_in_french(self):
         self.profile("game", 'name="Game"\nmatch="gameplayer*"\ntitle="game"\n')

@@ -5,6 +5,13 @@
   <mime-type type="application/x-roblox-place">
     <comment>Roblox place</comment>
     <comment xml:lang="fr">Emplacement Roblox</comment>
+    <comment xml:lang="de">Roblox-Ort</comment>
+    <comment xml:lang="es">Lugar de Roblox</comment>
+    <comment xml:lang="hu">Roblox-hely</comment>
+    <comment xml:lang="it">Luogo Roblox</comment>
+    <comment xml:lang="pt_BR">Lugar do Roblox</comment>
+    <comment xml:lang="ru">Место Roblox</comment>
+    <comment xml:lang="uk">Місце Roblox</comment>
     <alias type="application/x-roblox-rbxl"/>
     <alias type="application/x-roblox-rbxlx"/>
     <glob pattern="*.rbxl"/>
@@ -13,6 +20,13 @@
   <mime-type type="application/x-roblox-model">
     <comment>Roblox model</comment>
     <comment xml:lang="fr">Modèle Roblox</comment>
+    <comment xml:lang="de">Roblox-Modell</comment>
+    <comment xml:lang="es">Modelo de Roblox</comment>
+    <comment xml:lang="hu">Roblox-modell</comment>
+    <comment xml:lang="it">Modello Roblox</comment>
+    <comment xml:lang="pt_BR">Modelo do Roblox</comment>
+    <comment xml:lang="ru">Модель Roblox</comment>
+    <comment xml:lang="uk">Модель Roblox</comment>
     <alias type="application/x-roblox-rbxm"/>
     <alias type="application/x-roblox-rbxmx"/>
     <glob pattern="*.rbxm"/>
@@ -21,17 +35,38 @@
   <mime-type type="application/x-flstudio-project">
     <comment>FL Studio project</comment>
     <comment xml:lang="fr">Projet FL Studio</comment>
+    <comment xml:lang="de">FL-Studio-Projekt</comment>
+    <comment xml:lang="es">Proyecto de FL Studio</comment>
+    <comment xml:lang="hu">FL Studio-projekt</comment>
+    <comment xml:lang="it">Progetto FL Studio</comment>
+    <comment xml:lang="pt_BR">Projeto do FL Studio</comment>
+    <comment xml:lang="ru">Проект FL Studio</comment>
+    <comment xml:lang="uk">Проєкт FL Studio</comment>
     <generic-icon name="audio-x-generic"/>
     <glob pattern="*.flp"/>
   </mime-type>
   <mime-type type="application/x-raye-vst3">
     <comment>VST3 plugin</comment>
     <comment xml:lang="fr">Plugin VST3</comment>
+    <comment xml:lang="de">VST3-Plugin</comment>
+    <comment xml:lang="es">Plugin VST3</comment>
+    <comment xml:lang="hu">VST3 bővítmény</comment>
+    <comment xml:lang="it">Plugin VST3</comment>
+    <comment xml:lang="pt_BR">Plug-in VST3</comment>
+    <comment xml:lang="ru">Плагин VST3</comment>
+    <comment xml:lang="uk">Плагін VST3</comment>
     <glob pattern="*.vst3"/>
   </mime-type>
   <mime-type type="application/x-raye-clap">
     <comment>CLAP plugin</comment>
     <comment xml:lang="fr">Plugin CLAP</comment>
+    <comment xml:lang="de">CLAP-Plugin</comment>
+    <comment xml:lang="es">Plugin CLAP</comment>
+    <comment xml:lang="hu">CLAP bővítmény</comment>
+    <comment xml:lang="it">Plugin CLAP</comment>
+    <comment xml:lang="pt_BR">Plug-in CLAP</comment>
+    <comment xml:lang="ru">Плагин CLAP</comment>
+    <comment xml:lang="uk">Плагін CLAP</comment>
     <glob pattern="*.clap"/>
   </mime-type>
 </mime-info>

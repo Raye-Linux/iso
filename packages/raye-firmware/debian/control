@@ -1,0 +1,23 @@
+Source: raye-firmware
+Section: non-free-firmware/kernel
+Priority: optional
+Maintainer: techoraye <190692880+techoraye@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13),
+               zstd,
+               python3:any <!nocheck>,
+               python3-pytest <!nocheck>
+Standards-Version: 4.7.0
+Rules-Requires-Root: no
+Vcs-Git: https://github.com/Raye-Linux/iso.git
+
+Package: raye-firmware
+Architecture: all
+Multi-Arch: foreign
+Depends: ${misc:Depends}
+Enhances: linux-firmware
+Description: firmware for recent PCs that linux-firmware does not have yet
+ Files of the upstream linux-firmware collection the Raye kernel asks for
+ and the distribution's linux-firmware package lacks: speaker tuning of
+ recent laptops, new graphics, Wi-Fi and Bluetooth chips.
+ .
+ A file is used only while linux-firmware does not ship it.

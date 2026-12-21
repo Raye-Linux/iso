@@ -1,0 +1,36 @@
+#!/bin/sh
+# Links each file of /usr/lib/raye-firmware into /usr/lib/firmware/updates,
+# only while linux-firmware does not have that file: the kernel looks in
+# updates/ first, so a link kept too long would hide a newer Ubuntu file.
+# Runs from the package's trigger on /usr/lib/firmware.
+set -eu
+root=${DPKG_ROOT:-}
+ours=$root/usr/lib/raye-firmware
+fw=$root/usr/lib/firmware
+up=$fw/updates
+changed=0
+
+if [ -d "$up" ]; then
+    # drop the links to files that are gone, or that Ubuntu ships now
+    for link in $(find "$up" -type l -name '*.zst' -printf '%P\n'); do
+        case $(readlink "$up/$link") in */raye-firmware/*) ;; *) continue ;; esac
+        name=${link%.zst}
+        if [ "${1:-}" = remove ] || [ ! -e "$ours/$link" ] ||
+           [ -e "$fw/$name" ] || [ -e "$fw/$name.zst" ] || [ -e "$fw/$name.xz" ]; then
+            rm -f "$up/$link"
+            changed=1
+        fi
+    done
+    find "$up" -mindepth 1 -type d -empty -delete
+fi
+if [ "${1:-}" != remove ] && [ -d "$ours" ]; then
+    for link in $(find "$ours" \( -type f -o -type l \) -name '*.zst' -printf '%P\n'); do
+        name=${link%.zst}
+        if [ -e "$fw/$name" ] || [ -e "$fw/$name.zst" ] || [ -e "$fw/$name.xz" ]; then continue; fi
+        if [ -e "$up/$link" ] || [ -L "$up/$link" ]; then continue; fi
+        mkdir -p "$up/$(dirname "$link")"
+        ln -s "$(printf '%s' "$link" | sed 's,[^/]*/,../,g; s,[^/]*$,,')../../raye-firmware/$link" "$up/$link"
+        changed=1
+    done
+fi
+[ "$changed" = 0 ] || echo changed

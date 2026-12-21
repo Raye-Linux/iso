@@ -1,0 +1,6 @@
+raye-firmware (20261124) unstable; urgency=medium
+
+  * First release: the files of linux-firmware 20261124 the Raye kernel
+    asks for and Ubuntu 26.04 does not have.
+
+ -- techoraye <190692880+techoraye@users.noreply.github.com>  Mon, 21 Dec 2026 23:00:00 +0000

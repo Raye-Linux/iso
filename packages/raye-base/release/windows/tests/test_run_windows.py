@@ -223,6 +223,47 @@ class RunWindows(unittest.TestCase):
         (prefix / "drive_c").mkdir(parents=True)
         return prefix
 
+    def made_by(self, folder, company):
+        exe = self.tmp / folder / "setup.exe"
+        exe.parent.mkdir()
+        told = "CompanyName".encode("utf-16-le") + b"\0\0" + company.encode("utf-16-le") + b"\0\0"
+        exe.write_bytes(b"MZ" + told)
+        return exe
+
+    def spaces(self):
+        root = self.home / ".local/share/raye/windows"
+        return sorted(p.name for p in root.iterdir() if p.is_dir() and not p.name.startswith("."))
+
+    def test_two_makers_setup_exe_do_not_share_a_space(self):
+        tool = {"RAYE_WINDOWS_PLUGIN_KIND": str(HERE.parent / "raye-windows-plugin-kind")}
+        first = self.made_by("a", "Acme")
+        second = self.made_by("b", "Other Works")
+        self.run_it(str(first), **tool)
+        self.run_it(str(second), **tool)
+        self.assertEqual(self.spaces(), ["setup", "setup-2"])
+        # each one, and a newer download from the same maker, goes back to its own
+        self.run_it(str(second), **tool)
+        self.run_it(str(self.made_by("c", "acme ")), **tool)
+        self.assertEqual(self.spaces(), ["setup", "setup-2"])
+
+    def test_two_launches_at_once_make_one_whole_space(self):
+        template = self.home / ".local/share/raye/windows/.template"
+        (template / "drive_c").mkdir(parents=True)
+        (template / ".raye-ready").touch()
+        (template / ".update-timestamp").write_text("%d\r\n" % (self.raye / "share/wine/wine.inf").stat().st_mtime)
+        (self.tmp / "run").mkdir()
+        self.script(self.system / "cp", "#!/bin/sh\n/bin/cp \"$@\"\nrc=$?\nsleep 0.5\nexit $rc\n")
+        both = [subprocess.Popen(["sh", str(RUN), str(self.exe)], env=self.env,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+                for _ in range(2)]
+        errors = [p.communicate(timeout=60)[1] for p in both]
+        self.assertEqual([p.returncode for p in both], [0, 0], errors)
+        self.assertEqual("".join(errors), "")
+        space = self.home / ".local/share/raye/windows/some-tool"
+        self.assertTrue((space / "drive_c").is_dir())
+        self.assertEqual(list(space.glob("*.new")), [])
+        self.assertFalse(space.with_name("some-tool.new").exists())
+
     def test_start_entry_runs_in_its_space(self):
         self.make_space("7-zip")
         launch = self.run_it("--space", "7-zip", "--run", r"C:\Program Files\7-Zip\7zFM.exe",
@@ -965,7 +1006,9 @@ class RunWindows(unittest.TestCase):
         tool = self.tmp / "tools"
         tool.mkdir(exist_ok=True)
         kind_tool = tool / "plugin-kind"
-        self.script(kind_tool, '#!/bin/sh\necho "$1" > "%s"\necho %s\n' % (self.tmp / "read", kind))
+        # --maker only names the company; "read" records the plugin question
+        self.script(kind_tool, '#!/bin/sh\n[ "$1" = --maker ] && exit 0\necho "$1" > "%s"\necho %s\n'
+                    % (self.tmp / "read", kind))
         self.script(tool / "raye-windows", '#!/bin/sh\necho "$*" >> "%s"\n' % (self.tmp / "scan"))
         if answer is not None:
             self.script(tool / "kdialog", '#!/bin/sh\nprintf "%%s\\n" "$@" >> "%s"\nexit %d\n'

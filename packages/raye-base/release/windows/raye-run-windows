@@ -520,6 +520,18 @@ else
     slug=$(printf '%s' "${lname%.*}" | tr -cs 'a-z0-9' '-' | sed 's/^-*//; s/-*$//')
 fi
 [ -n "$slug" ] || slug=program
+# two makers' setup.exe are two programs: a space named after a file
+# remembers who made it, and another maker's file gets the next one
+maker=""
+if [ -z "$space" ] && [ -z "$profile" ] && [ -n "$file" ] && [ -x "$plugin_kind" ]; then
+    maker=$("$plugin_kind" --maker "$file" 2>/dev/null)
+    n=1 base=$slug
+    while [ -n "$maker" ] && [ -s "$spaces_dir/$slug/.raye-maker" ] &&
+          [ "$(cat "$spaces_dir/$slug/.raye-maker")" != "$maker" ]; do
+        n=$((n + 1))
+        slug=$base-$n
+    done
+fi
 export WINEPREFIX="${XDG_DATA_HOME:-$HOME/.local/share}/raye/windows/$slug"
 if [ -n "$space" ] && [ ! -d "$WINEPREFIX/drive_c" ]; then
     echo "raye-run-windows: there is no space $space" >&2
@@ -649,6 +661,11 @@ end_notice() {
 
 template="${XDG_DATA_HOME:-$HOME/.local/share}/raye/windows/.template"
 fresh="" settle=""
+# one launch at a time makes a space: a second one waits, then finds it
+# (9>&- keeps the lock out of the programs that stay running)
+if [ -d "${XDG_RUNTIME_DIR:-}" ]; then
+    exec 9>"$XDG_RUNTIME_DIR/raye-windows-$slug.lock" && flock 9
+fi
 if [ ! -d "$WINEPREFIX/drive_c" ] && [ -f "$template/.raye-ready" ]; then
     # the ready space from raye-windows-prepare: a copy, instant on btrfs
     mkdir -p "$(dirname "$WINEPREFIX")"
@@ -662,11 +679,14 @@ if [ ! -d "$WINEPREFIX/drive_c" ]; then
     # not ready yet (first minutes after the first login, or offline)
     mkdir -p "$WINEPREFIX"
     notice
-    hidden_setup wineboot --init
+    hidden_setup wineboot --init 9>&-
     fresh=1
 fi
 # a space made with an older Wine is upgraded here, out of sight
-needs_update && notice && hidden_setup wineboot --update
+needs_update && notice && hidden_setup wineboot --update 9>&-
+[ -n "$maker" ] && [ ! -f "$WINEPREFIX/.raye-maker" ] &&
+    printf '%s\n' "$maker" > "$WINEPREFIX/.raye-maker" 2>/dev/null
+exec 9>&-
 # FLEX opens these font filenames directly instead of using fontconfig.
 # Old spaces need the same repair as a freshly prepared one.
 if [ "$slug" = fl-studio ] && [ -z "$uninstall" ]; then

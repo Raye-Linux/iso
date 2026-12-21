@@ -128,6 +128,19 @@ def enclosing(path):
     return parts
 
 
+def maker(path):
+    """The company named in the version details, in comparable form, or ''."""
+    try:
+        with open(path, "rb") as fh:
+            data = mmap.mmap(fh.fileno(), min(os.fstat(fh.fileno()).st_size, FOLDER_LIMIT),
+                             access=mmap.ACCESS_READ)
+    except (OSError, ValueError):
+        return ""
+    key = utf16("CompanyName") + rb"(?:\x00\x00)+((?:[^\x00][\x00]){1,120})"
+    m = re.search(key, data)
+    return " ".join(words(m.group(1).decode("utf-16-le", "replace"))) if m else ""
+
+
 def kind(path):
     name = words(os.path.basename(path))
     try:
@@ -155,8 +168,11 @@ def kind(path):
 
 
 def main():
+    if len(sys.argv) == 3 and sys.argv[1] == "--maker":
+        print(maker(sys.argv[2]))
+        return
     if len(sys.argv) != 2:
-        sys.exit("usage: raye-windows-plugin-kind FILE")
+        sys.exit("usage: raye-windows-plugin-kind [--maker] FILE")
     print(kind(sys.argv[1]))
 
 

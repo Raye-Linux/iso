@@ -1,0 +1,72 @@
+#!/usr/bin/python3
+"""Pins the latest .NET Desktop Runtimes in release/windows/verbs. For the
+maintainer, before a build; not installed on anyone's PC.
+
+    ./refresh-dotnet-verbs            then read the diff and run the tests
+
+Each runtime is downloaded, checked against the SHA-512 Microsoft publishes,
+and only then pinned with its SHA-256."""
+import argparse
+import hashlib
+import json
+import pathlib
+import re
+import sys
+import urllib.request
+
+HERE = pathlib.Path(__file__).resolve().parent
+METADATA = "https://builds.dotnet.microsoft.com/dotnet/release-metadata"
+CHANNELS = {"10.0": "dotnetdesktop10.verb", "11.0": "dotnetdesktop11.verb"}
+
+
+def latest(metadata, channel):
+    """(version, url, sha512) of the newest x64 Desktop Runtime of a channel."""
+    with urllib.request.urlopen("%s/%s/releases.json" % (metadata, channel), timeout=60) as r:
+        data = json.load(r)
+    release = next(x for x in data["releases"] if x["release-version"] == data["latest-release"])
+    runtime = release["windowsdesktop"]
+    found = next(f for f in runtime["files"]
+                 if f["rid"] == "win-x64" and f["name"].endswith(".exe"))
+    return runtime["version"], found["url"], found["hash"].lower()
+
+
+def pin(text, metadata, channel):
+    version, url, published = latest(metadata, channel)
+    if not re.fullmatch(re.escape(channel.split(".")[0]) + r"\.\d+\.\d+", version):
+        raise ValueError("unexpected version %r" % version)
+    if not url.startswith(metadata.rsplit("/", 1)[0] + "/"):
+        raise ValueError("download from an unexpected address: %s" % url)
+    sha256, sha512 = hashlib.sha256(), hashlib.sha512()
+    with urllib.request.urlopen(url, timeout=600) as r:
+        for block in iter(lambda: r.read(1 << 20), b""):
+            sha256.update(block)
+            sha512.update(block)
+    if sha512.hexdigest() != published:
+        raise ValueError("the download does not match the published SHA-512")
+    old = re.search(r'file1="windowsdesktop-runtime-([0-9.]+)-win-x64\.exe"', text).group(1)
+    text = re.sub(r"(w_download https://\S+) [0-9a-f]{64}",
+                  lambda m: "%s %s" % (m.group(1), sha256.hexdigest()), text)
+    return text.replace(old, version)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("--verbs", type=pathlib.Path, default=HERE / "release/windows/verbs")
+    parser.add_argument("--metadata", default=METADATA)
+    args = parser.parse_args()
+    # every channel is checked before any file changes
+    try:
+        new = {args.verbs / name: pin((args.verbs / name).read_text(encoding="utf-8"),
+                                      args.metadata, channel)
+               for channel, name in CHANNELS.items()}
+    except (OSError, ValueError, KeyError, StopIteration) as error:
+        sys.exit("refresh-dotnet-verbs: %s; nothing changed" % error)
+    for path, text in new.items():
+        if text != path.read_text(encoding="utf-8"):
+            path.write_text(text, encoding="utf-8")
+            print("updated", path.name)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

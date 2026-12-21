@@ -2,16 +2,45 @@
 Type=Application
 Name=Restore Points
 Name[fr]=Points de restauration
+# Machine translation (2026-12), please review.
+Name[de]=Wiederherstellungspunkte
+Name[es]=Puntos de restauración
+Name[hu]=Visszaállítási pontok
+Name[it]=Punti di ripristino
+Name[pt_BR]=Pontos de restauração
+Name[ru]=Точки восстановления
+Name[uk]=Точки відновлення
 GenericName=Advanced snapshot settings
 GenericName[fr]=Réglages avancés des instantanés
+GenericName[de]=Erweiterte Snapshot-Einstellungen
+GenericName[es]=Configuración avanzada de instantáneas
+GenericName[hu]=Pillanatképek speciális beállításai
+GenericName[it]=Impostazioni avanzate delle istantanee
+GenericName[pt_BR]=Configurações avançadas de instantâneos
+GenericName[ru]=Дополнительные параметры снимков
+GenericName[uk]=Додаткові параметри знімків
 Comment=Create, browse and restore system restore points
 Comment[fr]=Créer, parcourir et restaurer les points de restauration du système
+Comment[de]=Wiederherstellungspunkte erstellen, durchsuchen und wiederherstellen
+Comment[es]=Crea, explora y restaura puntos de restauración del sistema
+Comment[hu]=Rendszer-visszaállítási pontok létrehozása, tallózása és visszaállítása
+Comment[it]=Crea, sfoglia e ripristina i punti di ripristino del sistema
+Comment[pt_BR]=Crie, navegue e restaure pontos de restauração do sistema
+Comment[ru]=Создание, просмотр и восстановление точек восстановления системы
+Comment[uk]=Створення, перегляд і відновлення точок відновлення системи
 Exec=btrfs-assistant-launcher
 Icon=btrfs-assistant
 Categories=System;Settings;
 Terminal=false
 Keywords=btrfs;snapshot;snapper;restore;rollback;
 Keywords[fr]=btrfs;instantané;snapper;restauration;retour;
+Keywords[de]=Snapshot;Wiederherstellen;Zurücksetzen;btrfs;snapshot;snapper;restore;rollback;
+Keywords[es]=instantánea;restaurar;revertir;btrfs;snapshot;snapper;restore;rollback;
+Keywords[hu]=pillanatkép;visszaállítás;btrfs;snapshot;snapper;restore;rollback;
+Keywords[it]=istantanea;ripristino;annulla;btrfs;snapshot;snapper;restore;rollback;
+Keywords[pt_BR]=instantâneo;restaurar;reverter;btrfs;snapshot;snapper;restore;rollback;
+Keywords[ru]=снимок;восстановление;откат;btrfs;snapshot;snapper;restore;rollback;
+Keywords[uk]=знімок;відновлення;відкат;btrfs;snapshot;snapper;restore;rollback;
 # Settings > System > Recovery does this the Raye way ("Go back to an
 # earlier state"); the advanced tool stays for support, from a terminal.
 NoDisplay=true

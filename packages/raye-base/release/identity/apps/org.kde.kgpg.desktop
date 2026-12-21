@@ -1,8 +1,24 @@
 [Desktop Entry]
 Type=Application
 Name=KGpg
+# Machine translation (2026-12), please review.
+Name[de]=KGpg
+Name[es]=KGpg
+Name[fr]=KGpg
+Name[hu]=KGpg
+Name[it]=KGpg
+Name[pt_BR]=KGpg
+Name[ru]=KGpg
+Name[uk]=KGpg
 Comment=Manage encryption keys
 Comment[fr]=Gérer les clés de chiffrement
+Comment[de]=Verschlüsselungsschlüssel verwalten
+Comment[es]=Gestionar claves de cifrado
+Comment[hu]=Titkosítási kulcsok kezelése
+Comment[it]=Gestisci le chiavi di cifratura
+Comment[pt_BR]=Gerenciar chaves de criptografia
+Comment[ru]=Управление ключами шифрования
+Comment[uk]=Керування ключами шифрування
 Exec=kgpg %U
 TryExec=kgpg
 Icon=kgpg

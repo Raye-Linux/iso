@@ -2,8 +2,23 @@
 Type=Application
 Name=Windows program
 Name[fr]=Programme Windows
+# Machine translation (2026-12), please review.
+Name[de]=Windows-Programm
+Name[es]=Programa de Windows
+Name[hu]=Windows-program
+Name[it]=Programma Windows
+Name[pt_BR]=Programa do Windows
+Name[ru]=Программа Windows
+Name[uk]=Програма Windows
 Comment=Run a Windows program
 Comment[fr]=Lancer un programme Windows
+Comment[de]=Ein Windows-Programm ausführen
+Comment[es]=Ejecutar un programa de Windows
+Comment[hu]=Windows-program futtatása
+Comment[it]=Esegui un programma Windows
+Comment[pt_BR]=Executar um programa do Windows
+Comment[ru]=Запустить программу Windows
+Comment[uk]=Запустити програму Windows
 Exec=/usr/bin/raye-run-windows %f
 Icon=application-x-ms-dos-executable
 Terminal=false

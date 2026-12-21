@@ -2,8 +2,23 @@
 Type=Application
 Name=Screen reader
 Name[fr]=Lecteur d'écran
+# Machine translation (2026-12), please review.
+Name[de]=Sprachausgabe
+Name[es]=Lector de pantalla
+Name[hu]=Képernyőolvasó
+Name[it]=Assistente vocale
+Name[pt_BR]=Leitor de tela
+Name[ru]=Диктор
+Name[uk]=Екранний диктор
 Comment=Turn the screen reader on or off
 Comment[fr]=Activer ou désactiver le lecteur d'écran
+Comment[de]=Sprachausgabe ein- oder ausschalten
+Comment[es]=Activar o desactivar el lector de pantalla
+Comment[hu]=A képernyőolvasó be- vagy kikapcsolása
+Comment[it]=Attiva o disattiva l'assistente vocale
+Comment[pt_BR]=Ativar ou desativar o leitor de tela
+Comment[ru]=Включить или выключить диктора
+Comment[uk]=Увімкнути або вимкнути екранного диктора
 Exec=/usr/libexec/raye-screen-reader
 Icon=preferences-desktop-accessibility
 NoDisplay=true

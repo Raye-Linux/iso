@@ -30,6 +30,7 @@ RENAMED = {
     "org.kde.kdeconnect.app.desktop": ("Your Phone", "Votre téléphone", "kdeconnect-app"),
     "org.kde.partitionmanager.desktop": ("Disk Management", "Gestion des disques", "partitionmanager"),
 }
+LANGUAGES = ("de", "es", "fr", "hu", "it", "pt_BR", "ru", "uk")
 BRANDS = re.compile(r"kde|plasma|wine|kwallet|synaptic", re.I)
 SHOWN_KEYS = re.compile(r"^(name|genericname|comment)(\[.*\])?$")
 
@@ -120,12 +121,12 @@ class Entries(unittest.TestCase):
                 if SHOWN_KEYS.match(key):
                     self.assertIsNone(BRANDS.search(value), f"{name} {key}={value}")
 
-    def test_only_french_and_english(self):
+    def test_only_raye_languages(self):
         for path in APPS.iterdir():
             for key in entry(path.name):
                 lang = re.search(r"\[(.*)\]", key)
                 if lang:
-                    self.assertEqual(lang.group(1), "fr", f"{path.name} {key}")
+                    self.assertIn(lang.group(1), LANGUAGES, f"{path.name} {key}")
 
 
 class Shipped(unittest.TestCase):

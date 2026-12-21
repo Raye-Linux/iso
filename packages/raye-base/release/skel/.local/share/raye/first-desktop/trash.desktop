@@ -2,8 +2,23 @@
 Type=Link
 Name=Recycle Bin
 Name[fr]=Corbeille
+# Machine translation (2026-12), please review.
+Name[de]=Papierkorb
+Name[es]=Papelera de reciclaje
+Name[hu]=Lomtár
+Name[it]=Cestino
+Name[pt_BR]=Lixeira
+Name[ru]=Корзина
+Name[uk]=Кошик
 Comment=Deleted files, until you empty it
 Comment[fr]=Fichiers supprimés, jusqu'à ce que vous la vidiez
+Comment[de]=Gelöschte Dateien, bis Sie ihn leeren
+Comment[es]=Los archivos eliminados, hasta que la vacíes
+Comment[hu]=A törölt fájlok, amíg ki nem üríti
+Comment[it]=I file eliminati, finché non lo svuoti
+Comment[pt_BR]=Arquivos excluídos, até você esvaziá-la
+Comment[ru]=Удалённые файлы, пока вы не очистите корзину
+Comment[uk]=Видалені файли, доки ви не очистите кошик
 Icon=user-trash-full
 EmptyIcon=user-trash
 URL=trash:/

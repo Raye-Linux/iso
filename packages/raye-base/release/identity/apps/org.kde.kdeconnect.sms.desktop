@@ -1,10 +1,32 @@
 [Desktop Entry]
 Name=Phone Messages
 Name[fr]=Messages du téléphone
+# Machine translation (2026-12), please review.
+Name[de]=Smartphone-Nachrichten
+Name[es]=Mensajes del teléfono
+Name[hu]=Telefonos üzenetek
+Name[it]=Messaggi del telefono
+Name[pt_BR]=Mensagens do celular
+Name[ru]=Сообщения телефона
+Name[uk]=Повідомлення телефону
 GenericName=Text Messaging
 GenericName[fr]=Envoi de messages textuels
+GenericName[de]=SMS-Nachrichten
+GenericName[es]=Mensajes de texto
+GenericName[hu]=SMS-üzenetküldés
+GenericName[it]=Messaggi di testo
+GenericName[pt_BR]=Mensagens de texto
+GenericName[ru]=Обмен SMS
+GenericName[uk]=Обмін SMS
 Comment=Read and send text messages on your phone
 Comment[fr]=Lire et envoyer des messages texte depuis votre téléphone
+Comment[de]=SMS auf Ihrem Smartphone lesen und senden
+Comment[es]=Lee y envía mensajes de texto desde tu teléfono
+Comment[hu]=SMS-ek olvasása és küldése a telefonon
+Comment[it]=Leggi e invia SMS con il telefono
+Comment[pt_BR]=Leia e envie mensagens de texto pelo celular
+Comment[ru]=Чтение и отправка SMS с телефона
+Comment[uk]=Читання й надсилання SMS з телефону
 Exec=kdeconnect-sms
 Icon=kdeconnect
 Type=Application

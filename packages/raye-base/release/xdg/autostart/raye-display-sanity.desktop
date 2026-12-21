@@ -1,6 +1,15 @@
 [Desktop Entry]
 Type=Application
 Name=Raye Display Sanity
+# Machine translation (2026-12), please review.
+Name[de]=Raye-Anzeigeprüfung
+Name[es]=Comprobación de pantalla de Raye
+Name[fr]=Vérification de l'affichage Raye
+Name[hu]=Raye kijelzőellenőrzés
+Name[it]=Controllo schermo di Raye
+Name[pt_BR]=Verificação de tela do Raye
+Name[ru]=Проверка экрана Raye
+Name[uk]=Перевірка екрана Raye
 Exec=/usr/libexec/raye-display-sanity
 OnlyShowIn=KDE;
 NoDisplay=true

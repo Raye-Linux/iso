@@ -1,8 +1,24 @@
 [Desktop Entry]
 Type=Application
 Name=Qsynth
+# Machine translation (2026-12), please review.
+Name[de]=Qsynth
+Name[es]=Qsynth
+Name[fr]=Qsynth
+Name[hu]=Qsynth
+Name[it]=Qsynth
+Name[pt_BR]=Qsynth
+Name[ru]=Qsynth
+Name[uk]=Qsynth
 Comment=Sound synthesizer settings
 Comment[fr]=Réglages du synthétiseur
+Comment[de]=Einstellungen des Klangsynthesizers
+Comment[es]=Configuración del sintetizador de sonido
+Comment[hu]=A hangszintetizátor beállításai
+Comment[it]=Impostazioni del sintetizzatore audio
+Comment[pt_BR]=Configurações do sintetizador de som
+Comment[ru]=Параметры звукового синтезатора
+Comment[uk]=Параметри звукового синтезатора
 Exec=qsynth
 TryExec=qsynth
 Icon=org.rncbc.qsynth

@@ -1,10 +1,32 @@
 [Desktop Entry]
 Name=Passwords
 Name[fr]=Mots de passe
+# Machine translation (2026-12), please review.
+Name[de]=Kennwörter
+Name[es]=Contraseñas
+Name[hu]=Jelszavak
+Name[it]=Password
+Name[pt_BR]=Senhas
+Name[ru]=Пароли
+Name[uk]=Паролі
 Comment=Store and manage your passwords
 Comment[fr]=Enregistrez et gérez vos mots de passe
+Comment[de]=Kennwörter speichern und verwalten
+Comment[es]=Guarda y gestiona tus contraseñas
+Comment[hu]=Jelszavak tárolása és kezelése
+Comment[it]=Salva e gestisci le password
+Comment[pt_BR]=Guarde e gerencie suas senhas
+Comment[ru]=Хранение паролей и управление ими
+Comment[uk]=Зберігання паролів і керування ними
 GenericName=Password Manager
 GenericName[fr]=Gestionnaire de mots de passe
+GenericName[de]=Kennwortverwaltung
+GenericName[es]=Administrador de contraseñas
+GenericName[hu]=Jelszókezelő
+GenericName[it]=Gestore di password
+GenericName[pt_BR]=Gerenciador de Senhas
+GenericName[ru]=Диспетчер паролей
+GenericName[uk]=Менеджер паролів
 Exec=kwalletmanager5 %F
 MimeType=application/x-kwallet;
 InitialPreference=6

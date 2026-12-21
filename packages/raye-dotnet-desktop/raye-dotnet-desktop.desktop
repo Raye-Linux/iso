@@ -1,7 +1,24 @@
 [Desktop Entry]
 Type=Application
 Name=Raye .NET Desktop
+# Machine translation (2026-12), please review.
+Name[de]=Raye .NET Desktop
+Name[es]=Raye .NET Desktop
+Name[fr]=Raye .NET Desktop
+Name[hu]=Raye .NET Desktop
+Name[it]=Raye .NET Desktop
+Name[pt_BR]=Raye .NET Desktop
+Name[ru]=Raye .NET Desktop
+Name[uk]=Raye .NET Desktop
 Comment=Build Windows WPF and WinForms programs on Raye and run them
+Comment[de]=Windows-Programme mit WPF und WinForms unter Raye erstellen und ausführen
+Comment[es]=Crea y ejecuta en Raye programas de Windows con WPF y WinForms
+Comment[fr]=Créer des programmes Windows WPF et WinForms sur Raye et les lancer
+Comment[hu]=Windowsos WPF- és WinForms-programok készítése és futtatása Raye alatt
+Comment[it]=Crea ed esegui su Raye programmi Windows WPF e WinForms
+Comment[pt_BR]=Crie e execute no Raye programas do Windows em WPF e WinForms
+Comment[ru]=Сборка и запуск программ Windows на WPF и WinForms в Raye
+Comment[uk]=Збирання й запуск програм Windows на WPF і WinForms у Raye
 Exec=sh -c 'raye-dotnet help; echo; echo "Start a program: raye-dotnet new wpf MyApp"; exec "${SHELL:-bash}"'
 Icon=applications-development
 Terminal=true

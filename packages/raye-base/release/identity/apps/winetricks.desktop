@@ -1,8 +1,23 @@
 [Desktop Entry]
 Name=Windows Components
 Name[fr]=Composants Windows
+# Machine translation (2026-12), please review.
+Name[de]=Windows-Komponenten
+Name[es]=Componentes de Windows
+Name[hu]=Windows-összetevők
+Name[it]=Componenti di Windows
+Name[pt_BR]=Componentes do Windows
+Name[ru]=Компоненты Windows
+Name[uk]=Компоненти Windows
 Comment=Install components for Windows programs
 Comment[fr]=Installer des composants pour les programmes Windows
+Comment[de]=Komponenten für Windows-Programme installieren
+Comment[es]=Instalar componentes para programas de Windows
+Comment[hu]=Összetevők telepítése Windows-programokhoz
+Comment[it]=Installa componenti per i programmi Windows
+Comment[pt_BR]=Instalar componentes para programas do Windows
+Comment[ru]=Установка компонентов для программ Windows
+Comment[uk]=Встановлення компонентів для програм Windows
 Exec=winetricks --gui
 Terminal=false
 Icon=winetricks

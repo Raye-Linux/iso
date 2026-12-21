@@ -1,0 +1,20 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: linux-firmware
+Source: https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git
+Comment: The firmware files are unchanged. WHENCE names the origin and the
+ licence of each one; WHENCE and all the licence texts are installed in
+ /usr/share/doc/raye-firmware/licences.
+
+Files: *
+Copyright: 2026 techoraye
+License: GPL-3+
+
+Files: upstream/*
+Copyright: the companies named in upstream/WHENCE
+License: linux-firmware
+ Redistributable. See the entry of each file in
+ /usr/share/doc/raye-firmware/licences/WHENCE.
+
+License: GPL-3+
+ On Debian systems, the full text of the GNU General Public License
+ version 3 is in /usr/share/common-licenses/GPL-3.

@@ -1,0 +1,10 @@
+#!/bin/sh
+set -e
+case $1 in
+    configure|triggered)
+        if [ "$(/usr/libexec/raye-firmware-links)" = changed ] && command -v update-initramfs >/dev/null; then
+            update-initramfs -u
+        fi
+        ;;
+esac
+#DEBHELPER#

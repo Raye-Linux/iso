@@ -1,0 +1,33 @@
+# Files of linux-firmware the Raye kernel asks for and Ubuntu 26.04 does
+# not have yet. Shell patterns, one per line.
+
+# speaker tuning, one set per laptop model
+awinic/aw88399_acf_*.bin
+cirrus/*
+sdca/*
+ti/audio/*
+# AMD sound DSP
+amd/sof/*
+amd/sof-tplg/*
+# graphics
+amdgpu/dcn_4_2_*
+amdgpu/gc_11_7_*
+amdgpu/psp_13_0_15_*
+amdgpu/psp_15_*
+amdgpu/sdma_6_1_4*
+amdgpu/vcn_5_3_*
+amdgpu/vpe_2_0_*
+xe/nvl*
+# Intel sensor hub, NPU
+intel/ish/*
+intel/vpu/vpu_60xx_v1.bin
+# Wi-Fi, Bluetooth, network
+intel/ibt-02a2-*
+mediatek/mt7927/*
+mrvl/sdiouartiw416_combo_v0.bin
+nxp/sd_w61x_v1.bin.se
+qca/*
+rtw89/rtw8922d_fw.bin
+rtw89/rtw8922ds_fw.bin
+rtl_nic/rtl8261*
+carl9170-1.fw

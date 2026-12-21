@@ -27,6 +27,11 @@ language-pack-it
 language-pack-kde-it
 language-pack-gnome-it
 hunspell-it
+# Ukrainian: Setup counts it as already in the image
+language-pack-uk
+language-pack-kde-uk
+language-pack-gnome-uk
+hunspell-uk
 
 # Everyday tools, asked for by name (2026-11-03/04). The sizes are what
 # each one really costs here, dependencies included, measured against the

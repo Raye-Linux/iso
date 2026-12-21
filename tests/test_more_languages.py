@@ -18,7 +18,8 @@ BUILD = (ROOT / "build.sh").read_text(encoding="utf-8")
 LANGS = {"es": ("es", "hunspell-es", "firefox-l10n-es-es", "es_ES"),
          "de": ("de", "hunspell-de-de", "firefox-l10n-de", "de_DE"),
          "pt_BR": ("pt", "hunspell-pt-br", "firefox-l10n-pt-br", "pt_BR"),
-         "it": ("it", "hunspell-it", "firefox-l10n-it", "it_IT")}
+         "it": ("it", "hunspell-it", "firefox-l10n-it", "it_IT"),
+         "uk": ("uk", "hunspell-uk", "firefox-l10n-uk", "uk_UA")}
 
 
 def desktop_depends():

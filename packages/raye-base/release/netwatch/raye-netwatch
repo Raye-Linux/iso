@@ -9,6 +9,9 @@ asked for a TCP connection (never the mount itself: that is what hangs).
 After three misses in a row the mount is detached lazily, which frees every
 program waiting on it, and the person is told.
 
+With no network drive mounted, "run" leaves only a shell and findmnt in
+memory, which wake when one is mounted.
+
   raye-netwatch run                  watch until stopped
   raye-netwatch check --state FILE   one round, counts kept in FILE
   raye-netwatch list                 the network mounts found, with server and port
@@ -35,6 +38,15 @@ CONNECT_TIMEOUT = 3
 STALE_AFTER = 12 * INTERVAL
 
 PORTS = {"cifs": 445, "smb3": 445, "nfs": 2049, "nfs4": 2049, "fuse.sshfs": 22}
+FINDMNT = os.environ.get("RAYE_NETWATCH_FINDMNT", "/usr/bin/findmnt")
+
+# $1 findmnt, $2 the types, then the command that watches. findmnt can end with
+# success when nothing matches, so only its output says whether a drive is there.
+WAIT = '''findmnt=$1 types=$2; shift 2
+until [ -n "$("$findmnt" -n -l -o TARGET -t "$types" 2>/dev/null)" ]; do
+    "$findmnt" --poll=mount,move --first-only -w 60000 -t "$types" >/dev/null 2>&1 || sleep 60
+done
+exec "$@"'''
 
 
 def unescape(text):
@@ -77,6 +89,21 @@ def read_mounts():
             return network_mounts(f.read())
     except OSError:
         return [], {}
+
+
+def no_network_drive():
+    """True only when the table was read and holds no network file system."""
+    try:
+        with open(MOUNTINFO, encoding="utf-8", errors="replace") as f:
+            types = {line.partition(" - ")[2].split(" ")[0] for line in f}
+    except OSError:
+        return False
+    return not types & PORTS.keys()
+
+
+def wait_for_a_drive(argv):
+    again = [sys.executable, "-I", os.path.abspath(__file__), *argv]
+    os.execv("/bin/sh", ["/bin/sh", "-c", WAIT, "raye-netwatch", FINDMNT, ",".join(PORTS), *again])
 
 
 def answers(host, port):
@@ -194,6 +221,8 @@ def main(argv):
         check(args.state)
         return 0
     while True:
+        if no_network_drive():
+            wait_for_a_drive(argv)
         started = time.monotonic()
         try:
             check(args.state)

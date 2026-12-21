@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """raye-netwatch: a network drive whose server stopped answering is detached."""
 import os
+import signal
 import stat
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -120,6 +122,53 @@ class NetWatch(unittest.TestCase):
             self.run_script("check", "--state", str(self.root / "state"))
         self.assertGreaterEqual(len(self.log("umount.log")), 2)
         self.assertEqual(self.log("notify.log"), [])
+
+    def start_run(self, findmnt):
+        self.tool("findmnt", findmnt)
+        env = dict(
+            os.environ,
+            FAKE_DIR=str(self.root),
+            RAYE_NETWATCH_MOUNTINFO=str(self.root / "mountinfo"),
+            RAYE_NETWATCH_DEAD_FILE=str(self.root / "dead"),
+            RAYE_NETWATCH_UMOUNT=str(self.root / "umount"),
+            RAYE_NETWATCH_NOTIFY=str(self.root / "notify"),
+            RAYE_NETWATCH_FINDMNT=str(self.root / "findmnt"),
+        )
+        proc = subprocess.Popen(
+            [sys.executable, "-I", str(SCRIPT), "run", "--state", str(self.root / "state")],
+            env=env, start_new_session=True, stdout=subprocess.DEVNULL,
+        )
+        self.addCleanup(proc.wait)
+        self.addCleanup(os.killpg, proc.pid, signal.SIGKILL)
+        return proc
+
+    def command_of(self, proc):
+        return Path("/proc/%d/cmdline" % proc.pid).read_bytes().split(b"\0")[0]
+
+    def wait_for(self, condition):
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline:
+            if condition():
+                return True
+            time.sleep(0.05)
+        return False
+
+    def test_without_a_network_drive_no_python_stays_in_memory(self):
+        (self.root / "mountinfo").write_text("26 1 259:2 / / rw - ext4 /dev/nvme0n1p2 rw\n")
+        proc = self.start_run('case "$*" in *--poll*) exec sleep 30;; esac; exit 0')
+        self.assertTrue(self.wait_for(lambda: self.command_of(proc) == b"/bin/sh"))
+
+    def test_a_drive_mounted_later_is_watched(self):
+        (self.root / "mountinfo").write_text("26 1 259:2 / / rw - ext4 /dev/nvme0n1p2 rw\n")
+        (self.root / "later").write_text(MOUNTINFO)
+        self.dead("192.168.8.222")
+        self.start_run(
+            'case "$*" in\n'
+            '*--poll*) sleep 1; cp "$FAKE_DIR/later" "$FAKE_DIR/mountinfo";;\n'
+            '*) grep cifs "$FAKE_DIR/mountinfo"; exit 0;;\n'
+            'esac')
+        state = self.root / "state"
+        self.assertTrue(self.wait_for(lambda: state.exists() and "/mnt/nas" in state.read_text()))
 
 
 if __name__ == "__main__":

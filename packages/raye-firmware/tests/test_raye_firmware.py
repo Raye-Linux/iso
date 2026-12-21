@@ -72,10 +72,34 @@ def test_a_file_dropped_from_the_package_loses_its_link(root):
     assert "top.fw.zst" not in updates(root)
 
 
-def test_a_link_brings_its_target_unless_ubuntu_has_it():
+def test_a_link_always_brings_its_target():
     files, linked = {"x/new", "x/old"}, {"y/one": "x/new", "y/two": "x/old", "y/dead": "x/none"}
     assert pick.choose(["y/*"], files, linked, {"x/old"}) == \
-        (["x/new"], {"y/one": "x/new", "y/two": "x/old"})
+        (["x/new", "x/old"], {"y/one": "x/new", "y/two": "x/old"})
+
+
+def test_every_link_of_the_manifest_has_its_target():
+    lines = [l.split("  ") for l in (HERE / "firmware.manifest").read_text().splitlines()[1:]]
+    files = {l[1] for l in lines if l[0] != "link"}
+    assert [l for l in lines if l[0] == "link" and l[2] not in files] == []
+
+
+def test_unpacked_links_open_the_right_file(tmp_path):
+    shutil.copy(HERE / "fetch-firmware.sh", tmp_path)
+    (tmp_path / "upstream/x").mkdir(parents=True)
+    (tmp_path / "upstream/x/real").write_text("data")
+    (tmp_path / "firmware.manifest").write_text(
+        "commit  %s  20260101\n%s  x/real\nlink  y/z/alias  x/real\n"
+        % ("0" * 40, hashlib.sha256(b"data").hexdigest()))
+    subprocess.run(["sh", str(tmp_path / "fetch-firmware.sh"), "--unpack", str(tmp_path / "out")], check=True)
+    assert (tmp_path / "out/y/z/alias.zst").resolve(strict=True) == (tmp_path / "out/x/real.zst").resolve()
+
+
+def test_removal_keeps_folders_that_are_not_ours(root):
+    (root / "usr/lib/firmware/updates/theirs").mkdir(parents=True)
+    links(root)
+    links(root, "remove")
+    assert [p.name for p in (root / "usr/lib/firmware/updates").iterdir()] == ["theirs"]
 
 
 def test_whence_links_are_relative_to_their_folder():

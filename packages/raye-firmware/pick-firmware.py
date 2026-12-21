@@ -32,7 +32,8 @@ def links(whence):
 
 
 def choose(patterns, files, linked, present):
-    """(files, links) to ship: a link's target comes with it unless present."""
+    """(files, links) to ship. A link's target always comes with it, so that
+    the link works whatever Ubuntu ships."""
     def wanted(path):
         return path not in present and any(fnmatch.fnmatchcase(path, p) for p in patterns)
     keep = {p for p in files if wanted(p)}
@@ -44,8 +45,7 @@ def choose(patterns, files, linked, present):
         if end not in files:
             continue
         keep_links[path] = end
-        if end not in present:
-            keep.add(end)
+        keep.add(end)
     return sorted(keep), keep_links
 
 

@@ -174,6 +174,12 @@ shipped_debs() {
         sed -n 's|.*/linux-image-\(.*-raye\)_[^/]*\.deb$|\1|p'))
     [ -n "$rel" ] || return 0
     ls "$debs"/linux-image-"$rel"_*.deb "$debs"/linux-headers-"$rel"_*.deb 2>/dev/null
+    # linux-raye and its two parts, of this kernel's version: the computer
+    # follows new kernels even when no package list has been read yet
+    ver=$(ls "$debs"/linux-image-"$rel"_*.deb 2>/dev/null | sed -n '1s|.*_\([^_/]*\)_[^_/]*\.deb$|\1|p')
+    for x in linux-raye linux-image-raye linux-headers-raye; do
+        ls "$debs/${x}_${ver}"_*.deb 2>/dev/null
+    done
     for x in $(nvidia_branches); do raye_nvidia_debs "$x" | grep -F -- "-${rel}_" || true; done
 }
 

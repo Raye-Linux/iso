@@ -604,7 +604,8 @@ install_system() {
         local deb
         install -d "$root/usr/share/raye/kernel/debs"
         for deb in "$KERNEL_DEBS"/linux-image-*-raye_*.deb "$KERNEL_DEBS"/linux-headers-*-raye_*.deb \
-            "$KERNEL_DEBS"/linux-modules-nvidia-*-raye_*.deb; do
+            "$KERNEL_DEBS"/linux-modules-nvidia-*-raye_*.deb "$KERNEL_DEBS"/linux-raye_*.deb \
+            "$KERNEL_DEBS"/linux-image-raye_*.deb "$KERNEL_DEBS"/linux-headers-raye_*.deb; do
             case "$deb" in *-dbg_*|*\**) continue ;; esac
             install -m644 "$deb" "$root/usr/share/raye/kernel/debs/"
         done

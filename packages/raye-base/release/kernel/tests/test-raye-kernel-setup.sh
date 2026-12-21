@@ -570,6 +570,22 @@ check 'called "linux-image-${raye}_7.0.0-42.1_amd64.deb"' "local package install
 check 'quiet_output' "quiet"
 teardown
 
+setup "finish: the disk also carries the packages that follow new kernels"
+: > "$CTL/enrolled"
+add_local_debs
+for p in linux-raye linux-image-raye linux-headers-raye; do
+    : > "$R/usr/share/raye/kernel/debs/${p}_7.0.0-42.1_amd64.deb"
+done
+: > "$R/usr/share/raye/kernel/debs/linux-image-raye_6.9.0-1_amd64.deb"
+kernel_installed
+mkdir -p "$R/var/lib/raye-kernel"; : > "$(state pending)"
+run finish
+check 'called "debs/linux-raye_7.0.0-42.1_amd64.deb"' "linux-raye installed from the disk"
+check 'called "debs/linux-image-raye_7.0.0-42.1_amd64.deb"' "with its image package"
+check 'called "debs/linux-headers-raye_7.0.0-42.1_amd64.deb"' "and its headers package"
+check '! called "linux-image-raye_6.9.0-1"' "not another version"
+teardown
+
 setup "finish: key in, download needed, online"
 : > "$CTL/enrolled"
 : > "$CTL/archive"; : > "$CTL/need-download"; : > "$CTL/online"

@@ -157,6 +157,67 @@ WORDS = {
         "portal_title_unnamed": "Accedi a questa rete",
         "sign_in": "Accedi",
     },
+    # Machine translation (2026-12), please review.
+    "hu": {
+        "storage": "Tárhely",
+        "low_disk_title": "Kevés a lemezterület",
+        "low_disk_body": "{space} GB maradt ezen a PC-n. Szabadítson fel helyet, hogy továbbra is jól működjön.",
+        "very_low_disk_title": "A lemez majdnem megtelt",
+        "clean_up": "Tisztítás",
+        "health_title": "Lehet, hogy egy meghajtó meghibásodik",
+        "health_body": "A(z) {drive} hibát jelez. Készítsen most biztonsági másolatot a fájljairól.",
+        "back_up": "Tárhely megnyitása",
+        "power": "Energia",
+        "low_battery_title": "Alacsony az akkumulátor töltöttsége",
+        "low_battery_body": "{percent}% maradt. Csatlakoztassa hamarosan a töltőt.",
+        "critical_battery_title": "Az akkumulátor majdnem lemerült",
+        "critical_battery_body": "{percent}% maradt. Csatlakoztassa most a töltőt, különben a PC kikapcsol.",
+        "network": "Hálózat",
+        "portal_title": "Bejelentkezés: {network}",
+        "portal_body": "Ez a hálózat bejelentkezést kér, mielőtt használhatná az internetet.",
+        "portal_title_unnamed": "Jelentkezzen be ehhez a hálózathoz",
+        "sign_in": "Bejelentkezés",
+    },
+    "ru": {
+        "storage": "Накопитель",
+        "low_disk_title": "Мало места на диске",
+        "low_disk_body": "На этом ПК осталось {space} ГБ. Освободите место, чтобы он и дальше работал хорошо.",
+        "very_low_disk_title": "Диск почти заполнен",
+        "clean_up": "Очистить",
+        "health_title": "Возможно, накопитель выходит из строя",
+        "health_body": "{drive} сообщает о проблеме. Сделайте резервную копию файлов прямо сейчас.",
+        "back_up": "Открыть «Накопитель»",
+        "power": "Питание",
+        "low_battery_title": "Низкий заряд батареи",
+        "low_battery_body": "Осталось {percent} %. Скоро подключите ПК к сети.",
+        "critical_battery_title": "Батарея почти разряжена",
+        "critical_battery_body": "Осталось {percent} %. Подключите ПК к сети сейчас, иначе он выключится.",
+        "network": "Сеть",
+        "portal_title": "Вход в сеть {network}",
+        "portal_body": "Эта сеть требует входа, прежде чем вы сможете пользоваться интернетом.",
+        "portal_title_unnamed": "Войдите в эту сеть",
+        "sign_in": "Войти",
+    },
+    "uk": {
+        "storage": "Сховище",
+        "low_disk_title": "Мало місця на диску",
+        "low_disk_body": "На цьому ПК залишилося {space} ГБ. Звільніть місце, щоб він і далі добре працював.",
+        "very_low_disk_title": "Диск майже заповнений",
+        "clean_up": "Очистити",
+        "health_title": "Можливо, накопичувач виходить з ладу",
+        "health_body": "{drive} повідомляє про проблему. Зробіть резервну копію файлів зараз.",
+        "back_up": "Відкрити «Сховище»",
+        "power": "Живлення",
+        "low_battery_title": "Низький заряд батареї",
+        "low_battery_body": "Залишилося {percent} %. Незабаром під’єднайте ПК до мережі.",
+        "critical_battery_title": "Батарея майже розряджена",
+        "critical_battery_body": "Залишилося {percent} %. Під’єднайте ПК до мережі зараз, інакше він вимкнеться.",
+        "network": "Мережа",
+        "portal_title": "Вхід у мережу {network}",
+        "portal_body": "Ця мережа вимагає входу, перш ніж ви зможете користуватися інтернетом.",
+        "portal_title_unnamed": "Увійдіть у цю мережу",
+        "sign_in": "Увійти",
+    },
 }
 
 
@@ -165,7 +226,7 @@ def language(env=os.environ):
     for key in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
         value = env.get(key, "")
         if value:
-            return next((code for code in ("fr", "es", "de", "pt", "it")
+            return next((code for code in ("fr", "es", "de", "pt", "it", "hu", "ru", "uk")
                          if value.split(":")[0].lower().startswith(code)), "en")
     return "en"
 

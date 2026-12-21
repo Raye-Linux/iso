@@ -19,7 +19,10 @@ ROOT = os.environ.get("RAYE_EARLIER_ROOT", "")
 LIB = os.environ.get("RAYE_EARLIER_LIB", "/usr/share/grub/grub-mkconfig_lib")
 TITLES = {"en": "Raye Linux, earlier states", "fr": "Raye Linux, états précédents",
           "es": "Raye Linux, estados anteriores", "de": "Raye Linux, frühere Zustände",
-          "pt": "Raye Linux, estados anteriores", "it": "Raye Linux, stati precedenti"}
+          "pt": "Raye Linux, estados anteriores", "it": "Raye Linux, stati precedenti",
+          # Machine translation (2026-12), please review.
+          "hu": "Raye Linux, korábbi állapotok", "ru": "Raye Linux, предыдущие состояния",
+          "uk": "Raye Linux, попередні стани"}
 # the names Settings gives the points (settings recovery.cpp, its .po)
 WORDS = {
     "en": {"update": "Before installing updates", "daily": "Daily restore point",
@@ -42,6 +45,31 @@ WORDS = {
     "it": {"update": "Prima di installare gli aggiornamenti", "daily": "Punto di ripristino giornaliero",
            "apt": "Prima di installare aggiornamenti o app", "timeline": "Punto di ripristino automatico",
            "boot": "All'avvio del computer", "": "Punto di ripristino"},
+    # Machine translation (2026-12), please review.
+    "hu": {
+        "update": "Frissítések telepítése előtt",
+        "daily": "Napi visszaállítási pont",
+        "apt": "Frissítések vagy alkalmazások telepítése előtt",
+        "timeline": "Automatikus visszaállítási pont",
+        "boot": "A számítógép indulásakor",
+        "": "Visszaállítási pont",
+    },
+    "ru": {
+        "update": "Перед установкой обновлений",
+        "daily": "Ежедневная точка восстановления",
+        "apt": "Перед установкой обновлений или приложений",
+        "timeline": "Автоматическая точка восстановления",
+        "boot": "При запуске компьютера",
+        "": "Точка восстановления",
+    },
+    "uk": {
+        "update": "Перед установленням оновлень",
+        "daily": "Щоденна точка відновлення",
+        "apt": "Перед установленням оновлень або програм",
+        "timeline": "Автоматична точка відновлення",
+        "boot": "Під час запуску комп’ютера",
+        "": "Точка відновлення",
+    },
 }
 MAX_POINTS = 30
 # one-time words of this boot, never carried into another

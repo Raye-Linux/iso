@@ -490,6 +490,52 @@ WORDS = {
         "lighter_title": 'Raye ha cambiato il modo in cui questo PC va in sospensione',
         "lighter_body": "Questo PC non si è riattivato dalla sospensione due volte, quindi Raye lo ha passato a una sospensione più leggera che consuma un po' più di energia. Se ancora non si riattiva, Raye disattiverà la sospensione su questo PC.",
     },
+    # Machine translation (2026-12), please review.
+    "hu": {
+        "app": "Energia",
+        "off_title": "Az alvó állapot ki van kapcsolva ezen a PC-n",
+        "off_body": "Az alvó állapot nem működik ezen a PC-n, ezért a Raye kikapcsolta.",
+        "off_lid": "A fedél lecsukása zárolja a PC-t és kikapcsolja a képernyőt.",
+        "off_where": "Az alvó állapotot a Beállítások > Rendszer > {page} oldalon kapcsolhatja vissza.",
+        "warn_title": "Ez a PC nem ébredt fel az alvó állapotból",
+        "warn_body": "Amikor ez a PC legutóbb alvó állapotba lépett, nem tért vissza. Ha ez újra megtörténik, a Raye kikapcsolja az alvó állapotot ezen a PC-n.",
+        "warn_lid": "A fedél lecsukása ezután zárolja a PC-t és kikapcsolja a képernyőt.",
+        "page_battery": "Energia és akkumulátor",
+        "page": "Energia",
+        "open": "Beállítások megnyitása",
+        "lighter_title": "A Raye megváltoztatta, hogyan alszik ez a PC",
+        "lighter_body": "Ez a PC kétszer nem ébredt fel az alvó állapotból, ezért a Raye egy könnyebb alvó állapotra váltott, amely kicsit több energiát fogyaszt. Ha továbbra sem ébred fel, a Raye kikapcsolja az alvó állapotot ezen a PC-n.",
+    },
+    "ru": {
+        "app": "Питание",
+        "off_title": "Спящий режим на этом ПК отключён",
+        "off_body": "Спящий режим на этом ПК не работает, поэтому Raye отключил его.",
+        "off_lid": "При закрытии крышки ПК блокируется и экран выключается.",
+        "off_where": "Включить спящий режим снова можно в разделе «Параметры > Система > {page}».",
+        "warn_title": "Этот ПК не вышел из спящего режима",
+        "warn_body": "В прошлый раз этот ПК не вышел из спящего режима. Если это повторится, Raye отключит спящий режим на этом ПК.",
+        "warn_lid": "Тогда при закрытии крышки ПК будет блокироваться и экран будет выключаться.",
+        "page_battery": "Питание и батарея",
+        "page": "Питание",
+        "open": "Открыть «Параметры»",
+        "lighter_title": "Raye изменил режим сна этого ПК",
+        "lighter_body": "Этот ПК дважды не вышел из спящего режима, поэтому Raye перевёл его в более лёгкий сон, который расходует чуть больше энергии. Если он всё равно не будет просыпаться, Raye отключит спящий режим на этом ПК.",
+    },
+    "uk": {
+        "app": "Живлення",
+        "off_title": "Режим сну на цьому ПК вимкнено",
+        "off_body": "Режим сну на цьому ПК не працює, тому Raye вимкнув його.",
+        "off_lid": "Коли кришку закрито, ПК блокується, а екран вимикається.",
+        "off_where": "Увімкнути режим сну знову можна в розділі «Параметри > Система > {page}».",
+        "warn_title": "Цей ПК не вийшов зі сну",
+        "warn_body": "Минулого разу цей ПК не вийшов зі сну. Якщо це повториться, Raye вимкне режим сну на цьому ПК.",
+        "warn_lid": "Тоді після закриття кришки ПК блокуватиметься, а екран вимикатиметься.",
+        "page_battery": "Живлення та батарея",
+        "page": "Живлення",
+        "open": "Відкрити «Параметри»",
+        "lighter_title": "Raye змінив режим сну цього ПК",
+        "lighter_body": "Цей ПК двічі не вийшов зі сну, тому Raye перевів його в легший режим сну, який споживає трохи більше енергії. Якщо він і далі не прокидатиметься, Raye вимкне режим сну на цьому ПК.",
+    },
 }
 
 OPEN_POWER = ["raye-settings", "--page", "system/power"]
@@ -499,7 +545,7 @@ def language(env=os.environ):
     for key in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
         value = env.get(key, "")
         if value:
-            return next((code for code in ("fr", "es", "de", "pt", "it")
+            return next((code for code in ("fr", "es", "de", "pt", "it", "hu", "ru", "uk")
                          if value.split(":")[0].lower().startswith(code)), "en")
     return "en"
 

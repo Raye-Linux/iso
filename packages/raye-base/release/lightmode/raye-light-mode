@@ -135,6 +135,22 @@ WORDS = {
                 "l'indicizzazione dei file per mantenerlo veloce. Puoi riattivarli in Opzioni prestazioni.",
         "open": "Opzioni prestazioni",
     },
+    # Machine translation (2026-12), please review.
+    "hu": {
+        "title": "A takarékos mód be van kapcsolva",
+        "body": "Ebben a PC-ben {gb} GB memória van, ezért a Raye kikapcsolta a vizuális effektusokat és a fájlindexelést, hogy gyors maradjon. A Teljesítménybeállításokban visszakapcsolhatja őket.",
+        "open": "Teljesítménybeállítások",
+    },
+    "ru": {
+        "title": "Включён облегчённый режим",
+        "body": "На этом ПК {gb} ГБ памяти, поэтому Raye отключил визуальные эффекты и индексирование файлов, чтобы он работал быстро. Включить их снова можно в параметрах быстродействия.",
+        "open": "Параметры быстродействия",
+    },
+    "uk": {
+        "title": "Увімкнено полегшений режим",
+        "body": "На цьому ПК {gb} ГБ пам’яті, тому Raye вимкнув візуальні ефекти та індексування файлів, щоб він працював швидко. Увімкнути їх знову можна в параметрах швидкодії.",
+        "open": "Параметри швидкодії",
+    },
 }
 
 
@@ -163,7 +179,7 @@ def language(env):
     for key in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
         value = env.get(key, "")
         if value:
-            return next((code for code in ("fr", "es", "de", "pt", "it")
+            return next((code for code in ("fr", "es", "de", "pt", "it", "hu", "ru", "uk")
                          if value.split(":")[0].lower().startswith(code)), "en")
     return "en"
 

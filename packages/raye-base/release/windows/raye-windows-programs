@@ -21,7 +21,20 @@ raye-run-windows runs this after each setup, program and uninstall.
 import os
 import sys
 
-NAMES = ("Windows programs", "Programmes Windows")
+# the folder's name by language; past en and fr:
+# Machine translation (2026-12), please review.
+FOLDERS = {
+    "en": "Windows programs",
+    "fr": "Programmes Windows",
+    "es": "Programas de Windows",
+    "de": "Windows-Programme",
+    "pt": "Programas do Windows",
+    "it": "Programmi Windows",
+    "hu": "Windows-programok",
+    "ru": "Программы Windows",
+    "uk": "Програми Windows",
+}
+NAMES = tuple(FOLDERS.values())
 
 # what a space has before anything is installed
 OWN = {
@@ -88,7 +101,8 @@ def folder_name(home, lang):
     for name in NAMES:
         if os.path.isdir(os.path.join(home, name)):
             return os.path.join(home, name)
-    return os.path.join(home, NAMES[1] if lang.startswith("fr") else NAMES[0])
+    code = next((c for c in FOLDERS if lang.startswith(c)), "en")
+    return os.path.join(home, FOLDERS[code])
 
 
 def sync(root, home, lang):
@@ -134,6 +148,14 @@ MENU_HEAD = (
     "application/vnd.microsoft.portable-executable;application/x-msi;text/x-ms-regedit;\n"
     "X-KDE-Submenu=Install into\n"
     "X-KDE-Submenu[fr]=Installer dans\n"
+    # Machine translation (2026-12), please review.
+    "X-KDE-Submenu[es]=Instalar en\n"
+    "X-KDE-Submenu[de]=Installieren in\n"
+    "X-KDE-Submenu[pt_BR]=Instalar em\n"
+    "X-KDE-Submenu[it]=Installa in\n"
+    "X-KDE-Submenu[hu]=Telepítés ide\n"
+    "X-KDE-Submenu[ru]=Установить в\n"
+    "X-KDE-Submenu[uk]=Установити в\n"
     "X-KDE-Priority=TopLevel\n"
 )
 

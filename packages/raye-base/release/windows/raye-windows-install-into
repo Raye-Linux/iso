@@ -14,7 +14,44 @@ file=${1:-}
 [ -f "$file" ] || { echo "usage: raye-windows-install-into setup.exe|setup.msi|file.reg" >&2; exit 2; }
 spaces=${XDG_DATA_HOME:-$HOME/.local/share}/raye/windows
 profiles=${RAYE_WINDOWS_PROFILES_PATH:-/usr/share/raye/windows-profiles}
-fr() { case "${LANG:-}" in fr*) return 0 ;; esac; return 1; }
+# the language of the session, and the words in it: in printf formats
+ui_language() {
+    case "${LANG:-}" in
+        fr*) echo fr ;;
+        es*) echo es ;;
+        de*) echo de ;;
+        pt*) echo pt ;;
+        it*) echo it ;;
+        hu*) echo hu ;;
+        ru*) echo ru ;;
+        uk*) echo uk ;;
+        *) echo en ;;
+    esac
+}
+# Machine translation (2026-12), please review.
+msg() {
+    case $ui.$1 in
+        en.no_space) echo "There is no Windows space yet: open the file to install it." ;;
+        fr.no_space) echo "Il n'y a pas encore d'espace Windows : ouvrez le fichier pour l'installer." ;;
+        es.no_space) echo "Aún no hay ningún espacio de Windows: abre el archivo para instalarlo." ;;
+        de.no_space) echo "Es gibt noch keinen Windows-Bereich: Öffnen Sie die Datei, um sie zu installieren." ;;
+        pt.no_space) echo "Ainda não há um espaço do Windows: abra o arquivo para instalá-lo." ;;
+        it.no_space) echo "Non c'è ancora uno spazio Windows: apri il file per installarlo." ;;
+        hu.no_space) echo "Még nincs Windows-tér: a telepítéshez nyissa meg a fájlt." ;;
+        ru.no_space) echo "Пространства Windows пока нет: откройте файл, чтобы установить его." ;;
+        uk.no_space) echo "Простору Windows ще немає: відкрийте файл, щоб установити його." ;;
+        en.install_into) echo "Install “%s” into:" ;;
+        fr.install_into) echo "Installer « %s » dans :" ;;
+        es.install_into) echo "Instalar «%s» en:" ;;
+        de.install_into) echo "„%s“ installieren in:" ;;
+        pt.install_into) echo "Instalar “%s” em:" ;;
+        it.install_into) echo "Installa “%s” in:" ;;
+        hu.install_into) echo "A(z) „%s” telepítése ide:" ;;
+        ru.install_into) echo "Установить «%s» в:" ;;
+        uk.install_into) echo "Установити «%s» в:" ;;
+    esac
+}
+ui=$(ui_language)
 
 # kdialog --combobox shows the labels and answers with one of them: each
 # space is named after its program (the profile's name=), the slug after it
@@ -27,16 +64,11 @@ for d in "$spaces"/*/; do
     set -- "$@" "${label:-$slug} ($slug)"
 done
 if [ $# -eq 0 ]; then
-    if fr; then t="Il n'y a pas encore d'espace Windows : ouvrez le fichier pour l'installer."
-    else t="There is no Windows space yet: open the file to install it."; fi
+    t=$(msg no_space)
     kdialog --title "Raye Linux" --icon raye-eye --sorry "$t"
     exit 1
 fi
-if fr; then
-    t="Installer « $(basename "$file") » dans :"
-else
-    t=$(printf 'Install “%s” into:' "$(basename "$file")")
-fi
+t=$(printf "$(msg install_into)" "$(basename "$file")")
 pick=$(kdialog --title "Raye Linux" --icon raye-eye --combobox "$t" "$@" --default "$1") || exit 0
 slug=${pick##*(}
 slug=${slug%)}

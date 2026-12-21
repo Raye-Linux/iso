@@ -78,12 +78,73 @@ PAGES = {
 NO_LINK = {"fonts"}
 
 
-def fr():
-    return os.environ.get("LANG", "").startswith("fr")
+# Machine translation (2026-12), please review (all but en and fr).
+WORDS = {
+    "en": {
+        "usage": "usage: msiexec [/i] setup.msi",
+        "not_found": "%s: not found",
+        "options": "%s: Windows options don't work on Raye",
+        "no_app": "%s: the app for this isn't installed",
+    },
+    "fr": {
+        "usage": "utilisation : msiexec [/i] setup.msi",
+        "not_found": "%s : introuvable",
+        "options": "%s : les options de Windows ne marchent pas sur Raye",
+        "no_app": "%s : l'application qui fait ça n'est pas installée",
+    },
+    "es": {
+        "usage": "uso: msiexec [/i] setup.msi",
+        "not_found": "%s: no se encontró",
+        "options": "%s: las opciones de Windows no funcionan en Raye",
+        "no_app": "%s: la aplicación para esto no está instalada",
+    },
+    "de": {
+        "usage": "Verwendung: msiexec [/i] setup.msi",
+        "not_found": "%s: nicht gefunden",
+        "options": "%s: Windows-Optionen funktionieren unter Raye nicht",
+        "no_app": "%s: die App dafür ist nicht installiert",
+    },
+    "pt": {
+        "usage": "uso: msiexec [/i] setup.msi",
+        "not_found": "%s: não encontrado",
+        "options": "%s: as opções do Windows não funcionam no Raye",
+        "no_app": "%s: o aplicativo para isso não está instalado",
+    },
+    "it": {
+        "usage": "uso: msiexec [/i] setup.msi",
+        "not_found": "%s: non trovato",
+        "options": "%s: le opzioni di Windows non funzionano su Raye",
+        "no_app": "%s: l'app per questo non è installata",
+    },
+    "hu": {
+        "usage": "használat: msiexec [/i] setup.msi",
+        "not_found": "%s: nem található",
+        "options": "%s: a Windows kapcsolói nem működnek a Raye rendszeren",
+        "no_app": "%s: az ehhez szükséges alkalmazás nincs telepítve",
+    },
+    "ru": {
+        "usage": "использование: msiexec [/i] setup.msi",
+        "not_found": "%s: не найдено",
+        "options": "%s: параметры Windows не работают в Raye",
+        "no_app": "%s: приложение для этого не установлено",
+    },
+    "uk": {
+        "usage": "використання: msiexec [/i] setup.msi",
+        "not_found": "%s: не знайдено",
+        "options": "%s: параметри Windows не працюють у Raye",
+        "no_app": "%s: програму для цього не встановлено",
+    },
+}
 
 
-def say(en, fr_text):
-    print(fr_text if fr() else en, file=sys.stderr)
+def language():
+    value = os.environ.get("LANG", "")
+    return next((code for code in WORDS if value.startswith(code)), "en")
+
+
+def say(key, name=""):
+    text = WORDS[language()][key]
+    print(text % name if "%s" in text else text, file=sys.stderr)
 
 
 def data_dirs():
@@ -167,7 +228,7 @@ def open_page(page):
 def msiexec(name, args):
     files = [a for a in args if not is_switch(a)]
     if len(files) != 1 or not files[0].lower().endswith(".msi") or not os.path.isfile(files[0]):
-        say("usage: msiexec [/i] setup.msi", "utilisation : msiexec [/i] setup.msi")
+        say("usage")
         return 2
     runner = os.environ.get("RAYE_RUN_WINDOWS", "/usr/bin/raye-run-windows")
     return start([runner, os.path.abspath(files[0])])
@@ -188,16 +249,14 @@ def main(argv):
         args = []                       # an applet Raye has no page for: the panel
     ids = APPS.get(name)
     if not ids:
-        say("%s: not found" % name, "%s : introuvable" % name)
+        say("not_found", name)
         return 127
     if any(is_switch(a) for a in args):
-        say("%s: Windows options don't work on Raye" % name,
-            "%s : les options de Windows ne marchent pas sur Raye" % name)
+        say("options", name)
         return 2
     path = first_installed(ids)
     if not path:
-        say("%s: the app for this isn't installed" % name,
-            "%s : l'application qui fait ça n'est pas installée" % name)
+        say("no_app", name)
         return 127
     return start(command(path, [a if "://" in a else os.path.abspath(a) for a in args]))
 

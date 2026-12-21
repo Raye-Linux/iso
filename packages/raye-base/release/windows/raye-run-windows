@@ -58,6 +58,152 @@
 # program at once.
 
 set -u
+# the language of the session, and the words in it: in printf formats
+ui_language() {
+    case "${LANG:-}" in
+        fr*) echo fr ;;
+        es*) echo es ;;
+        de*) echo de ;;
+        pt*) echo pt ;;
+        it*) echo it ;;
+        hu*) echo hu ;;
+        ru*) echo ru ;;
+        uk*) echo uk ;;
+        *) echo en ;;
+    esac
+}
+# Machine translation (2026-12), please review.
+msg() {
+    case $ui.$1 in
+        en.need_fl) echo "Install FL Studio first: this plugin goes into its space." ;;
+        fr.need_fl) echo "Installez d'abord FL Studio : ce plugin va dans son espace." ;;
+        es.need_fl) echo "Instala primero FL Studio: este plugin va en su espacio." ;;
+        de.need_fl) echo "Installieren Sie zuerst FL Studio: Dieses Plugin kommt in dessen Bereich." ;;
+        pt.need_fl) echo "Instale o FL Studio primeiro: este plugin vai para o espaço dele." ;;
+        it.need_fl) echo "Installa prima FL Studio: questo plugin va nel suo spazio." ;;
+        hu.need_fl) echo "Előbb telepítse az FL Studiót: ez a bővítmény annak a terébe kerül." ;;
+        ru.need_fl) echo "Сначала установите FL Studio: этот плагин устанавливается в его пространство." ;;
+        uk.need_fl) echo "Спочатку встановіть FL Studio: цей плагін установлюється в його простір." ;;
+        en.in_plugins) echo "%s is in %s. In FL Studio: Options > Manage plugins > Find more plugins." ;;
+        fr.in_plugins) echo "%s est dans %s. Dans FL Studio : Options > Gérer les plugins > Trouver d'autres plugins." ;;
+        es.in_plugins) echo "%s está en %s. En FL Studio: Options > Manage plugins > Find more plugins." ;;
+        de.in_plugins) echo "%s liegt in %s. In FL Studio: Options > Manage plugins > Find more plugins." ;;
+        pt.in_plugins) echo "%s está em %s. No FL Studio: Options > Manage plugins > Find more plugins." ;;
+        it.in_plugins) echo "%s si trova in %s. In FL Studio: Options > Manage plugins > Find more plugins." ;;
+        hu.in_plugins) echo "A(z) %s itt van: %s. Az FL Studióban: Options > Manage plugins > Find more plugins." ;;
+        ru.in_plugins) echo "%s теперь в %s. В FL Studio: Options > Manage plugins > Find more plugins." ;;
+        uk.in_plugins) echo "%s тепер у %s. У FL Studio: Options > Manage plugins > Find more plugins." ;;
+        en.into_host) echo "Into %s" ;;
+        fr.into_host) echo "Dans %s" ;;
+        es.into_host) echo "En %s" ;;
+        de.into_host) echo "In %s" ;;
+        pt.into_host) echo "Em %s" ;;
+        it.into_host) echo "In %s" ;;
+        hu.into_host) echo "Ide: %s" ;;
+        ru.into_host) echo "В %s" ;;
+        uk.into_host) echo "У %s" ;;
+        en.own_space) echo "Its own space" ;;
+        fr.own_space) echo "Dans son propre espace" ;;
+        es.own_space) echo "En su propio espacio" ;;
+        de.own_space) echo "In eigenen Bereich" ;;
+        pt.own_space) echo "No próprio espaço" ;;
+        it.own_space) echo "In uno spazio a parte" ;;
+        hu.own_space) echo "Saját térbe" ;;
+        ru.own_space) echo "В отдельное пространство" ;;
+        uk.own_space) echo "В окремий простір" ;;
+        en.plugin_ask) echo "“%s” looks like it installs an audio plugin. Install it into %s's space, so %s finds it?" ;;
+        fr.plugin_ask) echo "« %s » semble installer un plugin audio. L'installer dans l'espace de %s, pour que %s le trouve ?" ;;
+        es.plugin_ask) echo "Parece que «%s» instala un plugin de audio. ¿Instalarlo en el espacio de %s, para que %s lo encuentre?" ;;
+        de.plugin_ask) echo "„%s“ scheint ein Audio-Plugin zu installieren. Im Bereich von %s installieren, damit %s es findet?" ;;
+        pt.plugin_ask) echo "“%s” parece instalar um plugin de áudio. Instalar no espaço do %s, para que o %s o encontre?" ;;
+        it.plugin_ask) echo "Sembra che “%s” installi un plugin audio. Installarlo nello spazio di %s, così %s lo trova?" ;;
+        hu.plugin_ask) echo "Úgy tűnik, a(z) „%s” egy hangbővítményt telepít. Telepítsük a(z) %s terébe, hogy a(z) %s megtalálja?" ;;
+        ru.plugin_ask) echo "Похоже, «%s» устанавливает аудиоплагин. Установить его в пространство %s, чтобы %s его нашёл?" ;;
+        uk.plugin_ask) echo "Схоже, «%s» встановлює аудіоплагін. Установити його в простір %s, щоб %s його знайшов?" ;;
+        en.blocked) echo "%s can't run on Raye." ;;
+        fr.blocked) echo "%s ne peut pas fonctionner sur Raye." ;;
+        es.blocked) echo "%s no puede funcionar en Raye." ;;
+        de.blocked) echo "%s läuft nicht unter Raye." ;;
+        pt.blocked) echo "%s não funciona no Raye." ;;
+        it.blocked) echo "%s non può funzionare su Raye." ;;
+        hu.blocked) echo "A(z) %s nem futtatható a Raye rendszeren." ;;
+        ru.blocked) echo "%s не может работать в Raye." ;;
+        uk.blocked) echo "%s не може працювати в Raye." ;;
+        en.close) echo "Close" ;;
+        fr.close) echo "Fermer" ;;
+        es.close) echo "Cerrar" ;;
+        de.close) echo "Schließen" ;;
+        pt.close) echo "Fechar" ;;
+        it.close) echo "Chiudi" ;;
+        hu.close) echo "Bezárás" ;;
+        ru.close) echo "Закрыть" ;;
+        uk.close) echo "Закрити" ;;
+        en.open_anyway) echo "Open anyway" ;;
+        fr.open_anyway) echo "Ouvrir quand même" ;;
+        es.open_anyway) echo "Abrir de todos modos" ;;
+        de.open_anyway) echo "Trotzdem öffnen" ;;
+        pt.open_anyway) echo "Abrir mesmo assim" ;;
+        it.open_anyway) echo "Apri comunque" ;;
+        hu.open_anyway) echo "Megnyitás mégis" ;;
+        ru.open_anyway) echo "Всё равно открыть" ;;
+        uk.open_anyway) echo "Усе одно відкрити" ;;
+        en.store_native) echo "%s also exists for Raye, and that version runs better. Open it in the Store?" ;;
+        fr.store_native) echo "%s existe aussi pour Raye, et cette version fonctionne mieux. L'ouvrir dans le Store ?" ;;
+        es.store_native) echo "%s también existe para Raye, y esa versión funciona mejor. ¿Abrirla en la Store?" ;;
+        de.store_native) echo "%s gibt es auch für Raye, und diese Version läuft besser. Im Store öffnen?" ;;
+        pt.store_native) echo "%s também existe para o Raye, e essa versão funciona melhor. Abrir na Store?" ;;
+        it.store_native) echo "%s esiste anche per Raye, e quella versione funziona meglio. Aprirla nello Store?" ;;
+        hu.store_native) echo "A(z) %s Raye-re is elérhető, és az a változat jobban fut. Megnyitja a Store-ban?" ;;
+        ru.store_native) echo "%s есть и для Raye, и эта версия работает лучше. Открыть её в Store?" ;;
+        uk.store_native) echo "%s є і для Raye, і ця версія працює краще. Відкрити її в Store?" ;;
+        en.preparing) echo "Preparing %s…" ;;
+        fr.preparing) echo "Préparation de %s…" ;;
+        es.preparing) echo "Preparando %s…" ;;
+        de.preparing) echo "%s wird vorbereitet…" ;;
+        pt.preparing) echo "Preparando %s…" ;;
+        it.preparing) echo "Preparazione di %s…" ;;
+        hu.preparing) echo "%s előkészítése…" ;;
+        ru.preparing) echo "Подготовка %s…" ;;
+        uk.preparing) echo "Підготовка %s…" ;;
+        en.plugin_moved) echo "“%s” installed an audio plugin in a space of its own, where %s can't see it. Install it again into %s's space?" ;;
+        fr.plugin_moved) echo "« %s » a installé un plugin audio dans un espace à part, où %s ne le voit pas. L'installer de nouveau dans l'espace de %s ?" ;;
+        es.plugin_moved) echo "«%s» instaló un plugin de audio en un espacio aparte, donde %s no lo ve. ¿Volver a instalarlo en el espacio de %s?" ;;
+        de.plugin_moved) echo "„%s“ hat ein Audio-Plugin in einem eigenen Bereich installiert, wo %s es nicht sieht. Erneut im Bereich von %s installieren?" ;;
+        pt.plugin_moved) echo "“%s” instalou um plugin de áudio em um espaço separado, onde o %s não o vê. Instalar de novo no espaço do %s?" ;;
+        it.plugin_moved) echo "“%s” ha installato un plugin audio in uno spazio a parte, dove %s non lo vede. Installarlo di nuovo nello spazio di %s?" ;;
+        hu.plugin_moved) echo "A(z) „%s” egy hangbővítményt külön térbe telepített, ahol a(z) %s nem látja. Telepítsük újra a(z) %s terébe?" ;;
+        ru.plugin_moved) echo "«%s» установил аудиоплагин в отдельное пространство, где %s его не видит. Установить его заново в пространство %s?" ;;
+        uk.plugin_moved) echo "«%s» встановив аудіоплагін в окремий простір, де %s його не бачить. Установити його знову в простір %s?" ;;
+        en.remove_old) echo "“%s” is now in %s's space. Remove its old copy, in a space of its own?" ;;
+        fr.remove_old) echo "« %s » est maintenant dans l'espace de %s. Supprimer son ancienne copie, dans un espace à part ?" ;;
+        es.remove_old) echo "«%s» ya está en el espacio de %s. ¿Eliminar la copia antigua, en un espacio aparte?" ;;
+        de.remove_old) echo "„%s“ ist jetzt im Bereich von %s. Die alte Kopie in eigenem Bereich entfernen?" ;;
+        pt.remove_old) echo "“%s” agora está no espaço do %s. Remover a cópia antiga, em um espaço separado?" ;;
+        it.remove_old) echo "“%s” ora è nello spazio di %s. Rimuovere la vecchia copia, in uno spazio a parte?" ;;
+        hu.remove_old) echo "A(z) „%s” már a(z) %s terében van. Eltávolítja a régi, külön térben lévő példányt?" ;;
+        ru.remove_old) echo "«%s» теперь в пространстве %s. Удалить старую копию в отдельном пространстве?" ;;
+        uk.remove_old) echo "«%s» тепер у просторі %s. Видалити стару копію в окремому просторі?" ;;
+        en.remove) echo "Remove" ;;
+        fr.remove) echo "Supprimer" ;;
+        es.remove) echo "Eliminar" ;;
+        de.remove) echo "Entfernen" ;;
+        pt.remove) echo "Remover" ;;
+        it.remove) echo "Rimuovi" ;;
+        hu.remove) echo "Eltávolítás" ;;
+        ru.remove) echo "Удалить" ;;
+        uk.remove) echo "Видалити" ;;
+        en.keep) echo "Keep" ;;
+        fr.keep) echo "Garder" ;;
+        es.keep) echo "Conservar" ;;
+        de.keep) echo "Behalten" ;;
+        pt.keep) echo "Manter" ;;
+        it.keep) echo "Mantieni" ;;
+        hu.keep) echo "Megtartás" ;;
+        ru.keep) echo "Оставить" ;;
+        uk.keep) echo "Залишити" ;;
+    esac
+}
+ui=$(ui_language)
 lower() { LC_ALL=C tr '[:upper:]' '[:lower:]'; }
 # what Wine was given before this run adds to it, for a setup run again
 given_overrides=${WINEDLLOVERRIDES-}
@@ -96,18 +242,15 @@ case $(printf '%s' "${1:-}" | lower) in
             *.vst3) to=$(below "$(below "$root" "Common Files")" VST3) ;;
             *) to=$(below "$(below "$root" "Common Files")" CLAP) ;;
         esac
-        case "${LANG:-}" in fr*) fr=1 ;; *) fr="" ;; esac
         if [ ! -d "$root" ]; then
-            if [ -n "$fr" ]; then t="Installez d'abord FL Studio : ce plugin va dans son espace."
-            else t="Install FL Studio first: this plugin goes into its space."; fi
+            t=$(msg need_fl)
             command -v kdialog >/dev/null && kdialog --title "Raye Linux" --icon raye-eye --sorry "$t"
             echo "raye-run-windows: $t" >&2
             exit 3
         fi
         mkdir -p "$to" && cp -r -- "$src" "$to/" || exit 1
         win=$(printf '%s' "C:${to#*/drive_c}" | sed 's#/#\\#g')
-        if [ -n "$fr" ]; then t="$(basename "$src") est dans $win. Dans FL Studio : Options > Gérer les plugins > Trouver d'autres plugins."
-        else t="$(basename "$src") is in $win. In FL Studio: Options > Manage plugins > Find more plugins."; fi
+        t=$(printf "$(msg in_plugins)" "$(basename "$src")" "$win")
         command -v notify-send >/dev/null && notify-send --app-name=Raye --icon=raye-eye "$t" 2>/dev/null
         echo "$t"
         exit 0 ;;
@@ -170,7 +313,6 @@ profiles=${RAYE_WINDOWS_PROFILES_PATH:-/usr/share/raye/windows-profiles}
 name=$(basename "${file:-$target}")
 lname=$(printf '%s' "$name" | lower)
 
-fr() { case "${LANG:-}" in fr*) return 0 ;; esac; return 1; }
 say() { kdialog --title "Raye Linux" --icon raye-eye "$@"; }
 
 raye_wine=${RAYE_WINE_PREFIX:-/opt/raye-wine}
@@ -441,8 +583,8 @@ host_name() {
 ask_host() {
     command -v kdialog >/dev/null || return 1
     h=$(host_name)
-    if fr; then into="Dans $h" own="Dans son propre espace"; else into="Into $h" own="Its own space"; fi
-    say --yes-label "$into" --no-label "$own" --yesno "$1"
+    into=$(printf "$(msg into_host)" "$h")
+    say --yes-label "$into" --no-label "$(msg own_space)" --yesno "$1"
 }
 if [ -n "$file" ] && [ -z "$space" ] && [ -z "$profile" ] && [ -n "$plugins_host" ] &&
    [ -x "$plugin_kind" ]; then
@@ -451,13 +593,7 @@ if [ -n "$file" ] && [ -z "$space" ] && [ -z "$profile" ] && [ -n "$plugins_host
         maybe)
             if host_ready; then
                 h=$(host_name)
-                if fr; then
-                    q=$(printf '« %s » semble installer un plugin audio. L'\''installer dans l'\''espace de %s, pour que %s le trouve ?' \
-                        "$name" "$h" "$h")
-                else
-                    q=$(printf '“%s” looks like it installs an audio plugin. Install it into %s'\''s space, so %s finds it?' \
-                        "$name" "$h" "$h")
-                fi
+                q=$(printf "$(msg plugin_ask)" "$name" "$h" "$h")
                 asked=1
                 ask_host "$q" && profile=$plugins_profile
             fi ;;
@@ -491,21 +627,18 @@ fi
 if [ -n "$file" ] && [ -n "$title" ] && command -v raye-windows-titles >/dev/null &&
    [ "$(raye-windows-titles --state "$title" 2>/dev/null)" = blocked ]; then
     rec=$(raye-windows-titles --json "$title" 2>/dev/null)
-    if fr; then key=why_fr; else key=why_en; fi
+    # the catalogue of titles has these two
+    if [ "$ui" = fr ]; then key=why_fr; else key=why_en; fi
     why=$(printf '%s' "$rec" | python3 -Ic 'import json,sys; print(json.load(sys.stdin).get(sys.argv[1],""))' "$key" 2>/dev/null)
-    if fr; then
-        q="${pname:-$name} ne peut pas fonctionner sur Raye. $why"; close="Fermer"; anyway="Ouvrir quand même"
-    else
-        q="${pname:-$name} can't run on Raye. $why"; close="Close"; anyway="Open anyway"
-    fi
+    q="$(printf "$(msg blocked)" "${pname:-$name}") $why"
+    close=$(msg close) anyway=$(msg open_anyway)
     # only a click on "Open anyway" goes on; no answer at all means no
     say --yes-label "$close" --no-label "$anyway" --warningyesno "$q"
     [ $? -eq 1 ] || exit 0
 fi
 
 if [ -n "$file" ] && [ -n "$native" ]; then
-    if fr; then q="$pname existe aussi pour Raye, et cette version fonctionne mieux. L'ouvrir dans le Store ?"
-    else q="$pname also exists for Raye, and that version runs better. Open it in the Store?"; fi
+    q=$(printf "$(msg store_native)" "$pname")
     if say --yes-label "Store" --no-label "Windows" --yesno "$q"; then
         exec raye-store "$native"
     fi
@@ -648,7 +781,7 @@ notice() {
     { [ -n "${DISPLAY:-}" ] || [ -n "${WAYLAND_DISPLAY:-}" ]; } || return 0
     command -v notify-send >/dev/null || return 0
     label=${pname:-${name%.*}}
-    if fr; then text="Préparation de $label…"; else text="Preparing $label…"; fi
+    text=$(printf "$(msg preparing)" "$label")
     notice_id=$(timeout 5 notify-send --app-name=Raye --icon=raye-eye --expire-time=0 --print-id "$text" 2>/dev/null)
     case $notice_id in ''|*[!0-9]*) notice_id="" ;; *) trap end_notice EXIT ;; esac
 }
@@ -962,13 +1095,7 @@ plugin_folders() {
 if [ -n "$fresh" ] && [ -z "$profile" ] && [ -z "$space" ] && [ -z "$asked" ] &&
    [ "$slug" != "$plugins_host" ] && host_ready && plugin_folders; then
     h=$(host_name)
-    if fr; then
-        q=$(printf '« %s » a installé un plugin audio dans un espace à part, où %s ne le voit pas. L'\''installer de nouveau dans l'\''espace de %s ?' \
-            "$name" "$h" "$h")
-    else
-        q=$(printf '“%s” installed an audio plugin in a space of its own, where %s can'\''t see it. Install it again into %s'\''s space?' \
-            "$name" "$h" "$h")
-    fi
+    q=$(printf "$(msg plugin_moved)" "$name" "$h" "$h")
     if ask_host "$q"; then
         if [ -n "${WINESERVER:-}" ]; then
             "$WINESERVER" -k
@@ -999,13 +1126,8 @@ if [ -n "$space" ] && [ "$rc" -eq 0 ] && [ -z "$moved" ]; then
     if [ -n "$own" ] && [ "$own" != "$slug" ] && [ -d "$old/drive_c" ] &&
        [ ! -f "$old/.raye-profile" ] && command -v kdialog >/dev/null; then
         h=${pname:-$slug}
-        if fr; then
-            q=$(printf '« %s » est maintenant dans l'\''espace de %s. Supprimer son ancienne copie, dans un espace à part ?' "$name" "$h")
-            yes="Supprimer" no="Garder"
-        else
-            q=$(printf '“%s” is now in %s'\''s space. Remove its old copy, in a space of its own?' "$name" "$h")
-            yes="Remove" no="Keep"
-        fi
+        q=$(printf "$(msg remove_old)" "$name" "$h")
+        yes=$(msg remove) no=$(msg keep)
         if say --yes-label "$yes" --no-label "$no" --yesno "$q"; then
             command -v raye-windows >/dev/null && raye-windows remove-space "$own" >/dev/null 2>&1
         fi

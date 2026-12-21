@@ -724,7 +724,7 @@ class Files(unittest.TestCase):
         langs = {d.get("{http://www.w3.org/XML/1998/namespace}lang")
                  for d in action.findall("description")}
         # English, French, and the V1 languages, Russian and Ukrainian
-        self.assertEqual(langs, {None, "fr", "es", "de", "pt_BR", "it", "ru", "uk"})
+        self.assertEqual(langs, {None, "fr", "es", "de", "pt_BR", "it", "hu", "ru", "uk"})
         annotate = {a.get("key"): a.text for a in action.findall("annotate")}
         self.assertEqual(annotate["org.freedesktop.policykit.exec.path"],
                          "/usr/libexec/raye-windows-components")

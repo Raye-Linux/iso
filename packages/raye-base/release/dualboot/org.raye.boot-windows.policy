@@ -12,6 +12,8 @@
     <description xml:lang="it">Avvia Windows la prossima volta</description>
     <description xml:lang="ru">Запустить Windows в следующий раз</description>
     <description xml:lang="uk">Запустити Windows наступного разу</description>
+    <!-- Machine translation (2026-12), please review. -->
+    <description xml:lang="hu">Legközelebb a Windows induljon</description>
     <message>Restarting into Windows needs your permission</message>
     <message xml:lang="fr">Redémarrer sur Windows demande votre autorisation</message>
     <message xml:lang="es">Para reiniciar en Windows se necesita tu permiso</message>
@@ -20,6 +22,8 @@
     <message xml:lang="it">Per riavviare in Windows serve la tua autorizzazione</message>
     <message xml:lang="ru">Для перезагрузки в Windows требуется ваше разрешение</message>
     <message xml:lang="uk">Для перезавантаження у Windows потрібен ваш дозвіл</message>
+    <!-- Machine translation (2026-12), please review. -->
+    <message xml:lang="hu">A Windowsba való újraindításhoz az Ön engedélye szükséges</message>
     <!-- the same as restarting: allowed for whoever sits at the computer -->
     <defaults>
       <allow_any>auth_admin</allow_any>

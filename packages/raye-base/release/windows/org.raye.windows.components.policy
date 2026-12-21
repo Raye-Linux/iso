@@ -12,6 +12,8 @@
     <description xml:lang="it">Aggiungi o rimuovi componenti di compatibilità con Windows</description>
     <description xml:lang="ru">Добавить или удалить компоненты совместимости с Windows</description>
     <description xml:lang="uk">Додати або видалити компоненти сумісності з Windows</description>
+    <!-- Machine translation (2026-12), please review. -->
+    <description xml:lang="hu">Windows-kompatibilitási összetevők hozzáadása vagy eltávolítása</description>
     <message>Changing Windows compatibility components needs your permission</message>
     <message xml:lang="fr">Modifier les composants de compatibilité Windows demande votre autorisation</message>
     <message xml:lang="es">Para cambiar los componentes de compatibilidad con Windows se necesita tu permiso</message>
@@ -20,6 +22,8 @@
     <message xml:lang="it">Per cambiare i componenti di compatibilità con Windows serve la tua autorizzazione</message>
     <message xml:lang="ru">Для изменения компонентов совместимости с Windows требуется ваше разрешение</message>
     <message xml:lang="uk">Для зміни компонентів сумісності з Windows потрібен ваш дозвіл</message>
+    <!-- Machine translation (2026-12), please review. -->
+    <message xml:lang="hu">A Windows-kompatibilitási összetevők módosításához az Ön engedélye szükséges</message>
     <!-- it installs software for everyone: a sudo user says yes -->
     <defaults>
       <allow_any>auth_admin</allow_any>

@@ -60,6 +60,8 @@ PIXEL_ROW = ("back", "refresh", "f11", "M-tab", "brightnessdown",
              "brightnessup", "playpause", "mute", "volumedown", "volumeup")
 
 HANDBOOK = "https://github.com/Raye-Linux/handbook/blob/main/{lang}/11-chromebooks.md#sound"
+# the languages the handbook is written in
+HANDBOOK_LANGS = ("en", "fr", "ru", "uk")
 WORDS = {
     "en": ("Sound is not working yet",
            "This Chromebook needs a fix for its speakers and microphone.",
@@ -67,6 +69,28 @@ WORDS = {
     "fr": ("Le son ne marche pas encore",
            "Ce Chromebook a besoin d'une réparation pour ses haut-parleurs et son micro.",
            "Comment le réparer"),
+    # Machine translation (2026-12), please review.
+    "es": ("El sonido aún no funciona",
+           "Este Chromebook necesita un arreglo para los altavoces y el micrófono.",
+           "Cómo arreglarlo"),
+    "de": ("Der Ton funktioniert noch nicht",
+           "Dieses Chromebook braucht eine Korrektur für Lautsprecher und Mikrofon.",
+           "So wird er repariert"),
+    "pt": ("O som ainda não funciona",
+           "Este Chromebook precisa de uma correção para os alto-falantes e o microfone.",
+           "Como corrigir"),
+    "it": ("L'audio non funziona ancora",
+           "Questo Chromebook ha bisogno di una correzione per altoparlanti e microfono.",
+           "Come risolvere"),
+    "hu": ("A hang még nem működik",
+           "Ennél a Chromebooknál javítani kell a hangszórókat és a mikrofont.",
+           "Hogyan javítható"),
+    "ru": ("Звук пока не работает",
+           "Этому Chromebook нужно исправление для динамиков и микрофона.",
+           "Как исправить"),
+    "uk": ("Звук поки не працює",
+           "Цьому Chromebook потрібне виправлення для динаміків і мікрофона.",
+           "Як виправити"),
 }
 
 
@@ -207,7 +231,7 @@ def language():
     for name in ("LC_ALL", "LC_MESSAGES", "LANG"):
         value = os.environ.get(name, "")
         if value:
-            return "fr" if value.startswith("fr") else "en"
+            return next((code for code in WORDS if value.startswith(code)), "en")
     return "en"
 
 
@@ -239,7 +263,7 @@ def sound_tip(root="/", wait=30):
     except OSError:
         return 0
     if answer == "open":
-        subprocess.run(["xdg-open", HANDBOOK.format(lang=lang)])
+        subprocess.run(["xdg-open", HANDBOOK.format(lang=lang if lang in HANDBOOK_LANGS else "en")])
     return 0
 
 

@@ -36,6 +36,28 @@ WORDS = {
            "saved": "Salvo em Documentos", "untitled": "Documento"},
     "it": {"printer": "Stampa in PDF", "dialog": "Salva come PDF", "filter": "Documenti PDF",
            "saved": "Salvato in Documenti", "untitled": "Documento"},
+    # Machine translation (2026-12), please review.
+    "hu": {
+        "printer": "Nyomtatás PDF-be",
+        "dialog": "Mentés PDF-ként",
+        "filter": "PDF-dokumentumok",
+        "saved": "Mentve a Dokumentumok mappába",
+        "untitled": "Dokumentum",
+    },
+    "ru": {
+        "printer": "Печать в PDF",
+        "dialog": "Сохранить как PDF",
+        "filter": "Документы PDF",
+        "saved": "Сохранено в «Документы»",
+        "untitled": "Документ",
+    },
+    "uk": {
+        "printer": "Друк у PDF",
+        "dialog": "Зберегти як PDF",
+        "filter": "Документи PDF",
+        "saved": "Збережено в «Документи»",
+        "untitled": "Документ",
+    },
 }
 # extensions programs leave in the title of what they print
 DOC_EXT = re.compile(r"\.(txt|text|log|rtf|docx?|odt|xlsx?|ods|pptx?|odp|html?|xml|csv|md|png|jpe?g|gif|bmp|tiff?|pdf)$", re.I)
@@ -46,7 +68,7 @@ def language(env):
     for key in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
         value = env.get(key, "")
         if value:
-            return next((code for code in ("fr", "es", "de", "pt", "it") if value.startswith(code)), "en")
+            return next((code for code in ("fr", "es", "de", "pt", "it", "hu", "ru", "uk") if value.startswith(code)), "en")
     return "en"
 
 

@@ -25,6 +25,10 @@ case $lang in
     de*) name="Als${nbsp}PDF${nbsp}drucken"; info="Als PDF drucken" ;;
     pt*) name="Imprimir${nbsp}em${nbsp}PDF"; info="Imprimir em PDF" ;;
     it*) name="Stampa${nbsp}in${nbsp}PDF"; info="Stampa in PDF" ;;
+    # Machine translation (2026-12), please review.
+    hu*) name="Nyomtatás${nbsp}PDF-be"; info="Nyomtatás PDF-be" ;;
+    ru*) name="Печать${nbsp}в${nbsp}PDF"; info="Печать в PDF" ;;
+    uk*) name="Друк${nbsp}у${nbsp}PDF"; info="Друк у PDF" ;;
     *) name="Print${nbsp}to${nbsp}PDF"; info="Print to PDF" ;;
 esac
 

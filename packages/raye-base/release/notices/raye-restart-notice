@@ -64,6 +64,31 @@ REASONS = {
         "language": "Riavvia il PC per completare il cambio di lingua.",
         "app": "Riavvia il PC per completare la configurazione di {app}.",
     },
+    # Machine translation (2026-12), please review.
+    "hu": {
+        "updates": "Indítsa újra a PC-t a frissítések telepítésének befejezéséhez.",
+        "drivers": "Indítsa újra a PC-t az illesztőprogramok beállításának befejezéséhez.",
+        "kernel": "Indítsa újra a PC-t az új rendszermag használatához.",
+        "firmware": "Indítsa újra a PC-t a firmware frissítésének befejezéséhez.",
+        "language": "Indítsa újra a PC-t a nyelvváltás befejezéséhez.",
+        "app": "Indítsa újra a PC-t a(z) {app} beállításának befejezéséhez.",
+    },
+    "ru": {
+        "updates": "Перезагрузите ПК, чтобы завершить установку обновлений.",
+        "drivers": "Перезагрузите ПК, чтобы завершить настройку драйверов.",
+        "kernel": "Перезагрузите ПК, чтобы начать использовать новое ядро системы.",
+        "firmware": "Перезагрузите ПК, чтобы завершить обновление микропрограммы.",
+        "language": "Перезагрузите ПК, чтобы завершить смену языка.",
+        "app": "Перезагрузите ПК, чтобы завершить настройку {app}.",
+    },
+    "uk": {
+        "updates": "Перезавантажте ПК, щоб завершити встановлення оновлень.",
+        "drivers": "Перезавантажте ПК, щоб завершити налаштування драйверів.",
+        "kernel": "Перезавантажте ПК, щоб почати використовувати нове ядро системи.",
+        "firmware": "Перезавантажте ПК, щоб завершити оновлення мікропрограми.",
+        "language": "Перезавантажте ПК, щоб завершити зміну мови.",
+        "app": "Перезавантажте ПК, щоб завершити налаштування {app}.",
+    },
 }
 WORDS = {
     "en": {"app": "System", "title": "Restart required", "now": "Restart now", "later": "Later"},
@@ -72,6 +97,10 @@ WORDS = {
     "de": {"app": "System", "title": "Neustart erforderlich", "now": "Jetzt neu starten", "later": "Später"},
     "pt": {"app": "Sistema", "title": "Reinicialização necessária", "now": "Reiniciar agora", "later": "Mais tarde"},
     "it": {"app": "Sistema", "title": "Riavvio necessario", "now": "Riavvia ora", "later": "Più tardi"},
+    # Machine translation (2026-12), please review.
+    "hu": {"app": "Rendszer", "title": "Újraindítás szükséges", "now": "Újraindítás most", "later": "Később"},
+    "ru": {"app": "Система", "title": "Требуется перезагрузка", "now": "Перезагрузить сейчас", "later": "Позже"},
+    "uk": {"app": "Система", "title": "Потрібне перезавантаження", "now": "Перезавантажити зараз", "later": "Пізніше"},
 }
 RESTART = ["sh", "-c", "busctl --user call org.kde.Shutdown /Shutdown org.kde.Shutdown logoutAndReboot"
                        " || systemctl reboot"]
@@ -81,7 +110,7 @@ def language(env=os.environ):
     for key in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
         value = env.get(key, "")
         if value:
-            return next((code for code in ("fr", "es", "de", "pt", "it")
+            return next((code for code in ("fr", "es", "de", "pt", "it", "hu", "ru", "uk")
                          if value.split(":")[0].lower().startswith(code)), "en")
     return "en"
 

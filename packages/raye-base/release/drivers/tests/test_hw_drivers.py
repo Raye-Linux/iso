@@ -44,7 +44,7 @@ class PC:
 
     def run(self, *args, release=RAYE, index=INDEX):
         env = {"PATH": f"{self.bin}:/usr/bin:/bin", "RAYE_DRIVERS_STATE": str(self.state),
-               "RAYE_SYS": str(self.sys), "RAYE_KERNEL_DEBS": str(self.tmp / "debs"), "RAYE_UNAME_R": release, "RAYE_HW_INDEX": str(index)}
+               "RAYE_SYS": str(self.sys), "RAYE_FIRMWARE": str(self.tmp / "firmware"), "RAYE_KERNEL_DEBS": str(self.tmp / "debs"), "RAYE_UNAME_R": release, "RAYE_HW_INDEX": str(index)}
         return subprocess.run(["sh", str(SCRIPT), *args], env=env, capture_output=True, text=True)
 
     def calls(self, name):
@@ -64,6 +64,85 @@ def test_a_card_with_a_working_free_driver_is_left_alone(tmp_path):
         assert pc.apt_installs() == []
 
 
+BCM4322 = "pci:v000014E4d0000432Bsv0000103Csd0000137Fbc02sc80i00"
+
+
+def interface(pc, slot, below="", subsystem="pci", driver="b43"):
+    """a network interface of the device in *slot*, as the kernel lays it out"""
+    d = pc.sys / "bus/pci/devices" / slot / below
+    (d / "net/wlan0").mkdir(parents=True)
+    for kind, name in (("subsystem", f"bus/{subsystem}"), ("driver", f"bus/{subsystem}/drivers/{driver}")):
+        (pc.sys / name).mkdir(parents=True, exist_ok=True)
+        (d / kind).symlink_to(pc.sys / name)
+    (d / "net/wlan0/device").symlink_to(d)
+    (pc.sys / "class/net").mkdir(parents=True, exist_ok=True)
+    (pc.sys / "class/net/wlan0").symlink_to(d / "net/wlan0")
+
+
+def left_alone(pc):
+    for args in ((), ("--again",)):
+        assert pc.run(*args).returncode == 0
+    return pc.run("--needed").returncode == 1 and pc.calls("apt-get") == []
+
+
+def test_a_card_that_already_works_is_left_alone(tmp_path):
+    """b43 with its firmware (its interface is on the ssb or bcma bus below the card), or a wl built by hand"""
+    for n, (below, bus, driver) in enumerate((("ssb0:0", "ssb", "b43"), ("bcma0:1", "bcma", "b43"), ("", "pci", "wl"))):
+        (tmp_path / str(n)).mkdir()
+        pc = PC(tmp_path / str(n), devices=(BCM4322, INTEL_NIC))
+        interface(pc, "0000:01:00.0", below, bus, driver)
+        assert left_alone(pc), driver
+
+
+def test_an_interface_of_another_card_does_not_stop_it(tmp_path):
+    pc = PC(tmp_path)
+    interface(pc, "0000:02:00.0", driver="igb")
+    assert pc.run("--needed").returncode == 0
+
+
+def test_a_driver_set_up_by_hand_is_left_alone(tmp_path):
+    """also when the interface is not there yet, or the driver is not built for this kernel"""
+    for name in ("firmware-b43-installer", "firmware-b43legacy-installer", "broadcom-sta-dkms", "bcmwl-kernel-source"):
+        (tmp_path / name).mkdir()
+        assert left_alone(PC(tmp_path / name, devices=(BCM4322,), installed=f"{name}\n")), name
+    (tmp_path / "files").mkdir()
+    pc = PC(tmp_path / "files", devices=(BCM4322,))
+    (tmp_path / "files/firmware/b43").mkdir(parents=True)
+    assert left_alone(pc)
+
+
+def test_a_wired_port_the_driver_would_switch_off_keeps_it_out(tmp_path):
+    """the package blacklists b44, ssb and bcma"""
+    for n, dev in enumerate(("4401", "4402", "170C")):
+        (tmp_path / str(n)).mkdir()
+        assert left_alone(PC(tmp_path / str(n), devices=(BCM4360, f"pci:v000014E4d0000{dev}sv00001028sd000001AFbc02sc00i00"))), dev
+    for bus in ("ssb", "bcma"):
+        (tmp_path / bus).mkdir()
+        pc = PC(tmp_path / bus)
+        interface(pc, "0000:02:00.0", f"{bus}1:0", bus, "b44")
+        assert left_alone(pc), bus
+
+
+def test_no_package_is_ever_removed_for_it(tmp_path):
+    pc = PC(tmp_path)
+    pc.run()
+    assert all("--no-remove" in l for l in pc.apt_installs())
+
+
+def test_a_driver_the_person_removed_does_not_come_back_by_itself(tmp_path):
+    for n, first in enumerate(("", "linux-modules-broadcom-wl-raye\n")):   # put in now, or by raye-base 1.0.48
+        (tmp_path / str(n)).mkdir()
+        pc = PC(tmp_path / str(n), installed=first)
+        pc.run("--needed") if first else pc.run()
+        pc.installed.write_text("")
+        pc.log.write_text("")
+        assert pc.run("--needed").returncode == 1
+        pc.run()
+        assert pc.apt_installs() == []
+        pc.run("--again")
+        assert len(pc.apt_installs()) == 1
+
+
 def test_script_is_valid_sh():
     assert subprocess.run(["sh", "-n", str(SCRIPT)]).returncode == 0
 
@@ -81,7 +160,7 @@ def test_a_broadcom_card_gets_raye_s_signed_module_and_it_loads(tmp_path):
     r = pc.run()
     assert r.returncode == 0, r.stderr
     [install] = pc.apt_installs()
-    assert install.endswith("install -y -q --no-install-recommends linux-modules-broadcom-wl-raye")
+    assert install.endswith("install -y -q --no-install-recommends --no-remove linux-modules-broadcom-wl-raye")
     assert pc.calls("modprobe") == ["modprobe wl"]
 
 
@@ -164,7 +243,7 @@ def test_an_archive_that_fails_falls_back_to_the_files(tmp_path):
     pc.stub("getent", "#!/bin/sh\nexit 0\n")
     pc.stub("apt-get", f'#!/bin/sh\necho "apt-get $*" >> {pc.log}\ncase "$*" in *.deb*) exit 0 ;; esac\nexit 100\n')
     assert pc.run().returncode == 0
-    assert not (pc.state / "hw-drivers-tried").exists()
+    assert (pc.state / "hw-drivers-tried").read_text() == "linux-modules-broadcom-wl-raye\n"
 
 
 def test_a_busy_package_manager_is_waited_for(tmp_path):

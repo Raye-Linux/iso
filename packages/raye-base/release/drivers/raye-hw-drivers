@@ -20,6 +20,10 @@
 #   raye-hw-drivers --list     print "package TAB module TAB device"
 #                              for every device of the index found here
 #
+# It fills a gap and nothing else: a card that works, a driver set up by hand
+# and a wired port the driver would switch off all leave the computer alone,
+# and no package is ever removed for it.
+#
 # Exit 75 means "try again later" (no network yet).
 set -u
 index=${RAYE_HW_INDEX:-/usr/share/raye/drivers/raye-modules.index}
@@ -27,7 +31,10 @@ sys=${RAYE_SYS:-/sys}
 state=${RAYE_DRIVERS_STATE:-/var/lib/raye}
 # what the ISO carries for a PC whose only network card needs a driver
 debs=${RAYE_KERNEL_DEBS:-/usr/share/raye/kernel/debs}
+# the packages never to install again by itself: failed, or in once already
+# (a person who removes one keeps it off); --again does not look at it
 tried=$state/hw-drivers-tried
+firmware=${RAYE_FIRMWARE:-/lib/firmware}
 release=${RAYE_UNAME_R:-$(uname -r)}
 # raye-drivers or apt's daily run can hold the packages at the same start
 lock=DPkg::Lock::Timeout=600
@@ -61,9 +68,53 @@ installed() {
     dpkg-query -W -f='${db:Status-Abbrev}\n' "$1" 2>/dev/null | grep -q '^ii'
 }
 
+remember() {
+    grep -qx "$1" "$tried" 2>/dev/null && return
+    { mkdir -p "$state" && echo "$1" >> "$tried"; } 2>/dev/null
+}
+
+# device $1 has a network interface, of its own or on the bus below it
+# (b43 sits on ssb or bcma)
+works() {
+    for d in "$sys"/bus/*/devices/"$1"; do
+        [ -n "$(find -H "$d" -maxdepth 4 -path '*/net/*' 2>/dev/null)" ] && return 0
+    done
+    return 1
+}
+
+# a Broadcom driver the person set up
+by_hand() {
+    [ -d "$firmware/b43" ] || [ -d "$firmware/b43legacy" ] && return 0
+    for p in firmware-b43-installer firmware-b43legacy-installer firmware-b43-lpphy-installer \
+             broadcom-sta-dkms bcmwl-kernel-source; do
+        installed "$p" && return 0
+    done
+    return 1
+}
+
+# an interface wl's blacklist (b44, ssb, bcma) would switch off
+in_the_way() {
+    devices | grep -qE '^pci:v000014E4d0000(4401|4402|170C)' && return 0
+    for n in "$sys"/class/net/*/device; do
+        case $(readlink "$n/subsystem") in */ssb|*/bcma) return 0 ;; esac
+        case $(readlink "$n/driver") in */b44) return 0 ;; esac
+    done
+    return 1
+}
+
+# the packages of the devices without a driver, one per line
+missing() {
+    matches | while IFS='	' read -r pkg module dev; do
+        works "$dev" && continue
+        case $module in wl) if by_hand || in_the_way; then continue; fi ;; esac
+        echo "$pkg"
+    done | sort -u
+}
+
 # the packages to install now, one per line; only Raye's signed modules
 wanted() {
-    matches | cut -f 1 | sort -u | while read -r pkg; do
+    for pkg in $(matches | cut -f 1 | sort -u); do installed "$pkg" && remember "$pkg"; done
+    missing | while read -r pkg; do
         case $pkg in linux-modules-*-raye) ;; *) continue ;; esac
         case $pkg in *dkms*) continue ;; esac
         name=${pkg#linux-modules-}
@@ -88,6 +139,7 @@ esac
 # when nothing else holds it
 load() {
     echo "raye-hw-drivers: installed $1" >&2
+    remember "$1"
     pkg_index=$1
     case $1 in raye-kernel-v3-modules-*) pkg_index=linux-modules-${1#raye-kernel-v3-modules-}-raye ;; esac
     module=$(matches | awk -F '\t' -v p="$pkg_index" '$1 == p { print $2; exit }')
@@ -129,12 +181,12 @@ rc=0
 for pkg in $pkgs; do
     # one at a time: a package Raye has not built yet for this kernel
     # must not keep the others out
-    if DEBIAN_FRONTEND=noninteractive apt-get -o "$lock" install -y -q --no-install-recommends "$pkg" ||
+    if DEBIAN_FRONTEND=noninteractive apt-get -o "$lock" install -y -q --no-install-recommends --no-remove "$pkg" ||
         from_disk "$pkg"; then
         load "$pkg"
     else
         echo "raye-hw-drivers: $pkg could not be installed" >&2
-        grep -qx "$pkg" "$tried" 2>/dev/null || echo "$pkg" >> "$tried"
+        remember "$pkg"
         rc=1
     fi
 done

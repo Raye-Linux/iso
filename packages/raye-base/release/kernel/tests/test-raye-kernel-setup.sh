@@ -582,6 +582,71 @@ run preinstall
 check '[ $rc != 0 ] && ! called "apt-get"' "nothing changed"
 teardown
 
+setup "preinstall: a Raye kernel is already installed"
+# a failure would purge the kernel this computer runs
+add_local_debs
+mkdir -p "$R/var/lib/dpkg/info"; : > "$R/var/lib/dpkg/info/linux-image-7.0.0-40-raye.list"
+run preinstall
+check '[ $rc != 0 ] && ! called "apt-get" && ! called "update-grub"' "nothing changed"
+check '[ ! -e "$R/etc/default/grub.d/60-raye-kernel.cfg" ] && [ ! -e "$(state ready)" ]' "nothing written"
+teardown
+
+setup "preinstall: the power went in the middle, the next one goes on"
+add_local_debs
+apt_installs_the_kernel
+cp "$T/bin/apt-get" "$T/apt-good"
+cat > "$T/bin/apt-get" <<STUB
+#!/bin/sh
+mkdir -p "$R/var/lib/dpkg/info" "$R/var/lib/dpkg/updates"
+: > "$R/var/lib/dpkg/info/linux-image-$raye.list"
+: > "$R/var/lib/dpkg/updates/0001"
+kill -9 \$PPID
+STUB
+run preinstall
+check '[ $rc != 0 ] && [ ! -e "$(state ready)" ] && [ -e "$(state preinstalling)" ]' "cut"
+run finish
+check '[ $rc = 0 ] && called "grub-set-default gnulinux-advanced-$uuid>gnulinux-$ubuntu-advanced-$uuid"' "the start stays on Ubuntu's kernel"
+cp "$T/apt-good" "$T/bin/apt-get"
+cat > "$T/bin/dpkg" <<STUB
+#!/bin/sh
+echo "dpkg \$*" >> "\$CALLS"
+case "\$1" in --configure) rm -f "$R/var/lib/dpkg/updates/0001" ;; --audit) ;; *) exec /usr/bin/dpkg "\$@" ;; esac
+STUB
+chmod 755 "$T/bin/dpkg"; : > "$CALLS"
+run preinstall
+check '[ $rc = 0 ] && [ -e "$(state ready)" ] && [ ! -e "$(state preinstalling)" ]' "finished by the next one"
+check '[ "$(grep -n "dpkg --configure -a" "$CALLS" | head -n 1 | cut -d: -f1)" -lt "$(grep -n "apt-get install" "$CALLS" | head -n 1 | cut -d: -f1)" ]' "dpkg repaired before apt"
+teardown
+
+setup "ready and the key not in: Ubuntu's newest kernel starts, also after its update"
+kernel_installed
+mkdir -p "$R/var/lib/raye-kernel"; : > "$(state ready)"
+newer=7.0.0-50-generic
+: > "$R/boot/vmlinuz-$newer"
+sed -i "/^}\$/d" "$R/boot/grub/grub.cfg"
+printf "\tmenuentry 'Raye, with Linux %s' --class ubuntu \$menuentry_id_option 'gnulinux-%s-advanced-%s' {\n\t}\n}\n" "$newer" "$newer" "$uuid" >> "$R/boot/grub/grub.cfg"
+run finish
+check '[ $rc = 0 ] && called "grub-set-default gnulinux-advanced-$uuid>gnulinux-$newer-advanced-$uuid"' "the default follows Ubuntu's kernel"
+check '[ -e "$(state ready)" ] && ! called "grub-reboot"' "still ready, no trial"
+teardown
+
+setup "the package manager is busy: apt waits for it"
+rm "$CTL/sb"
+add_local_debs
+kernel_installed
+run enroll
+check 'grep -q "apt-get install .*DPkg::Lock::Timeout=600" "$CALLS"' "a lock timeout"
+teardown
+
+setup "enroll: no trial possible, the kernel stays ready"
+rm "$CTL/sb"
+kernel_installed
+mkdir -p "$R/var/lib/raye-kernel"; : > "$(state ready)"
+: > "$CTL/grub-reboot-fails"
+run enroll
+check '[ $rc != 0 ] && [ -e "$(state ready)" ]' "ready kept"
+teardown
+
 setup "preinstall: no copy on the disk"
 : > "$CTL/archive"; : > "$CTL/online"
 apt_installs_the_kernel

@@ -5,54 +5,78 @@ the person, and the screen a little dimmer only while it is on.
 
     python3 -B -m unittest discover -s release/power/tests
 """
-import importlib.machinery
-import importlib.util
+import os
 import pathlib
 import subprocess
 import tempfile
+import time
 import unittest
 
 HERE = pathlib.Path(__file__).resolve().parent
-TOOL = HERE.parent / "raye-energy-saver"
+HELPER = os.environ.get("RAYE_HELPER", str(HERE.parents[2] / "helpers/target/release/raye-helper"))
 UNIT = HERE.parent / "raye-energy-saver.service"
 
-
-def load():
-    loader = importlib.machinery.SourceFileLoader("raye_energy_saver", str(TOOL))
-    spec = importlib.util.spec_from_loader("raye_energy_saver", loader)
-    module = importlib.util.module_from_spec(spec)
-    loader.exec_module(module)
-    return module
-
-
-es = load()
+# the power daemon and the session's backlight call, as busctl reaches them
+BUSCTL = """#!/bin/sh
+echo "$*" >> "$PC/calls"
+[ -e "$PC/no-daemon" ] && exit 1
+case "$*" in
+    *get-property*ActiveProfile) printf 's "%s"\\n' "$(cat "$PC/profile")" ;;
+    *set-property*ActiveProfile*) for v; do :; done; echo "$v" > "$PC/profile" ;;
+    *SetBrightness*) for v; do :; done; echo "$v" > "$PC/sys/class/backlight/intel_backlight/brightness" ;;
+    *) exit 1 ;;
+esac
+"""
 
 
 KEEP = []
 
 
+def setUpModule():
+    # a checkout has none; the package build always has (debian/rules)
+    if not os.path.exists(HELPER):
+        raise unittest.SkipTest("raye-helper is not compiled")
+
+
 def tearDownModule():
-    for tmp in KEEP:
-        tmp.cleanup()
+    for pc in KEEP:
+        pc.close()
 
 
 class Laptop:
     def __init__(self, on_battery=True, level=80, profile="balanced", turn_on_at=None, dims=None, brightness=(400, 400)):
         self.tmp = tempfile.TemporaryDirectory()
-        KEEP.append(self.tmp)
+        KEEP.append(self)
         self.root = pathlib.Path(self.tmp.name)
         self.home = self.root / "config"
         self.home.mkdir()
-        es.ROOT = str(self.root)
-        self.profile = profile
-        self.calls = []
+        self.put("profile", profile)
+        self.put("busctl", BUSCTL)
+        (self.root / "busctl").chmod(0o755)
         self.put("sys/class/power_supply/BAT0/type", "Battery")
         self.put("sys/class/power_supply/AC/type", "Mains")
         self.put("sys/class/backlight/intel_backlight/brightness", str(brightness[0]))
         self.put("sys/class/backlight/intel_backlight/max_brightness", str(brightness[1]))
         self.power(on_battery, level)
         self.configure(turn_on_at, dims)
-        self.saver = es.Saver(self.run)
+        self.env = {"PATH": "/usr/bin:/bin", "PC": str(self.root), "RAYE_POWER_ROOT": str(self.root),
+                    "RAYE_POWER_BUSCTL": str(self.root / "busctl"), "XDG_CONFIG_HOME": str(self.home)}
+        self.saver = self.start("--steps", stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+
+    def start(self, *args, **pipes):
+        return subprocess.Popen([HELPER, "raye-energy-saver", *args], env=self.env, text=True, **pipes)
+
+    def close(self):
+        self.saver.communicate()
+        self.tmp.cleanup()
+
+    @property
+    def profile(self):
+        return (self.root / "profile").read_text().strip()
+
+    @profile.setter
+    def profile(self, name):
+        self.put("profile", name)
 
     def put(self, name, text):
         target = self.root / name
@@ -76,18 +100,10 @@ class Laptop:
     def brightness(self):
         return int((self.root / "sys/class/backlight/intel_backlight/brightness").read_text())
 
-    def run(self, command, **kwargs):
-        self.calls.append(command)
-        if command[:2] == ["powerprofilesctl", "get"]:
-            return subprocess.CompletedProcess(command, 0, self.profile + "\n", "")
-        if command[:2] == ["powerprofilesctl", "set"]:
-            self.profile = command[2]
-        if command[0] == "busctl":
-            self.put("sys/class/backlight/intel_backlight/brightness", command[-1])
-        return subprocess.CompletedProcess(command, 0, "", "")
-
     def step(self):
-        return self.saver.step(str(self.home))
+        self.saver.stdin.write("\n")
+        self.saver.stdin.flush()
+        return self.saver.stdout.readline().strip()
 
 
 class EnergySaver(unittest.TestCase):
@@ -188,6 +204,71 @@ class EnergySaver(unittest.TestCase):
             p.unlink()
         self.assertEqual(pc.step(), "charger")
         self.assertEqual(pc.profile, "balanced")
+
+    def test_without_the_power_daemon_nothing_is_changed(self):
+        pc = Laptop(on_battery=True)
+        pc.put("no-daemon", "")
+        self.assertEqual(pc.step(), "no power daemon")
+        self.assertEqual(pc.profile, "balanced")
+        self.assertNotIn("set-property", (pc.root / "calls").read_text())
+
+    def test_damaged_files_do_not_stop_it(self):
+        pc = Laptop(on_battery=True)
+        (pc.home / "raye-settingsrc").write_bytes(b"\xff\xfe[EnergySaver\n=\x00\nTurnOnAt=0\n")
+        pc.put("sys/class/backlight/intel_backlight/max_brightness", "none")
+        self.assertEqual(pc.step(), "saver on")
+        pc = Laptop(on_battery=True)
+        pc.put("sys/class/power_supply/BAT0/capacity", "")
+        self.assertEqual(pc.step(), "charger")
+
+    def test_a_laptop_on_its_charger_asks_nobody_anything(self):
+        pc = Laptop(on_battery=False)
+        running = pc.start()
+        try:
+            time.sleep(1)
+            self.assertIsNone(running.poll())
+            self.assertFalse((pc.root / "calls").exists())
+        finally:
+            running.terminate()
+            running.wait()
+
+    def test_waiting_for_a_level_or_switched_off_asks_nobody_anything(self):
+        for level in (20, 0):
+            pc = Laptop(on_battery=True, level=80, turn_on_at=level)
+            running = pc.start()
+            try:
+                time.sleep(1)
+                self.assertIsNone(running.poll())
+                self.assertFalse((pc.root / "calls").exists())
+            finally:
+                running.terminate()
+                running.wait()
+
+    def test_a_changed_setting_counts_at_once(self):
+        pc = Laptop(on_battery=True, level=80, turn_on_at=0)
+        running = pc.start()
+        try:
+            time.sleep(0.5)
+            pc.configure(100)
+            end = time.monotonic() + 10
+            while pc.profile != "power-saver" and time.monotonic() < end:
+                time.sleep(0.05)
+            self.assertEqual(pc.profile, "power-saver")
+        finally:
+            running.terminate()
+            running.wait()
+
+    def test_the_service_decides_when_it_starts(self):
+        pc = Laptop(on_battery=True)
+        running = pc.start()
+        try:
+            end = time.monotonic() + 10
+            while pc.profile != "power-saver" and time.monotonic() < end:
+                time.sleep(0.05)
+            self.assertEqual(pc.profile, "power-saver")
+        finally:
+            running.terminate()
+            running.wait()
 
     def test_the_unit_runs_only_on_a_laptop_and_in_the_session(self):
         text = UNIT.read_text()

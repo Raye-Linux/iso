@@ -1,0 +1,77 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Say that a program was closed because the PC ran out of memory.
+
+Every program the desktop starts is a unit of the user's systemd. When one
+fails, systemd starts raye-memory-notice@<its unit> (app-.service.d and
+app-.scope.d in this folder) and says why in MONITOR_SERVICE_RESULT. Only
+"oom-kill" gets a notice: any other failure is not ours to explain.
+"""
+import os
+import pathlib
+import re
+import subprocess
+import sys
+
+TEXTS = {
+    "en": ("{app} was closed", "Your PC ran out of memory. Close other programs, then open it again."),
+    "fr": ("{app} a été fermé", "Votre PC n'avait plus assez de mémoire. Fermez d'autres programmes, puis ouvrez-le de nouveau."),
+    "es": ("{app} se cerró", "El PC se quedó sin memoria. Cierra otros programas y vuelve a abrirlo."),
+    "de": ("{app} wurde geschlossen", "Der Arbeitsspeicher Ihres PCs war voll. Schließen Sie andere Programme und öffnen Sie es erneut."),
+    "pt": ("{app} foi fechado", "O PC ficou sem memória. Feche outros programas e abra-o novamente."),
+    "it": ("{app} è stato chiuso", "Il PC ha esaurito la memoria. Chiudi altri programmi, poi riaprilo."),
+    "hu": ("A(z) {app} bezárult", "A számítógép memóriája elfogyott. Zárjon be más programokat, majd nyissa meg újra."),
+    "ru": ("Программа {app} была закрыта", "На компьютере закончилась память. Закройте другие программы и откройте её снова."),
+    "uk": ("Програму {app} було закрито", "На комп'ютері закінчилася пам'ять. Закрийте інші програми й відкрийте її знову."),
+}
+UNIT = re.compile(r"^app-(?P<id>.+?)(?:@[^@]*\.service|-\d+\.scope|\.service)$")
+
+
+def language(env):
+    for key in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
+        code = env.get(key, "").split(":")[0][:2].lower()
+        if code:
+            return code if code in TEXTS else "en"
+    return "en"
+
+
+def app_id(unit):
+    """app-org.kde.kate@1f.service -> org.kde.kate"""
+    match = UNIT.match(unit)
+    if not match:
+        return ""
+    return re.sub(r"\\x([0-9a-f]{2})", lambda m: chr(int(m.group(1), 16)), match.group("id"))
+
+
+def app_name(ident, lang, env):
+    """the name the menu shows, or "" when there is no such entry"""
+    if not ident or "/" in ident:
+        return ""
+    home = env.get("XDG_DATA_HOME") or os.path.join(env.get("HOME", "/"), ".local/share")
+    dirs = [home] + (env.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share").split(":")
+    for folder in dirs:
+        try:
+            text = (pathlib.Path(folder) / "applications" / (ident + ".desktop")).read_text(errors="replace")
+        except OSError:
+            continue
+        entry = text.split("[Desktop Entry]", 1)[-1].split("\n[", 1)[0]
+        names = dict(re.findall(r"^Name(?:\[([\w@.-]+)\])?=(.+)$", entry, re.M))
+        return (names.get(lang) or names.get("") or "").strip()
+    return ""
+
+
+def main(env):
+    if env.get("MONITOR_SERVICE_RESULT") != "oom-kill":
+        return 0
+    lang = language(env)
+    ident = app_id(env.get("MONITOR_UNIT", ""))
+    name = app_name(ident, lang, env) or ident
+    if not name:
+        return 0
+    title, body = TEXTS[lang]
+    return subprocess.run(["notify-send", "--app-name=Raye", "--icon=raye-eye", "--",
+                           title.format(app=name), body], check=False).returncode
+
+
+if __name__ == "__main__":
+    sys.exit(main(os.environ))

@@ -864,8 +864,6 @@ TOLERATED = {
     # raye-kernel-setup runs raye-tpm "quietly; 127 when it is not
     # installed"; raye-system already depends on raye-kernel.
     ("raye-kernel", "raye-system"),
-    # 50-raye-x11-helpers calls the work area helper only when it is there
-    ("raye-desktop", "raye-windows-apps"),
 }
 SAME_VERSION = re.compile(r"\((?:>=|=) \$\{(?:source|binary):Version\}\)")
 

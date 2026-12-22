@@ -319,7 +319,7 @@ raye-desktop  release/notices/raye-notices.timer    usr/lib/systemd/user/raye-no
 raye-desktop  release/memory/raye-memory-notice           usr/libexec/raye-memory-notice
 raye-desktop  release/memory/raye-memory-notice@.service  usr/lib/systemd/user/raye-memory-notice@.service
 raye-desktop  release/memory/50-raye-memory-notice.conf   usr/lib/systemd/user/app-.service.d/50-raye-memory-notice.conf
-raye-desktop  release/memory/50-raye-memory-notice.conf   usr/lib/systemd/user/app-.scope.d/50-raye-memory-notice.conf
+raye-desktop  release/memory/50-raye-memory-notice-scope.conf   usr/lib/systemd/user/app-.scope.d/50-raye-memory-notice.conf
 raye-desktop  release/chromebook/raye-chromebook-sound-tip.service  usr/lib/systemd/user/raye-chromebook-sound-tip.service
 # these turn off popups of stock events system-wide
 raye-desktop  release/notices/*.notifyrc            etc/xdg

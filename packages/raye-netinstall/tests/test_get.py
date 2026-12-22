@@ -54,3 +54,11 @@ def test_the_bar_shows_megabytes_of_megabytes(get, tmp_path, monkeypatch, capsys
 
 def test_every_language_has_all_the_words(get):
     assert all(len(words) == len(get.WORDS["en"]) for words in get.WORDS.values())
+
+
+def test_accessibility_is_only_downloaded_when_asked_for(get, monkeypatch):
+    monkeypatch.setattr(get, "HERE", str(PACKAGE / "share"))
+    assert get.lists("window") == ["live-common.list", "live-window.list"]
+    asked = get.lists("window", "large,reader,osk")
+    assert {"orca", "plasma-keyboard"} <= {name for file in asked for name in get.names(file)}
+    assert get.lists("text", "reader") == ["live-common.list"]

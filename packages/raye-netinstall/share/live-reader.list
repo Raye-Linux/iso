@@ -1,0 +1,11 @@
+# Only when a screen reader is asked for on the first screen
+orca
+speech-dispatcher
+speech-dispatcher-audio-plugins
+speech-dispatcher-espeak-ng
+pipewire-pulse
+pipewire-alsa
+wireplumber
+alsa-ucm-conf
+firmware-sof-signed
+linux-firmware-misc

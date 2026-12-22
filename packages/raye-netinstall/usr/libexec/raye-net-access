@@ -1,0 +1,19 @@
+#!/bin/bash
+# raye-net-access <needs, with commas>: once Raye Setup listens, asks it for
+# the screen reader and the on-screen keyboard, as its own menu does, and
+# makes its window larger as far as the screen has room for it.
+needs=,$1,
+requests=/run/raye-setup/requests
+for _ in $(seq 60); do [ -p "$requests" ] && break; sleep 1; done
+if [[ $needs == *,large,* ]] && command -v kscreen-doctor >/dev/null; then
+    # Setup needs 700 lines; 1.5 is as large as its pages stay comfortable
+    height=$(sed -n '1s/.*x//p' /sys/class/drm/card*-*/modes 2>/dev/null | head -1)
+    scale=$(awk -v h="${height:-0}" 'BEGIN { s = int(h / 700 * 4) / 4; print s > 1.5 ? 1.5 : s }')
+    [ "$scale" != 0 ] && [ "$scale" != 1 ] && kscreen-doctor "output.1.scale.$scale"
+fi
+[ -p "$requests" ] || exit 0
+# its window comes a moment after its pipe
+sleep 4
+[[ $needs == *,reader,* ]] && echo reader > "$requests"
+[[ $needs == *,osk,* ]] && echo "osk on" > "$requests"
+exit 0

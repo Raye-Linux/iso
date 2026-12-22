@@ -13,6 +13,9 @@ DISK = "COPY-DISK"
 STICK = "COPY-STICK"
 BROKEN = "FETCH-BROKEN"
 UNKNOWN = "FETCH-UNKNOWN"
+# a program of Setup is in neither system; the new system would not start
+PROGRAM = "SETUP-PROGRAM"
+START = "SETUP-START"
 
 # worth waiting for: the line may come back, or a mirror may finish its update
 PASSING = (NET, CHANGED)

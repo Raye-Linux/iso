@@ -30,7 +30,6 @@ def job(monkeypatch, tmp_path):
     monkeypatch.setattr(made, "fetch", lambda root, system: None)
     monkeypatch.setattr(made.lent, "KEPT", str(tmp_path / "lent"))
     monkeypatch.setattr(made.lent, "programs", lambda: [])
-    monkeypatch.setattr(made.lent, "lend", lambda root, names: [])
     return made
 
 
@@ -114,3 +113,35 @@ def test_a_wrong_signature_from_every_server_is_an_end(job, monkeypatch, tmp_pat
     with pytest.raises(job.Stopped) as why:
         job.patiently(["x"], str(tmp_path), servers=Order())
     assert why.value.code == job.core.SIGNATURE
+
+
+def test_a_program_missing_from_setup_stops_the_install_and_is_named(job, monkeypatch):
+    monkeypatch.setattr(job.lent, "programs", lambda: ["/usr/libexec/raye-not-there"])
+    title, text = job.run()
+    assert job.core.PROGRAM in text and "/usr/libexec/raye-not-there" in text
+
+
+def disk_with(root, efi):
+    names = ["boot/vmlinuz-7", "boot/initrd.img-7"]
+    names += ["boot/efi/EFI/ubuntu/shimx64.efi", "boot/efi/EFI/ubuntu/grubx64.efi",
+              "boot/efi/EFI/BOOT/bootx64.efi"] if efi else ["boot/grub/i386-pc/core.img"]
+    for name in names:
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_bytes(b"x" * 1_000_001)
+    (root / "boot/grub").mkdir(exist_ok=True)
+    (root / "boot/grub/grub.cfg").write_text("menuentry 'Raye' {\n\tlinux\t/vmlinuz-7 root=x\n}\n")
+    return names
+
+
+@pytest.mark.parametrize("efi", [True, False])
+def test_anything_the_start_needs_is_missed(job, monkeypatch, tmp_path, efi):
+    monkeypatch.setattr(job, "EFI", str(tmp_path) if efi else str(tmp_path / "none"))
+    monkeypatch.setattr(job, "check", lambda root: None)
+    monkeypatch.setattr(job.libcalamares.job, "configuration", {"end": True})
+    names = disk_with(tmp_path, efi) + ["boot/grub/grub.cfg"]
+    assert job.run() is None
+    for name in names:
+        kept = (tmp_path / name).read_bytes()
+        (tmp_path / name).write_bytes(b"")
+        assert job.core.START in job.run()[1], name
+        (tmp_path / name).write_bytes(kept)

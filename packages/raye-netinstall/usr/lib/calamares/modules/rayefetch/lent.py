@@ -28,6 +28,12 @@ def programs(settings=SETTINGS):
     return list(dict.fromkeys(found))
 
 
+def nowhere(root, names, live="/"):
+    """Programs that neither system has: their step would fail."""
+    return [name for name in names
+            if not any(os.path.isfile(os.path.join(top, name.lstrip("/"))) for top in (live, root))]
+
+
 def lend(root, names, live="/", kept=KEPT):
     lent = []
     for name in names:

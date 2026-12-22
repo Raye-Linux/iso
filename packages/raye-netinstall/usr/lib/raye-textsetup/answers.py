@@ -33,7 +33,7 @@ def started(path=os.path.join(ANSWERS, "choices")):
     """Language and keyboard, as the first screens left them."""
     with open(path, encoding="utf-8") as f:
         said = dict(line.rstrip("\n").partition("=")[::2] for line in f)
-    return {key: said.get(key, "") for key in ("lang", "locale", "layout", "variant")}
+    return {key: said.get(key, "") for key in ("lang", "locale", "layout", "variant", "access")}
 
 
 def one_line(text):

@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The screens frozen in the net install's ISO."""
+import os
 import pathlib
 import subprocess
 import sys
+import types
 
 import pytest
 
@@ -68,6 +70,33 @@ def test_every_language_has_every_word_and_the_same_values():
         assert len(words._TEXT[lang].replace("\n", "|").split("|")) == len(words.KEYS), lang
         assert {k for k, text in own.items() if "%1" in text} == {"password", "joining", "refused", "old"}, lang
     assert {row[1] for row in words.LANGUAGES} == set(words.WORDS)
+
+
+def test_accessibility_is_large_at_once_and_asked_in_the_language(monkeypatch):
+    done = []
+    monkeypatch.setattr(main, "text_size", done.append)
+    screen, shown, left = talk(len(words.LANGUAGES), 1, "0\n1\n")
+    screen.lang, _, _, asked = main.language(screen)
+    assert asked and done == [True]
+    assert main.accessibility(screen) == ["large", "reader"] and not left
+    assert words.say("fr", "reader") in shown[-1] and done == [True]
+
+
+def test_without_accessibility_nothing_more_is_asked():
+    assert main.language(talk(0)[0])[3] is False
+    assert main.accessibility(talk(None)[0]) is None
+
+
+def test_boxes_fit_the_screen_that_large_text_leaves(monkeypatch):
+    monkeypatch.setattr(main.os, "get_terminal_size", lambda fd: os.terminal_size((50, 18)))
+    monkeypatch.setattr(main.sys, "stdin", types.SimpleNamespace(fileno=lambda: 0))
+    assert main.room(22, 76) == (17, 48) and main.room(8, 40) == (8, 40)
+
+
+def test_the_package_is_told_what_is_needed(monkeypatch, tmp_path):
+    monkeypatch.setattr(main, "CHOICES", str(tmp_path / "choices"))
+    main.leave("fr", "fr_FR.UTF-8", "fr", "", ["reader", "osk"])
+    assert "access=reader,osk\n" in (tmp_path / "choices").read_text()
 
 
 def test_every_keyboard_offered_first_exists():

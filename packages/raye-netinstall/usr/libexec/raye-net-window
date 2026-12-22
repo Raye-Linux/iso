@@ -8,4 +8,6 @@ mkdir -p "$HOME/.config"
 kwriteconfig6 --file kxkbrc --group Layout --key Use true
 kwriteconfig6 --file kxkbrc --group Layout --key LayoutList "$layout"
 kwriteconfig6 --file kxkbrc --group Layout --key VariantList "$variant"
+# shellcheck disable=SC2154
+[ -z "${access:-}" ] || /usr/libexec/raye-net-access "$access" &
 exec /usr/libexec/raye-setup-session

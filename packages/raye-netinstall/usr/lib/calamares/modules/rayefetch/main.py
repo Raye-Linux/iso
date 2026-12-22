@@ -35,6 +35,7 @@ import disk
 import lent
 import mirrors
 import rayefetch_core as core
+import ready
 
 HERE = "/usr/share/raye/netinstall"
 CHOICES = "/run/raye-setup/choices"
@@ -58,6 +59,7 @@ UBUNTU = ("etc/apt/mirrors/ubuntu-nearby.list", "etc/apt/mirrors/ubuntu-security
 RANK = "/usr/libexec/raye-ubuntu-mirrors"
 SPEEDS = "var/lib/raye-system/ubuntu-speed"
 WATCH = 5
+EFI = "/sys/firmware/efi"
 NO_START = "usr/sbin/policy-rc.d"
 APT = ("apt-get", "-q", "-y", "-o", "APT::Install-Recommends=false", "-o", "Acquire::Languages=none",
        "-o", "Acquire::Retries=3", "-o", "Acquire::http::Timeout=20", "-o", "Acquire::https::Timeout=20",
@@ -75,6 +77,10 @@ TEXT = {
            core.DISK: "The disk stopped accepting data.",
            core.STICK: "The USB stick couldn't be read.",
            core.BROKEN: "The packages on the servers don't fit together right now. Try again later.",
+           core.PROGRAM: "This Raye Setup isn't complete, so the PC might not start afterwards. Nothing more was done. "
+                         "Try again later.",
+           core.START: "Raye was copied, but this PC wouldn't start with it yet. Don't restart: try again, or ask for help "
+                       "with the lines below.",
            core.UNKNOWN: "The installation of the packages stopped."},
     "fr": {"name": "Téléchargement et installation de Raye",
            "title": "Raye n'a pas pu être installé",
@@ -87,6 +93,10 @@ TEXT = {
            core.DISK: "Le disque a cessé d'accepter des données.",
            core.STICK: "La clé USB n'a pas pu être lue.",
            core.BROKEN: "Les paquets des serveurs ne vont pas ensemble en ce moment. Réessayez plus tard.",
+           core.PROGRAM: "Ce Raye Setup n'est pas complet\u00a0: le PC pourrait ne pas démarrer ensuite. L'installation "
+                         "s'arrête ici. Réessayez plus tard.",
+           core.START: "Raye a été copié, mais ce PC ne démarrerait pas encore avec. Ne redémarrez pas\u00a0: réessayez, "
+                       "ou demandez de l'aide avec les lignes ci-dessous.",
            core.UNKNOWN: "L'installation des paquets s'est arrêtée."},
 }
 
@@ -406,6 +416,27 @@ def written(root, kernel, names):
         raise Stopped(core.FULL if any("No space left" in line for line in unflushed) else core.DISK, lost)
 
 
+def lend(root):
+    names = lent.programs()
+    gone = lent.nowhere(root, names)
+    if gone:
+        raise Stopped(core.PROGRAM, ["E: not in this Setup: " + name for name in gone])
+    note("lent: " + " ".join(lent.lend(root, names)))
+
+
+def end(root, system):
+    """After Setup's own steps, before its last ones."""
+    lent.take_back(root)
+    try:
+        wrong = ready.lacks(root, os.path.isdir(EFI))
+        if wrong:
+            raise Stopped(core.START, ["E: " + line for line in wrong])
+        check(root)
+    except Stopped as why:
+        return refusal(why.code, why.lines, system, root)
+    return None
+
+
 def refusal(code, lines, system, root):
     words = TEXT[chosen(CHOICES, "lang", TEXT, "en")]
     size = disk.gigabytes
@@ -425,8 +456,7 @@ def run():
     if not root or not os.path.ismount(root):
         return refusal(core.UNKNOWN, [f"not mounted: {root}"], system, "/")
     if (libcalamares.job.configuration or {}).get("end"):
-        lent.take_back(root)
-        return None
+        return end(root, system)
     if disk.media_is_bad():
         return refusal(core.STICK, ["checksum"], system, root)
     # a second try finds the room already used by the first
@@ -436,7 +466,7 @@ def run():
     kernel = disk.KernelLog()
     try:
         fetch(root, system)
-        note("lent: " + " ".join(lent.lend(root, lent.programs())))
+        lend(root)
         written(root, kernel, names)
     except Stopped as why:
         for line in why.lines[-60:]:

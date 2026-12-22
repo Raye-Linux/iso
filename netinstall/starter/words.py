@@ -13,9 +13,11 @@ LANGUAGES = (
     ("Українська", "uk", "uk_UA.UTF-8", ("ua", "us")),
     ("Русский", "ru", "ru_RU.UTF-8", ("ru", "us")),
 )
+# on the first screen, before a language is known
+ACCESSIBILITY = "Accessibility / Accessibilité / Accesibilidad / Barrierefreiheit"
 KEYS = ("ok", "back", "keyboard", "other", "plain", "net", "cable", "hidden", "again", "name", "protection", "personal",
         "wpa3", "enterprise", "open", "user", "method", "unchecked", "password", "joining", "refused", "old", "looking",
-        "getting", "failed", "changed", "restart", "shell", "stopped", "change", "retry")
+        "getting", "failed", "changed", "restart", "shell", "stopped", "change", "retry", "access", "large", "reader", "osk")
 _TEXT = {
     "en": """OK|Back|Which keyboard?|Another keyboard|Standard
 Raye Linux Net Install needs the Internet. Choose a Wi-Fi network, or plug in a cable.
@@ -26,7 +28,8 @@ Couldn't connect to %1. Check the password.|%1 uses WEP, which protects nothing.
 Looking for the Internet...|Getting the newest Raye Setup...
 Raye Setup couldn't be downloaded. Nothing on this PC was changed.
 What was downloaded isn't what Raye signed, so it wasn't used. Nothing on this PC was changed.
-Restart the PC|Open a shell|Raye Setup stopped.|Change the network|Try again""",
+Restart the PC|Open a shell|Raye Setup stopped.|Change the network|Try again
+What do you need? The space bar turns a line on or off.|Large text|Screen reader (speaks once Raye Setup opens)|On-screen keyboard in Raye Setup""",
     "fr": """OK|Retour|Quel clavier ?|Un autre clavier|Standard
 Raye Linux Net Install a besoin d'Internet. Choisissez un réseau Wi-Fi ou branchez un câble.
 J'ai branché un câble|Un réseau Wi-Fi qui cache son nom|Chercher de nouveau|Nom du réseau|Comment est-il protégé ?
@@ -36,7 +39,8 @@ Connexion à %1 impossible. Vérifiez le mot de passe.|%1 utilise WEP, qui ne pr
 Recherche d'Internet...|Téléchargement de la dernière version de Raye Setup...
 Raye Setup n'a pas pu être téléchargé. Rien n'a changé sur ce PC.
 Ce qui a été téléchargé n'est pas ce que Raye a signé et n'a pas été utilisé. Rien n'a changé sur ce PC.
-Redémarrer le PC|Ouvrir un terminal|Raye Setup s'est arrêté.|Changer de réseau|Réessayer""",
+Redémarrer le PC|Ouvrir un terminal|Raye Setup s'est arrêté.|Changer de réseau|Réessayer
+De quoi avez-vous besoin ? La barre d'espace active ou désactive une ligne.|Texte agrandi|Lecteur d'écran (parle dès que Raye Setup s'ouvre)|Clavier à l'écran dans Raye Setup""",
     "es": """Aceptar|Atrás|¿Qué teclado?|Otro teclado|Estándar
 Raye Linux Net Install necesita Internet. Elija una red Wi-Fi o conecte un cable.
 He conectado un cable|Una red Wi-Fi que oculta su nombre|Buscar de nuevo|Nombre de la red|¿Cómo está protegida?
@@ -46,7 +50,8 @@ No se pudo conectar a %1. Compruebe la contraseña.|%1 usa WEP, que no protege n
 Buscando Internet...|Descargando la última versión de Raye Setup...
 No se pudo descargar Raye Setup. No se ha cambiado nada en este PC.
 Lo descargado no es lo que Raye firmó y no se ha usado. No se ha cambiado nada en este PC.
-Reiniciar el PC|Abrir un terminal|Raye Setup se ha detenido.|Cambiar de red|Intentar de nuevo""",
+Reiniciar el PC|Abrir un terminal|Raye Setup se ha detenido.|Cambiar de red|Intentar de nuevo
+¿Qué necesita? La barra espaciadora activa o desactiva una línea.|Texto grande|Lector de pantalla (habla al abrirse Raye Setup)|Teclado en pantalla en Raye Setup""",
     "de": """OK|Zurück|Welche Tastatur?|Andere Tastatur|Standard
 Raye Linux Net Install braucht das Internet. Wählen Sie ein WLAN oder stecken Sie ein Kabel ein.
 Ich habe ein Kabel eingesteckt|Ein WLAN mit verborgenem Namen|Erneut suchen|Name des Netzwerks|Wie ist es geschützt?
@@ -56,7 +61,8 @@ Keine Verbindung mit %1. Prüfen Sie das Passwort.|%1 benutzt WEP, das nichts sc
 Internet wird gesucht...|Das neueste Raye Setup wird geladen...
 Raye Setup konnte nicht geladen werden. An diesem PC wurde nichts geändert.
 Das Geladene ist nicht, was Raye signiert hat, und wurde nicht benutzt. An diesem PC wurde nichts geändert.
-PC neu starten|Terminal öffnen|Raye Setup wurde beendet.|Netzwerk ändern|Erneut versuchen""",
+PC neu starten|Terminal öffnen|Raye Setup wurde beendet.|Netzwerk ändern|Erneut versuchen
+Was brauchen Sie? Die Leertaste schaltet eine Zeile ein oder aus.|Großer Text|Bildschirmleser (spricht, sobald Raye Setup offen ist)|Bildschirmtastatur in Raye Setup""",
     "pt_BR": """OK|Voltar|Qual teclado?|Outro teclado|Padrão
 O Raye Linux Net Install precisa da Internet. Escolha uma rede Wi-Fi ou conecte um cabo.
 Conectei um cabo|Uma rede Wi-Fi que esconde o nome|Procurar de novo|Nome da rede|Como ela é protegida?
@@ -66,7 +72,8 @@ Não foi possível conectar a %1. Verifique a senha.|%1 usa WEP, que não proteg
 Procurando a Internet...|Baixando o Raye Setup mais recente...
 Não foi possível baixar o Raye Setup. Nada foi alterado neste PC.
 O que foi baixado não é o que o Raye assinou e não foi usado. Nada foi alterado neste PC.
-Reiniciar o PC|Abrir um terminal|O Raye Setup parou.|Mudar de rede|Tentar de novo""",
+Reiniciar o PC|Abrir um terminal|O Raye Setup parou.|Mudar de rede|Tentar de novo
+Do que você precisa? A barra de espaço liga ou desliga uma linha.|Texto grande|Leitor de tela (fala quando o Raye Setup abre)|Teclado na tela no Raye Setup""",
     "it": """OK|Indietro|Quale tastiera?|Un'altra tastiera|Standard
 Raye Linux Net Install ha bisogno di Internet. Scegli una rete Wi-Fi o collega un cavo.
 Ho collegato un cavo|Una rete Wi-Fi che nasconde il nome|Cerca di nuovo|Nome della rete|Com'è protetta?
@@ -76,7 +83,8 @@ Connessione a %1 non riuscita. Controlla la password.|%1 usa WEP, che non proteg
 Ricerca di Internet...|Scaricamento dell'ultimo Raye Setup...
 Non è stato possibile scaricare Raye Setup. Su questo PC non è cambiato nulla.
 Ciò che è stato scaricato non è ciò che Raye ha firmato e non è stato usato. Su questo PC non è cambiato nulla.
-Riavvia il PC|Apri un terminale|Raye Setup si è fermato.|Cambia rete|Riprova""",
+Riavvia il PC|Apri un terminale|Raye Setup si è fermato.|Cambia rete|Riprova
+Di cosa hai bisogno? La barra spaziatrice attiva o disattiva una riga.|Testo grande|Lettore di schermo (parla quando si apre Raye Setup)|Tastiera su schermo in Raye Setup""",
     "hu": """OK|Vissza|Melyik billentyűzet?|Másik billentyűzet|Szabványos
 A Raye Linux Net Install internetet igényel. Válasszon Wi-Fi hálózatot, vagy csatlakoztasson kábelt.
 Csatlakoztattam egy kábelt|Rejtett nevű Wi-Fi hálózat|Keresés újra|A hálózat neve|Hogyan védett?
@@ -86,7 +94,8 @@ Nem sikerült csatlakozni: %1. Ellenőrizze a jelszót.|%1 WEP-et használ, ami 
 Internet keresése...|A legújabb Raye Setup letöltése...
 A Raye Setup letöltése nem sikerült. Ezen a gépen semmi sem változott.
 A letöltött fájl nem az, amit a Raye aláírt, ezért nem használtuk. Ezen a gépen semmi sem változott.
-A gép újraindítása|Terminál megnyitása|A Raye Setup leállt.|Hálózat módosítása|Újra""",
+A gép újraindítása|Terminál megnyitása|A Raye Setup leállt.|Hálózat módosítása|Újra
+Mire van szüksége? A szóköz be- vagy kikapcsol egy sort.|Nagy betűk|Képernyőolvasó (a Raye Setup megnyílásakor szólal meg)|Képernyő-billentyűzet a Raye Setupban""",
     "uk": """OK|Назад|Яка клавіатура?|Інша клавіатура|Стандартна
 Raye Linux Net Install потребує Інтернету. Виберіть мережу Wi-Fi або під'єднайте кабель.
 Кабель під'єднано|Мережа Wi-Fi з прихованою назвою|Шукати ще раз|Назва мережі|Як її захищено?
@@ -96,7 +105,8 @@ Raye Linux Net Install потребує Інтернету. Виберіть м�
 Пошук Інтернету...|Завантаження найновішого Raye Setup...
 Не вдалося завантажити Raye Setup. На цьому ПК нічого не змінено.
 Завантажене не збігається з підписаним Raye, тому його не використано. На цьому ПК нічого не змінено.
-Перезапустити ПК|Відкрити термінал|Raye Setup зупинився.|Змінити мережу|Спробувати ще раз""",
+Перезапустити ПК|Відкрити термінал|Raye Setup зупинився.|Змінити мережу|Спробувати ще раз
+Що вам потрібно? Пробіл вмикає або вимикає рядок.|Великий текст|Читач екрана (говорить, коли відкриється Raye Setup)|Екранна клавіатура в Raye Setup""",
     "ru": """OK|Назад|Какая клавиатура?|Другая клавиатура|Стандартная
 Raye Linux Net Install нужен Интернет. Выберите сеть Wi-Fi или подключите кабель.
 Кабель подключён|Сеть Wi-Fi со скрытым именем|Искать снова|Имя сети|Как она защищена?
@@ -106,7 +116,8 @@ Raye Linux Net Install нужен Интернет. Выберите сеть Wi
 Поиск Интернета...|Загрузка новейшего Raye Setup...
 Не удалось загрузить Raye Setup. На этом ПК ничего не изменено.
 Загруженное не совпадает с подписанным Raye и не было использовано. На этом ПК ничего не изменено.
-Перезагрузить ПК|Открыть терминал|Raye Setup остановился.|Сменить сеть|Попробовать ещё раз""",
+Перезагрузить ПК|Открыть терминал|Raye Setup остановился.|Сменить сеть|Попробовать ещё раз
+Что вам нужно? Пробел включает или выключает строку.|Крупный текст|Чтение с экрана (говорит, когда откроется Raye Setup)|Экранная клавиатура в Raye Setup""",
 }
 WORDS = {lang: dict(zip(KEYS, text.replace("\n", "|").split("|"))) for lang, text in _TEXT.items()}
 

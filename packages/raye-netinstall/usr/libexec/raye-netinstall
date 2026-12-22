@@ -70,6 +70,17 @@ WORDS = {
 LOADING, READY, TOO_OLD, MEMORY, FAILED, GO_ON = range(6)
 
 
+# what the first screen's Accessibility line adds to the window way
+EXTRA = {"reader": "live-reader.list", "osk": "live-keyboard.list", "large": "live-large.list"}
+
+
+def lists(way, access=""):
+    """The package lists of this start."""
+    if way != "window":
+        return ["live-common.list"]
+    return ["live-common.list", "live-window.list"] + [EXTRA[need] for need in access.split(",") if need in EXTRA]
+
+
 class Bar:
     """One line that moves: megabytes while it downloads, then percents."""
 
@@ -172,6 +183,21 @@ class LiveServers:
             subprocess.run(["timeout", "60", self.fetch.RANK, "--refresh"], capture_output=True)
 
 
+def wake_sound(pci="/sys/bus/pci"):
+    """Sound cards that looked for their firmware before it was here."""
+    for card in pathlib.Path(pci, "devices").iterdir():
+        driver = card / "driver"
+        if not (card / "class").read_text().startswith("0x04"):
+            continue
+        try:
+            if driver.exists() and driver.resolve().name.startswith("sof"):
+                (driver / "unbind").write_text(card.name)
+            if not driver.exists():
+                pathlib.Path(pci, "drivers_probe").write_text(card.name)
+        except OSError:
+            pass    # it stays silent, Setup itself works
+
+
 def get(fetch, bar, way):
     servers = LiveServers(fetch)
     # memory is all there is: no manuals, no other languages of the programs
@@ -190,7 +216,8 @@ def get(fetch, bar, way):
     apt_parts(first)
     servers.order()
     fetch.patiently(update, lists, servers=servers)
-    wanted = names("live-common.list") + (names("live-window.list") if way == "window" else [])
+    access = answers.started()["access"]
+    wanted = [name for file in lists(way, access) for name in names(file)]
     whole = names("unpack-common.list") + (names("unpack-window.list") if way == "window" else [])
     install = [*APT, "install", *wanted]
     download(fetch, bar, install, servers, ARCHIVES)
@@ -207,6 +234,8 @@ def get(fetch, bar, way):
         # a language that can't be made only costs its dates and numbers
         name = answers.started()["locale"]
         subprocess.run(["localedef", "-i", name.split(".")[0], "-f", "UTF-8", name], capture_output=True)
+    if "reader" in access.split(","):
+        wake_sound()
     sequence.rewrite()
     bar(1)
     print()

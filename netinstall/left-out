@@ -1,7 +1,8 @@
+# The sound drivers stay for the screen reader: they must fit this kernel, and
+# Ubuntu's servers no longer have an old one.
 # Not in the small system of the net install: it shows Setup, uses the
 # network and one disk. The picture uses the screen the firmware set up.
 # The installed system has all of it. Below /usr/lib/modules/<version>/kernel:
-kernel sound
 kernel samples
 kernel drivers/media
 kernel drivers/gpu/drm/amd

@@ -14,7 +14,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 import wifi  # noqa: E402
-from words import LANGUAGES, say  # noqa: E402
+from words import ACCESSIBILITY, LANGUAGES, say  # noqa: E402
 
 CHOICES = "/run/raye-setup/choices"
 LAYOUTS = "/usr/share/X11/xkb/rules/base.lst"
@@ -25,6 +25,8 @@ SOURCES = "/usr/share/raye/net-start/sources"
 MIRRORS = "/etc/apt/mirrors/raye.list"
 TITLE = "Raye Linux Net Install"
 BACK_TO_NETWORK = 10
+LARGE = "/usr/share/consolefonts/Uni2-TerminusBold32x16.psf.gz"
+NEEDS = ("large", "reader", "osk")
 APT = ("apt-get", "-q", "-y", "-o", f"Dir::Etc::sourceparts={SOURCES}", "-o", "Acquire::Retries=3",
        "-o", "Acquire::http::Timeout=20", "-o", "Acquire::https::Timeout=20", "-o", "APT::Install-Recommends=false",
        "-o", "APT::Update::Error-Mode=any")
@@ -47,6 +49,15 @@ def layouts(path=LAYOUTS):
     return names, variants
 
 
+def room(lines, columns):
+    """The size of a box: as asked, or what large text leaves on this screen."""
+    try:
+        size = os.get_terminal_size(sys.stdin.fileno())
+    except (OSError, ValueError):
+        return lines, columns
+    return min(lines, max(size.lines - 1, 8)), min(columns, max(size.columns - 2, 30))
+
+
 class Screen:
     """whiptail's boxes."""
 
@@ -66,23 +77,53 @@ class Screen:
     def menu(self, text, rows, back=True):
         """Position of the row picked, None for Back."""
         shown = [cell for at, row in enumerate(rows) for cell in (str(at), row)]
-        said = self.box("--notags", "--menu", "--", text, "22", "76", "13", *shown, back=back)
+        lines, columns = room(22, 76)
+        said = self.box("--notags", "--menu", "--", text, str(lines), str(columns), str(max(lines - 9, 1)), *shown, back=back)
         return int(said) if said is not None and said.isdigit() else None
 
+    def ticks(self, text, rows, on):
+        """Positions of the rows left ticked, None for Back."""
+        shown = [cell for at, row in enumerate(rows) for cell in (str(at), row, "ON" if on[at] else "OFF")]
+        lines, columns = room(14, 76)
+        said = self.box("--notags", "--separate-output", "--checklist", "--", text, str(lines), str(columns),
+                        str(len(rows)), *shown)
+        return None if said is None else [int(at) for at in said.split()]
+
     def ask(self, text, hidden=False):
-        return self.box("--passwordbox" if hidden else "--inputbox", "--", text, "10", "70")
+        return self.box("--passwordbox" if hidden else "--inputbox", "--", text, *map(str, room(12, 70)))
 
     def tell(self, text):
-        self.box("--msgbox", "--", text, "11", "70")
+        self.box("--msgbox", "--", text, *map(str, room(12, 70)))
 
     def wait(self, text):
-        self.run(["whiptail", "--title", TITLE, "--infobox", "--", text, "8", "70"], env={**os.environ, "TERM": "linux"})
+        self.run(["whiptail", "--title", TITLE, "--infobox", "--", text, *map(str, room(8, 70))], env={**os.environ, "TERM": "linux"})
 
 
 def language(screen):
-    at = screen.menu("Language / Langue / Sprache / Idioma / Lingua / Мова", [name for name, *_ in LANGUAGES], back=False)
-    _, lang, locale, first = LANGUAGES[at or 0]
-    return lang, locale, first
+    """(language, locale, keyboards, asked for accessibility)"""
+    asked = False
+    while True:
+        at = screen.menu("Language / Langue / Sprache / Idioma / Lingua / Мова",
+                         [name for name, *_ in LANGUAGES] + ([] if asked else [ACCESSIBILITY]), back=False) or 0
+        if at < len(LANGUAGES):
+            return (*LANGUAGES[at][1:], asked)
+        # readable at once, the rest is asked in the person's language
+        asked = True
+        text_size(True)
+
+
+def text_size(large):
+    subprocess.run(["setfont", LARGE] if large else ["setupcon", "--force", "-f"], capture_output=True)
+
+
+def accessibility(screen):
+    """What the person needs, None for Back. Raye Setup's package reads it."""
+    said = screen.ticks(screen.say("access"), [screen.say(key) for key in NEEDS], (True, False, False))
+    if said is None:
+        return None
+    if 0 not in said:
+        text_size(False)
+    return [NEEDS[at] for at in said]
 
 
 def keyboard(screen, first):
@@ -218,22 +259,26 @@ def fetch(run):
     return None
 
 
-def leave(lang, locale, layout, variant):
+def leave(lang, locale, layout, variant, needs=()):
     os.makedirs(os.path.dirname(CHOICES), exist_ok=True)
     with open(CHOICES, "w", encoding="utf-8") as f:
-        f.write(f"lang={lang}\nlocale={locale}\nlayout={layout}\nvariant={variant}\n")
+        f.write(f"lang={lang}\nlocale={locale}\nlayout={layout}\nvariant={variant}\naccess={','.join(needs)}\n")
 
 
 def main():
     way = sys.argv[1] if len(sys.argv) > 1 else "window"
     screen = Screen()
     while True:
-        screen.lang, locale, first = language(screen)
+        screen.lang, locale, first, asked = language(screen)
+        needs = accessibility(screen) if asked else ()
+        if needs is None:
+            text_size(False)
+            continue
         keys = keyboard(screen, first)
         if keys is None:
             continue
         use_keyboard(*keys)
-        leave(screen.lang, locale, *keys)
+        leave(screen.lang, locale, *keys, needs)
         if network(screen):
             break
     while True:

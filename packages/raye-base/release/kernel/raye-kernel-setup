@@ -265,10 +265,30 @@ setup_packages() {
     echo "$pkgs"
 }
 
+# start_with DEFAULT [ONCE]: what GRUB starts. Its state file has other
+# writers at start-up, and each writes back all it had read: looked at again
+# a moment later, and asked again when it is gone
+start_with() {
+    n=0
+    while [ $n -lt 5 ]; do
+        quietly grub-set-default "$1" || return 1
+        [ -z "${2:-}" ] || quietly grub-reboot "$2" || return 1
+        sleep 1
+        env=$(grub-editenv "$R/boot/grub/grubenv" list 2>/dev/null)
+        if printf '%s\n' "$env" | grep -qxF "saved_entry=$1" &&
+            { [ -z "${2:-}" ] || printf '%s\n' "$env" | grep -qxF "next_entry=$2"; }; then
+            return 0
+        fi
+        n=$((n + 1))
+    done
+    note "GRUB did not keep the choice: $1 ${2:-}"
+    return 1
+}
+
 stay_on_ubuntu() {
     old=$(entry_id "$(newest generic)")
     sub=$(submenu_id)
-    [ -n "$sub" ] && [ -n "$old" ] && quietly grub-set-default "$sub>$old"
+    [ -n "$sub" ] && [ -n "$old" ] && start_with "$sub>$old"
 }
 
 # Ubuntu's kernel only, as before preinstall
@@ -301,11 +321,11 @@ top_is_running() {
 # can sort above it)
 default_to_running() {
     if top_is_running; then
-        quietly grub-set-default 0
+        start_with 0
     else
         sub=$(submenu_id)
         id=$(entry_id "$(uname -r)")
-        [ -n "$sub" ] && [ -n "$id" ] && quietly grub-set-default "$sub>$id"
+        [ -n "$sub" ] && [ -n "$id" ] && start_with "$sub>$id"
     fi
 }
 
@@ -488,7 +508,7 @@ try_once() {
     *) note "no prediction for the Raye kernel: the password is asked once"
        keep_tpm_keys ;;
     esac
-    if quietly grub-set-default "$sub>$old" && quietly grub-reboot "$sub>$new"; then
+    if start_with "$sub>$old" "$sub>$new"; then
         # the boot that set it up: finish leaves it alone until the next one
         boot_id > "$trial"
         return 0

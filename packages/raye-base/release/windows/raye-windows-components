@@ -54,6 +54,9 @@ import urllib.error
 import urllib.request
 
 STATE_DIR = "/var/lib/raye/windows/redist"
+# everything was there: nothing to check again before the next start
+# (raye-windows-components.service, ConditionPathExists)
+READY = "/run/raye/windows-components-ready"
 SIGNERS = "/usr/share/raye/windows/redist-signers.txt"
 SYSTEM_PATH = "/usr/sbin:/usr/bin:/sbin:/bin"
 FONT_DIR = "/usr/local/share/fonts/truetype/msttcorefonts"
@@ -341,6 +344,18 @@ def save(fonts, files, older=None):
     except BaseException:
         os.unlink(tmp)
         raise
+
+
+def mark_ready(ready):
+    """A mark that cannot be written only means one more check."""
+    try:
+        if ready:
+            os.makedirs(os.path.dirname(READY), 0o755, exist_ok=True)
+            open(READY, "w").close()
+        elif os.path.lexists(READY):
+            os.unlink(READY)
+    except OSError as e:
+        print("raye-windows-components: %s" % e, file=sys.stderr)
 
 
 def open_state_dir():
@@ -673,6 +688,8 @@ def main(argv):
         except OSError as e:
             print("raye-windows-components: %s" % e, file=sys.stderr)
             ok = False
+        if command == "remove" or names == list(NAMES):
+            mark_ready(command == "install" and ok)
     finally:
         os.close(lock)
     if not quiet:

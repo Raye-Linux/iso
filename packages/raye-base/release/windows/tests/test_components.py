@@ -209,6 +209,7 @@ class Base(unittest.TestCase):
         self.redist = self.tmp / "var" / "redist"
         m = self.mod
         m.STATE_DIR = str(self.redist)
+        m.READY = str(self.redist.parent / "run/ready")
         m.SIGNERS = str(signers)
         m.SYSTEM_PATH = "%s:/usr/bin:/bin" % self.bin
         self.fonts = self.tmp / "fonts" / "msttcorefonts"
@@ -648,6 +649,24 @@ class Everything(Base):
         self.assertEqual(json.loads(out),
                          {"fonts": True, "vcredist": "14.51.36247.0",
                           "older": ["2010-x86", "2013-x64"], "missing": []})
+
+    def test_the_timer_rests_only_once_everything_is_there(self):
+        ready = pathlib.Path(self.mod.READY)
+        unit = (WINDOWS / "raye-windows-components.service").read_text()
+        self.assertIn("\nConditionPathExists=!%s\n" % load().READY, unit)
+        self.run_cli("install", "--quiet")
+        self.assertFalse(ready.exists(), "no runtime could be fetched")
+        self.serve_redist()
+        self.run_cli("install", "--quiet", "fonts")
+        self.assertFalse(ready.exists(), "one part only")
+        self.run_cli("install", "--quiet")
+        self.assertTrue(ready.exists())
+        self.run_cli("remove", "--quiet", "fonts")
+        self.assertFalse(ready.exists())
+        # a folder that cannot be made: said, and nothing else fails
+        self.mod.READY = str(ready.parent / "file/ready")
+        (ready.parent / "file").touch()
+        self.assertEqual(self.run_cli("install", "--quiet")[0], 0)
 
     def test_quiet_success_prints_nothing(self):
         self.serve_redist()

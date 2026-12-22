@@ -5,6 +5,8 @@ After=network-online.target
 Wants=network-online.target
 # nothing to keep in a live session
 ConditionKernelCommandLine=!boot=casper
+# all there since this start: not the same files again every half hour
+ConditionPathExists=!/run/raye/windows-components-ready
 
 [Service]
 Type=oneshot

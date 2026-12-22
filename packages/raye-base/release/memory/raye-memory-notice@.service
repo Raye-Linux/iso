@@ -1,0 +1,9 @@
+[Unit]
+Description=Say that a program was closed for lack of memory
+Documentation=https://github.com/Raye-Linux/handbook
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/raye-memory-notice
+NoNewPrivileges=yes
+MemoryHigh=64M

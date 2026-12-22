@@ -1,0 +1,8 @@
+# On the normal ISO these come with the live system's own packages and stay
+# on the PC. Here they are named, so both PCs have them.
+eject
+keyutils
+util-linux-extra
+uuid-runtime
+printer-driver-postscript-hp
+python3-olefile

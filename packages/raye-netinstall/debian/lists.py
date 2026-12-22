@@ -8,9 +8,9 @@ import sys
 KERNEL = "linux-generic-hwe-26.04"
 
 
-def full(live_list, live_only):
-    names = [line.split("#")[0].strip() for line in live_list.splitlines()]
-    names = [name for name in names if name and name not in live_only]
+def full(live_list, live_only, brought=""):
+    names = [line.split("#")[0].strip() for line in (live_list + "\n" + brought).splitlines()]
+    names = [name for name in dict.fromkeys(names) if name and name not in live_only]
     # build.sh adds the kernel by itself while its list doesn't name one
     return names if any(name.startswith("linux-") for name in names) else [*names, KERNEL]
 
@@ -25,7 +25,8 @@ def locales(build):
 def main(tree, out):
     tree, out = pathlib.Path(tree), pathlib.Path(out)
     live_only = (out / "live-only.list").read_text().split()
-    names = full((tree / "config/live.list").read_text(), live_only)
+    names = full((tree / "config/live.list").read_text(), live_only,
+                 (pathlib.Path(__file__).parent / "brought.list").read_text())
     if "raye-desktop" not in names:
         raise SystemExit("lists.py: config/live.list has no raye-desktop")
     (out / "full.list").write_text("\n".join(names) + "\n")

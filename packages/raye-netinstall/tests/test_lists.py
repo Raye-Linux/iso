@@ -14,6 +14,10 @@ def test_the_list_is_the_normal_one_without_the_live_parts():
     assert lists.full("raye-desktop\nlinux-image-x\n", []) == ["raye-desktop", "linux-image-x"]
 
 
+def test_what_the_live_packages_bring_is_named_once():
+    assert lists.full("raye-desktop\ncurl\n", [], "# why\ncurl\neject\n") == ["raye-desktop", "curl", "eject", lists.KERNEL]
+
+
 def test_a_build_without_locales_is_noticed():
     with pytest.raises(SystemExit):
         lists.locales("nothing")

@@ -122,14 +122,14 @@ def test_a_program_missing_from_setup_stops_the_install_and_is_named(job, monkey
 
 
 def disk_with(root, efi):
-    names = ["boot/vmlinuz-7", "boot/initrd.img-7"]
+    names = ["boot/vmlinuz-7-generic", "boot/initrd.img-7-generic"]
     names += ["boot/efi/EFI/ubuntu/shimx64.efi", "boot/efi/EFI/ubuntu/grubx64.efi",
               "boot/efi/EFI/BOOT/bootx64.efi"] if efi else ["boot/grub/i386-pc/core.img"]
     for name in names:
         (root / name).parent.mkdir(parents=True, exist_ok=True)
         (root / name).write_bytes(b"x" * 1_000_001)
     (root / "boot/grub").mkdir(exist_ok=True)
-    (root / "boot/grub/grub.cfg").write_text("menuentry 'Raye' {\n\tlinux\t/vmlinuz-7 root=x\n}\n")
+    (root / "boot/grub/grub.cfg").write_text("menuentry 'Raye' {\n\tlinux\t/vmlinuz-7-generic root=x\n}\n")
     return names
 
 
@@ -138,8 +138,10 @@ def test_anything_the_start_needs_is_missed(job, monkeypatch, tmp_path, efi):
     monkeypatch.setattr(job, "EFI", str(tmp_path) if efi else str(tmp_path / "none"))
     monkeypatch.setattr(job, "check", lambda root: None)
     monkeypatch.setattr(job.libcalamares.job, "configuration", {"end": True})
+    ran = []
+    monkeypatch.setattr(job, "listen", lambda argv, span=None: ran.append(argv[-1]) or (1, ["it failed"]))
     names = disk_with(tmp_path, efi) + ["boot/grub/grub.cfg"]
-    assert job.run() is None
+    assert job.run() is None and ran == [job.UPDATE_DONE]
     for name in names:
         kept = (tmp_path / name).read_bytes()
         (tmp_path / name).write_bytes(b"")
@@ -155,3 +157,12 @@ def test_languages_are_not_built_while_the_packages_install(job, monkeypatch, tm
     path = next(a for a in ran[0] if a.startswith("DPkg::Path=")).split("=")[1].split(":")
     assert path[0].startswith("/" + job.DONE) and "/usr/sbin" in path
     assert job.os.access(str(tmp_path) + path[0] + "/locale-gen", job.os.X_OK)
+
+
+def test_with_efi_the_raye_kernel_alone_is_not_enough(job, tmp_path):
+    disk_with(tmp_path, True)
+    assert job.ready.lacks(str(tmp_path), True) == []
+    for name in ("vmlinuz-", "initrd.img-"):
+        (tmp_path / "boot" / (name + "7-generic")).rename(tmp_path / "boot" / (name + "7-raye"))
+    (tmp_path / "boot/grub/grub.cfg").write_text("\tlinux /vmlinuz-7-raye root=x\n")
+    assert len(job.ready.lacks(str(tmp_path), True)) == 1

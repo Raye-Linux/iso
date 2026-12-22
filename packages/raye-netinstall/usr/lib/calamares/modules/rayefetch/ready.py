@@ -46,6 +46,9 @@ def lacks(root, efi):
     if not set(named) & set(kernels):
         wrong.append("the start menu names no kernel of this disk")
     if efi:
+        # Secure Boot refuses Raye's own kernel until its key is confirmed
+        if not any(version.endswith("-generic") for version in set(named) & set(kernels)):
+            wrong.append("no Ubuntu kernel to start with before the Raye key is confirmed")
         wrong += [f"missing on the EFI partition: {name}" for name in EFI if not _there(os.path.join(boot, "efi"), name)]
     elif not _size(os.path.join(boot, "grub/i386-pc/core.img")):
         wrong.append("the boot loader for BIOS is not installed")

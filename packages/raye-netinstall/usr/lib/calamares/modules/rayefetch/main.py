@@ -64,6 +64,7 @@ RANK = "/usr/libexec/raye-ubuntu-mirrors"
 SPEEDS = "var/lib/raye-system/ubuntu-speed"
 WATCH = 5
 EFI = "/sys/firmware/efi"
+UPDATE_DONE = "/usr/lib/systemd/systemd-update-done"
 NO_START = "usr/sbin/policy-rc.d"
 APT = ("apt-get", "-q", "-y", "-o", "APT::Install-Recommends=false", "-o", "Acquire::Languages=none",
        "-o", "Acquire::Retries=3", "-o", "Acquire::http::Timeout=20", "-o", "Acquire::https::Timeout=20",
@@ -441,6 +442,11 @@ def end(root, system):
         check(root)
     except Stopped as why:
         return refusal(why.code, why.lines, system, root)
+    # what an update leaves to the next start is done: without this mark the
+    # first start builds the list of libraries again. It is only slower then.
+    code, lines = listen(in_root(root, UPDATE_DONE))
+    if code != 0:
+        note(f"{UPDATE_DONE}: {code} " + " ".join(lines[-3:]))
     return None
 
 

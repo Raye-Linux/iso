@@ -24,8 +24,13 @@ def host(args, command, **kwargs):
 
 
 def guest(args, script, timeout=120):
-    done = host(args, f"qm guest exec {args.vm} --pass-stdin 1 --timeout {timeout} -- sh",
-                input=script)
+    for _ in range(30):
+        done = host(args, f"qm guest exec {args.vm} --pass-stdin 1 --timeout {timeout} -- sh",
+                    input=script)
+        # nothing ran: the agent of a busy host goes away for a moment
+        if "guest agent is not running" not in done.stderr:
+            break
+        time.sleep(10)
     if done.returncode:
         raise SystemExit(f"guest exec failed: {done.stderr.strip()}")
     reply = json.loads(done.stdout)

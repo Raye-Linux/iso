@@ -153,6 +153,11 @@ if [ "$1" = configure ]; then
     fi
 fi
 
+# the Broadcom Wi-Fi driver could not be installed on any PC before: try again
+if [ "$1" = configure ] && [ -n "$2" ] && dpkg --compare-versions "$2" lt 1.0.48; then
+    rm -f "$DPKG_ROOT/var/lib/raye/hw-drivers-tried"
+fi
+
 # a PC that got the NVIDIA driver before the NVIDIA Control Panel was asked
 # for: raye-drivers installs the panel at the next start
 if [ "$1" = configure ] &&

@@ -44,7 +44,7 @@ class PC:
 
     def run(self, *args, release=RAYE, index=INDEX):
         env = {"PATH": f"{self.bin}:/usr/bin:/bin", "RAYE_DRIVERS_STATE": str(self.state),
-               "RAYE_SYS": str(self.sys), "RAYE_UNAME_R": release, "RAYE_HW_INDEX": str(index)}
+               "RAYE_SYS": str(self.sys), "RAYE_KERNEL_DEBS": str(self.tmp / "debs"), "RAYE_UNAME_R": release, "RAYE_HW_INDEX": str(index)}
         return subprocess.run(["sh", str(SCRIPT), *args], env=env, capture_output=True, text=True)
 
     def calls(self, name):
@@ -111,6 +111,65 @@ def test_no_network_means_later(tmp_path):
     pc.stub("getent", "#!/bin/sh\nexit 2\n")
     assert pc.run().returncode == 75
     assert pc.apt_installs() == []
+
+
+def offline(pc, release=RAYE):
+    debs = pc.tmp / "debs"
+    debs.mkdir()
+    for name in ("raye_7.0+raye4+6.30_amd64.deb", f"{release}_6.30_amd64.deb"):
+        (debs / f"linux-modules-broadcom-sta-{name}").write_text("")
+    pc.stub("getent", "#!/bin/sh\nexit 2\n")
+    pc.stub("dpkg-deb", f"""#!/bin/sh
+case $2 in *old*) echo linux-modules-broadcom-sta-6.0-raye ;; *) echo "linux-modules-broadcom-sta-{release} (= 6.30)" ;; esac
+""")
+
+
+def test_without_a_network_the_driver_comes_from_the_installation_files(tmp_path):
+    pc = PC(tmp_path)
+    offline(pc)
+    r = pc.run()
+    assert r.returncode == 0, r.stderr
+    [install] = pc.apt_installs()
+    # apt refuses local files with --no-download ("Pathname to install is not absolute")
+    assert "--no-download" not in install and "--no-remove" in install
+    assert "Dir::State::lists=" in install
+    assert f"/debs/linux-modules-broadcom-sta-{RAYE}_6.30_amd64.deb" in install
+    assert "/debs/linux-modules-broadcom-sta-raye_7.0" in install
+    assert pc.calls("modprobe") == ["modprobe wl"]
+    assert not any(" update" in c for c in pc.calls("apt-get"))
+
+
+def test_the_metapackage_of_the_running_kernel_is_picked_among_several(tmp_path):
+    pc = PC(tmp_path)
+    offline(pc)
+    (pc.tmp / "debs/linux-modules-broadcom-sta-raye_6.0+old_amd64.deb").write_text("")
+    assert pc.run().returncode == 0
+    [install] = pc.apt_installs()
+    assert "+old" not in install
+
+
+def test_an_archive_that_fails_falls_back_to_the_files(tmp_path):
+    pc = PC(tmp_path)
+    offline(pc)
+    pc.stub("getent", "#!/bin/sh\nexit 0\n")
+    pc.stub("apt-get", f'#!/bin/sh\necho "apt-get $*" >> {pc.log}\ncase "$*" in *.deb*) exit 0 ;; esac\nexit 100\n')
+    assert pc.run().returncode == 0
+    assert not (pc.state / "hw-drivers-tried").exists()
+
+
+def test_files_for_another_kernel_wait_for_the_network(tmp_path):
+    pc = PC(tmp_path)
+    offline(pc, release="7.3.10-r1-raye")
+    assert pc.run().returncode == 75
+    assert pc.apt_installs() == []
+
+
+def test_files_that_do_not_install_wait_for_the_network(tmp_path):
+    pc = PC(tmp_path)
+    offline(pc)
+    pc.stub("apt-get", "#!/bin/sh\nexit 100\n")
+    assert pc.run().returncode == 75
+    assert not (pc.state / "hw-drivers-tried").exists()
 
 
 def test_a_failed_install_is_not_retried_at_every_start_but_settings_retries(tmp_path):

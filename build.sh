@@ -787,6 +787,10 @@ make_iso() {
     cp "$root/boot/vmlinuz-$kver" "$iso/casper/vmlinuz"
     "$here/tools/initrd-repack" "$root/boot/initrd.img-$kver" "$iso/casper/initrd"
 
+    # /usr is settled: without these marks systemd takes it for new at every
+    # start of the stick and at the first start of an installed PC, and runs
+    # ldconfig before anything else (16 s on a slow disk, 46 on a slow stick)
+    in_root /usr/lib/systemd/systemd-update-done
     in_root dpkg-query -W --showformat='${Package} ${Version}\n' > "$iso/casper/filesystem.manifest"
     grep -E '^(casper|calamares|calamares-settings-raye|libcalamares[^ ]*|calamares-data) ' \
         "$iso/casper/filesystem.manifest" | cut -d' ' -f1 > "$iso/casper/filesystem.manifest-remove"

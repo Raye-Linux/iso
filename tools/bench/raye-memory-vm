@@ -30,7 +30,8 @@ def guest(args, script, timeout=120):
         raise SystemExit(f"guest exec failed: {done.stderr.strip()}")
     reply = json.loads(done.stdout)
     if reply.get("exitcode") != 0:
-        raise SystemExit(f"guest script failed: {reply.get('err-data', reply)}")
+        head = script.strip().splitlines()[0]
+        raise SystemExit(f"guest script failed ({head!r}, {timeout} s): {reply.get('err-data', reply)}")
     return reply.get("out-data", "")
 
 

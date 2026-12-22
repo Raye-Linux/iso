@@ -38,35 +38,78 @@ APT = ("apt-get", "-q", "-y", "-o", "APT::Install-Recommends=false", "-o", "Acqu
        "-o", "Acquire::https::Timeout=20", "-o", "Dpkg::Options::=--force-confold",
        "-o", "Dpkg::Options::=--force-unsafe-io")
 WORDS = {
-    "en": ("Downloading Raye Setup", "Getting Raye Setup ready", "This Net Install is too old for today's Raye. "
-           "Get the new one at rayelinux.com/download, then start from it.", "This PC needs more memory for Raye Setup: "
-           "choose the command line in the start menu.", "Raye Setup couldn't be downloaded", "Press Enter to go on"),
-    "fr": ("Téléchargement de Raye Setup", "Préparation de Raye Setup", "Ce Net Install est trop ancien pour le Raye "
-           "d'aujourd'hui. Prenez le nouveau sur rayelinux.com/download et démarrez avec lui.", "Ce PC n'a pas assez de "
-           "mémoire pour Raye Setup\u00a0: choisissez la ligne de commande au démarrage.",
-           "Raye Setup n'a pas pu être téléchargé", "Appuyez sur Entrée pour continuer"),
-    "es": ("Descargando Raye Setup", "Preparando Raye Setup", "Este Net Install es demasiado antiguo para el Raye de hoy. "
-           "Descargue el nuevo en rayelinux.com/download y arranque con él.", "Este PC necesita más memoria para Raye Setup: "
-           "elija la línea de comandos en el menú de inicio.", "No se pudo descargar Raye Setup", "Pulse Intro para seguir"),
-    "de": ("Raye Setup wird geladen", "Raye Setup wird vorbereitet", "Dieses Net Install ist zu alt für das heutige Raye. "
-           "Laden Sie das neue von rayelinux.com/download und starten Sie damit.", "Dieser PC braucht mehr Arbeitsspeicher "
-           "für Raye Setup: Wählen Sie im Startmenü die Befehlszeile.", "Raye Setup konnte nicht geladen werden",
-           "Weiter mit der Eingabetaste"),
-    "pt_BR": ("Baixando o Raye Setup", "Preparando o Raye Setup", "Este Net Install é antigo demais para o Raye de hoje. "
-              "Baixe o novo em rayelinux.com/download e inicie por ele.", "Este PC precisa de mais memória para o Raye Setup: "
-              "escolha a linha de comando no menu inicial.", "Não foi possível baixar o Raye Setup", "Pressione Enter para continuar"),
-    "it": ("Scaricamento di Raye Setup", "Preparazione di Raye Setup", "Questo Net Install è troppo vecchio per il Raye di oggi. "
-           "Scarica quello nuovo da rayelinux.com/download e avvialo.", "Questo PC ha bisogno di più memoria per Raye Setup: "
-           "scegli la riga di comando nel menu iniziale.", "Non è stato possibile scaricare Raye Setup", "Premi Invio per continuare"),
-    "hu": ("A Raye Setup letöltése", "A Raye Setup előkészítése", "Ez a Net Install túl régi a mai Raye-hez. "
-           "Töltse le az újat: rayelinux.com/download, és indítsa arról.", "Ennek a gépnek több memória kell a Raye Setuphoz: "
-           "válassza a parancssort az indítómenüben.", "A Raye Setup letöltése nem sikerült", "A folytatáshoz nyomjon Entert"),
-    "uk": ("Завантаження Raye Setup", "Підготовка Raye Setup", "Цей Net Install застарий для сьогоднішнього Raye. "
-           "Візьміть новий на rayelinux.com/download і запустіть з нього.", "Цьому ПК бракує пам'яті для Raye Setup: "
-           "виберіть командний рядок у меню запуску.", "Не вдалося завантажити Raye Setup", "Натисніть Enter, щоб продовжити"),
-    "ru": ("Загрузка Raye Setup", "Подготовка Raye Setup", "Этот Net Install слишком стар для сегодняшнего Raye. "
-           "Возьмите новый на rayelinux.com/download и запустите с него.", "Этому ПК не хватает памяти для Raye Setup: "
-           "выберите командную строку в меню запуска.", "Не удалось загрузить Raye Setup", "Нажмите Enter, чтобы продолжить"),
+    "en": (
+        "Downloading Raye Setup",
+        "Getting Raye Setup ready",
+        "This Net Install is too old for today's Raye. Get the new one at rayelinux.com/download, then start from it.",
+        "This PC doesn't have enough memory for Raye Setup's window. The installation goes on here, on the command line.",
+        "Raye Setup couldn't be downloaded",
+        "Press Enter to go on",
+    ),
+    "fr": (
+        "Téléchargement de Raye Setup",
+        "Préparation de Raye Setup",
+        "Ce Net Install est trop ancien pour le Raye d'aujourd'hui. Prenez le nouveau sur rayelinux.com/download et démarrez avec lui.",
+        "Ce PC n'a pas assez de mémoire pour la fenêtre de Raye Setup. L'installation continue ici, en ligne de commande.",
+        "Raye Setup n'a pas pu être téléchargé",
+        "Appuyez sur Entrée pour continuer",
+    ),
+    "es": (
+        "Descargando Raye Setup",
+        "Preparando Raye Setup",
+        "Este Net Install es demasiado antiguo para el Raye de hoy. Descargue el nuevo en rayelinux.com/download y arranque con él.",
+        "Este PC no tiene memoria suficiente para la ventana de Raye Setup. La instalación sigue aquí, en la línea de comandos.",
+        "No se pudo descargar Raye Setup",
+        "Pulse Intro para seguir",
+    ),
+    "de": (
+        "Raye Setup wird geladen",
+        "Raye Setup wird vorbereitet",
+        "Dieses Net Install ist zu alt für das heutige Raye. Laden Sie das neue von rayelinux.com/download und starten Sie damit.",
+        "Dieser PC hat zu wenig Arbeitsspeicher für das Fenster von Raye Setup. Die Installation geht hier auf der Befehlszeile weiter.",
+        "Raye Setup konnte nicht geladen werden",
+        "Weiter mit der Eingabetaste",
+    ),
+    "pt_BR": (
+        "Baixando o Raye Setup",
+        "Preparando o Raye Setup",
+        "Este Net Install é antigo demais para o Raye de hoje. Baixe o novo em rayelinux.com/download e inicie por ele.",
+        "Este PC não tem memória suficiente para a janela do Raye Setup. A instalação continua aqui, na linha de comando.",
+        "Não foi possível baixar o Raye Setup",
+        "Pressione Enter para continuar",
+    ),
+    "it": (
+        "Scaricamento di Raye Setup",
+        "Preparazione di Raye Setup",
+        "Questo Net Install è troppo vecchio per il Raye di oggi. Scarica quello nuovo da rayelinux.com/download e avvialo.",
+        "Questo PC non ha abbastanza memoria per la finestra di Raye Setup. L'installazione continua qui, sulla riga di comando.",
+        "Non è stato possibile scaricare Raye Setup",
+        "Premi Invio per continuare",
+    ),
+    "hu": (
+        "A Raye Setup letöltése",
+        "A Raye Setup előkészítése",
+        "Ez a Net Install túl régi a mai Raye-hez. Töltse le az újat: rayelinux.com/download, és indítsa arról.",
+        "Ennek a gépnek nincs elég memóriája a Raye Setup ablakához. A telepítés itt, a parancssorban folytatódik.",
+        "A Raye Setup letöltése nem sikerült",
+        "A folytatáshoz nyomjon Entert",
+    ),
+    "uk": (
+        "Завантаження Raye Setup",
+        "Підготовка Raye Setup",
+        "Цей Net Install застарий для сьогоднішнього Raye. Візьміть новий на rayelinux.com/download і запустіть з нього.",
+        "Цьому ПК бракує пам'яті для вікна Raye Setup. Встановлення продовжиться тут, у командному рядку.",
+        "Не вдалося завантажити Raye Setup",
+        "Натисніть Enter, щоб продовжити",
+    ),
+    "ru": (
+        "Загрузка Raye Setup",
+        "Подготовка Raye Setup",
+        "Этот Net Install слишком стар для сегодняшнего Raye. Возьмите новый на rayelinux.com/download и запустите с него.",
+        "Этому ПК не хватает памяти для окна Raye Setup. Установка продолжится здесь, в командной строке.",
+        "Не удалось загрузить Raye Setup",
+        "Нажмите Enter, чтобы продолжить",
+    ),
 }
 LOADING, READY, TOO_OLD, MEMORY, FAILED, GO_ON = range(6)
 

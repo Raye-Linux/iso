@@ -241,3 +241,13 @@ def test_a_usb_disk_is_never_shown_like_one_inside_the_pc():
     assert "USB" in ask.named({**disk, "where": "usb-stick", "name": "SanDisk Ultra"})
     assert "SanDisk Ultra" in ask.named({**disk, "name": "SanDisk Ultra"})
     assert ask.named(disk).endswith("(/dev/sdb)") and "USB" not in ask.named(disk)
+
+
+def test_a_whole_conversation_from_what_the_first_screens_wrote(tmp_path, monkeypatch):
+    (tmp_path / "choices").write_text("lang=en\nlocale=en_US.UTF-8\nlayout=us\nvariant=\naccess=reader,large\n")
+    disk = {"node": "/dev/sda", "model": "A", "size": 5 * 10 ** 11, "blocked": "", "options": [ERASE]}
+    monkeypatch.setattr(ask, "disk_report", lambda: {"disks": [disk]})
+    made, _, left = talk("1", "Europe/Paris", "1", "1", "y", "lockword", "lockword", "Ann", "raye-test-ann", "secret7",
+                         "secret7", "ann-pc", "", "", "", "install")
+    full, _ = made.everything(answers.started(str(tmp_path / "choices")))
+    assert not left and full["username"] == "raye-test-ann" and full["passphrase"] == "lockword"

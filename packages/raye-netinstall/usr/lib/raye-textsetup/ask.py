@@ -140,7 +140,8 @@ class Questions:
         """start: language and keyboard, from the first screens."""
         self.lang = start["lang"]
         self.show("\n" + self.say("hello"))
-        given = dict(start)
+        # what else the first screens left (Accessibility) is no answer of the install
+        given = {key: start[key] for key in ("lang", "locale", "layout", "variant")}
         given["system"] = answers.SYSTEMS[self.choose(self.say("system"), [self.say("full"), self.say("bare")])]
         self.show("\n" + self.say("internet", DOWNLOAD[given["system"]]))
         zones = zoneinfo.available_timezones()

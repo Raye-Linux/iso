@@ -1,0 +1,14 @@
+[Unit]
+Description=Watch for low disk, battery and network
+Documentation=https://github.com/Raye-Linux/handbook
+PartOf=graphical-session.target
+# raye-notices.service has the first look
+After=raye-notices.service
+
+[Service]
+ExecStart=/usr/libexec/raye-helper raye-notices-watch
+Restart=on-failure
+RestartSec=60
+# once a minute, together with the PC's other wake-ups
+TimerSlackNSec=5s
+NoNewPrivileges=yes

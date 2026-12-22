@@ -387,18 +387,20 @@ class Shipped(unittest.TestCase):
             self.assertRegex(paths, r"(?m)^raye-desktop\s+release/notices/\S+\s+%s\s*$" % line)
         self.assertRegex(paths, r"(?m)^raye-desktop\s+release/notices/\*\.notifyrc\s+etc/xdg\s*$")
 
-    def test_the_first_look_comes_with_the_session_then_a_timer(self):
+    def test_the_first_look_comes_with_the_session_then_the_watch(self):
         unit = (NOTICES / "raye-notices.service").read_text()
         self.assertIn("WantedBy=graphical-session.target", unit)
         self.assertIn("ExecStart=/usr/libexec/raye-notices", unit)
         self.assertIn("Type=oneshot", unit)
-        self.assertIn("Wants=raye-notices.timer", unit)
-        timer = (NOTICES / "raye-notices.timer").read_text()
-        self.assertIn("OnUnitActiveSec=60", timer)
-        self.assertIn("PartOf=graphical-session.target", timer)
-        self.assertNotIn("[Install]", timer)
-        self.assertRegex(PATHS.read_text(), r"(?m)^raye-desktop\s+release/notices/raye-notices.timer\s+"
-                                            r"usr/lib/systemd/user/raye-notices.timer\s*$")
+        self.assertIn("Wants=raye-notices-watch.service", unit)
+        watch = (NOTICES / "raye-notices-watch.service").read_text()
+        self.assertIn("ExecStart=/usr/libexec/raye-helper raye-notices-watch", watch)
+        self.assertIn("After=raye-notices.service", watch)
+        self.assertIn("PartOf=graphical-session.target", watch)
+        self.assertNotIn("[Install]", watch)
+        for line in (r"raye-notices-watch.service\s+usr/lib/systemd/user/raye-notices-watch.service",
+                     r"50-raye-connectivity\s+usr/lib/NetworkManager/dispatcher.d/50-raye-connectivity"):
+            self.assertRegex(PATHS.read_text(), r"(?m)^raye-desktop\s+release/notices/%s\s*$" % line)
 
 
 if __name__ == "__main__":

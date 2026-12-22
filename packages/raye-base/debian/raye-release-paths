@@ -326,7 +326,8 @@ raye-proton-on-demand  release/proton/raye-proton-fetch.path     usr/lib/systemd
 raye-desktop  release/notices/raye-restart-notice   usr/bin/raye-restart-notice
 raye-desktop  release/notices/raye-notices          usr/libexec/raye-notices
 raye-desktop  release/notices/raye-notices.service  usr/lib/systemd/user/raye-notices.service
-raye-desktop  release/notices/raye-notices.timer    usr/lib/systemd/user/raye-notices.timer
+raye-desktop  release/notices/raye-notices-watch.service  usr/lib/systemd/user/raye-notices-watch.service
+raye-desktop  release/notices/50-raye-connectivity  usr/lib/NetworkManager/dispatcher.d/50-raye-connectivity
 raye-desktop  release/drivers/raye-hw-notice          usr/libexec/raye-hw-notice
 raye-desktop  release/drivers/raye-hw-notice.service  usr/lib/systemd/user/raye-hw-notice.service
 raye-desktop  release/memory/raye-memory-notice           usr/libexec/raye-memory-notice

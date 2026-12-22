@@ -1,0 +1,326 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""One notice when a device of this PC does not work because it has no
+driver: Wi-Fi or network card, sound, graphics, Bluetooth, touchpad.
+
+raye-drivers and raye-hw-drivers install what Raye has on their own; this
+speaks up for the rest, once per device, and prepares the details to send.
+
+    raye-hw-notice            wait for the session to settle, look, say
+    raye-hw-notice --list     print "kind TAB device TAB name", say nothing
+    raye-hw-notice --report   write the details to a file and show it
+"""
+import argparse
+import json
+import os
+import pathlib
+import platform
+import re
+import shlex
+import subprocess
+import time
+from collections import namedtuple
+
+Device = namedtuple("Device", "kind path alias")
+
+SYS = pathlib.Path("/sys")
+HELP = "https://discord.gg/rayelinux"
+# the drivers Raye installs by itself get this long after the sign-in
+SETTLE_SECONDS = 300
+# a device still broken at both looks is broken, not just starting
+RECHECK_SECONDS = 30
+# how deep a network interface can be: card/bcma0:1/net/wlan0
+NET_DEPTH = 4
+
+WORDS = {
+    "en": {
+        "app": "Devices",
+        "wifi": "Wi-Fi", "network": "the network card", "sound": "Sound", "graphics": "the graphics card",
+        "bluetooth": "Bluetooth", "touchpad": "the touchpad or touchscreen",
+        "title": "No driver yet: {what}",
+        "report_body": "Raye has no working driver for this device: {name}. Send us the details and we can look for one.",
+        "wait_body": "Raye has the driver for {name}. Connect with a cable or your phone's USB sharing for a few minutes, "
+                     "Raye installs it by itself.",
+        "save": "Save the details",
+        "help": "Send this file on our Discord, in the help channel: {url}",
+    },
+    "fr": {
+        "app": "Périphériques",
+        "wifi": "Wi-Fi", "network": "la carte réseau", "sound": "le son", "graphics": "la carte graphique",
+        "bluetooth": "le Bluetooth", "touchpad": "le pavé tactile ou l'écran tactile",
+        "title": "Pas encore de pilote : {what}",
+        "report_body": "Raye n'a pas de pilote qui marche pour cet appareil : {name}. Envoyez-nous les détails et nous "
+                       "pourrons en chercher un.",
+        "wait_body": "Raye a le pilote pour {name}. Connectez un câble ou le partage USB de votre téléphone quelques "
+                     "minutes, Raye l'installe tout seul.",
+        "save": "Enregistrer les détails",
+        "help": "Envoyez ce fichier sur notre Discord, dans le salon d'aide : {url}",
+    },
+    "es": {
+        "app": "Dispositivos",
+        "wifi": "Wi-Fi", "network": "la tarjeta de red", "sound": "el sonido", "graphics": "la tarjeta gráfica",
+        "bluetooth": "el Bluetooth", "touchpad": "el panel táctil o la pantalla táctil",
+        "title": "Aún sin controlador: {what}",
+        "report_body": "Raye no tiene un controlador que funcione para este dispositivo: {name}. Envíanos los detalles y "
+                       "podremos buscar uno.",
+        "wait_body": "Raye tiene el controlador de {name}. Conecta un cable o comparte internet por USB desde el teléfono "
+                     "unos minutos y Raye lo instala solo.",
+        "save": "Guardar los detalles",
+        "help": "Envía este archivo en nuestro Discord, en el canal de ayuda: {url}",
+    },
+    "de": {
+        "app": "Geräte",
+        "wifi": "WLAN", "network": "die Netzwerkkarte", "sound": "Ton", "graphics": "die Grafikkarte",
+        "bluetooth": "Bluetooth", "touchpad": "das Touchpad oder der Touchscreen",
+        "title": "Noch kein Treiber: {what}",
+        "report_body": "Raye hat keinen funktionierenden Treiber für dieses Gerät: {name}. Schick uns die Details, dann "
+                       "können wir einen suchen.",
+        "wait_body": "Raye hat den Treiber für {name}. Schließ für ein paar Minuten ein Kabel oder dein Handy mit "
+                     "USB-Freigabe an, Raye installiert ihn von selbst.",
+        "save": "Details speichern",
+        "help": "Schick diese Datei auf unserem Discord in den Hilfekanal: {url}",
+    },
+    "pt": {
+        "app": "Dispositivos",
+        "wifi": "Wi-Fi", "network": "a placa de rede", "sound": "o som", "graphics": "a placa de vídeo",
+        "bluetooth": "o Bluetooth", "touchpad": "o touchpad ou a tela sensível ao toque",
+        "title": "Ainda sem driver: {what}",
+        "report_body": "O Raye não tem um driver que funcione para este dispositivo: {name}. Envie os detalhes para nós e "
+                       "poderemos procurar um.",
+        "wait_body": "O Raye tem o driver de {name}. Conecte um cabo ou compartilhe a internet do celular por USB por "
+                     "alguns minutos e o Raye instala sozinho.",
+        "save": "Salvar os detalhes",
+        "help": "Envie este arquivo no nosso Discord, no canal de ajuda: {url}",
+    },
+    "it": {
+        "app": "Dispositivi",
+        "wifi": "Wi-Fi", "network": "la scheda di rete", "sound": "l'audio", "graphics": "la scheda grafica",
+        "bluetooth": "il Bluetooth", "touchpad": "il touchpad o il touchscreen",
+        "title": "Ancora nessun driver: {what}",
+        "report_body": "Raye non ha un driver funzionante per questo dispositivo: {name}. Inviaci i dettagli e potremo "
+                       "cercarne uno.",
+        "wait_body": "Raye ha il driver per {name}. Collega un cavo o condividi internet dal telefono via USB per qualche "
+                     "minuto: Raye lo installa da solo.",
+        "save": "Salva i dettagli",
+        "help": "Invia questo file sul nostro Discord, nel canale di aiuto: {url}",
+    },
+    # Machine translation (2026-12), please review.
+    "hu": {
+        "app": "Eszközök",
+        "wifi": "Wi-Fi", "network": "a hálózati kártya", "sound": "a hang", "graphics": "a videokártya",
+        "bluetooth": "a Bluetooth", "touchpad": "az érintőpad vagy az érintőképernyő",
+        "title": "Még nincs illesztőprogram: {what}",
+        "report_body": "A Raye-nek nincs működő illesztőprogramja ehhez az eszközhöz: {name}. Küldje el nekünk a "
+                       "részleteket, és keresünk egyet.",
+        "wait_body": "A Raye-nek megvan az illesztőprogramja ehhez: {name}. Csatlakoztasson néhány percre egy kábelt vagy "
+                     "a telefon USB-s internetmegosztását, és a Raye magától telepíti.",
+        "save": "Részletek mentése",
+        "help": "Küldje el ezt a fájlt a Discordunkon, a segítség csatornában: {url}",
+    },
+    "ru": {
+        "app": "Устройства",
+        "wifi": "Wi-Fi", "network": "сетевая карта", "sound": "звук", "graphics": "видеокарта",
+        "bluetooth": "Bluetooth", "touchpad": "тачпад или сенсорный экран",
+        "title": "Пока нет драйвера: {what}",
+        "report_body": "В Raye нет работающего драйвера для этого устройства: {name}. Отправьте нам сведения, и мы "
+                       "попробуем его найти.",
+        "wait_body": "В Raye есть драйвер для {name}. Подключите кабель или раздачу интернета с телефона по USB на "
+                     "несколько минут, и Raye установит его сам.",
+        "save": "Сохранить сведения",
+        "help": "Отправьте этот файл в наш Discord, в канал помощи: {url}",
+    },
+    "uk": {
+        "app": "Пристрої",
+        "wifi": "Wi-Fi", "network": "мережева карта", "sound": "звук", "graphics": "відеокарта",
+        "bluetooth": "Bluetooth", "touchpad": "тачпад або сенсорний екран",
+        "title": "Ще немає драйвера: {what}",
+        "report_body": "У Raye немає робочого драйвера для цього пристрою: {name}. Надішліть нам відомості, і ми "
+                       "спробуємо його знайти.",
+        "wait_body": "У Raye є драйвер для {name}. Підключіть кабель або роздачу інтернету з телефона через USB на кілька "
+                     "хвилин, і Raye встановить його сам.",
+        "save": "Зберегти відомості",
+        "help": "Надішліть цей файл у наш Discord, у канал допомоги: {url}",
+    },
+}
+
+
+def language(env=os.environ):
+    for key in ("LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"):
+        value = env.get(key, "")
+        if value:
+            return next((code for code in WORDS if value.split(":")[0].lower().startswith(code)), "en")
+    return "en"
+
+
+def read(path):
+    try:
+        return path.read_text(errors="replace").strip()
+    except OSError:
+        return ""
+
+
+def driver(dev):
+    try:
+        return os.path.basename(os.readlink(dev / "driver"))
+    except OSError:
+        return ""
+
+
+def has_network(dev, depth=NET_DEPTH):
+    """A network interface at or below the device. Only real folders are
+    followed: the links of sysfs lead back up."""
+    try:
+        below = [e for e in os.scandir(dev) if e.is_dir(follow_symlinks=False)]
+    except OSError:
+        return False
+    if any(e.name == "net" and os.listdir(e.path) for e in below):
+        return True
+    return depth > 1 and any(has_network(e.path, depth - 1) for e in below)
+
+
+def entries(folder, pattern="*"):
+    return sorted(folder.glob(pattern)) if folder.is_dir() else []
+
+
+def broken_pci(root):
+    sound = []
+    for dev in entries(root / "bus/pci/devices"):
+        cls, real = read(dev / "class"), dev.resolve()
+        # given to a virtual machine on purpose
+        if driver(dev) == "vfio-pci":
+            continue
+        if cls.startswith(("0x0280", "0x0200")) and not has_network(real):
+            yield Device("wifi" if cls.startswith("0x0280") else "network", dev, read(dev / "modalias"))
+        elif cls.startswith(("0x0300", "0x0302")) and not entries(dev / "drm", "card*"):
+            yield Device("graphics", dev, read(dev / "modalias"))
+        elif cls.startswith(("0x0401", "0x0403")):
+            sound.append(Device("sound", dev, read(dev / "modalias")))
+    if sound and not entries(root / "class/sound", "card*"):
+        yield sound[0]
+
+
+def broken_other(root):
+    if not entries(root / "class/bluetooth", "hci*"):
+        for dev in entries(root / "bus/usb/devices", "*:*"):
+            kind = [read(dev / ("bInterface" + part)) for part in ("Class", "SubClass", "Protocol")]
+            if kind == ["e0", "01", "01"]:
+                yield Device("bluetooth", dev, read(dev / "modalias"))
+                break
+    for dev in entries(root / "bus/i2c/devices", "i2c-*"):
+        if "PNP0C50" in read(dev / "modalias") and not driver(dev):
+            yield Device("touchpad", dev, read(dev / "modalias"))
+
+
+def broken(root=SYS):
+    return [*broken_pci(root), *broken_other(root)]
+
+
+def news(devices, state):
+    """The devices not spoken of yet; one that works again is forgotten."""
+    try:
+        said = json.loads(state.read_text())
+    except (OSError, ValueError):
+        said = []
+    keys = [f"{d.kind} {d.alias}" for d in devices]
+    if keys != said:
+        state.parent.mkdir(parents=True, exist_ok=True)
+        state.write_text(json.dumps(keys))
+    return [d for d, key in zip(devices, keys) if key not in said]
+
+
+def output(*cmd):
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=20).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
+def name(dev):
+    """What the hardware database calls it, or its bare id."""
+    found = dict(line.split("=", 1) for line in
+                 output("udevadm", "info", "--query=property", "--path=" + str(dev.path.resolve())).splitlines()
+                 if "=" in line)
+    words = [found.get(key, "") for key in ("ID_VENDOR_FROM_DATABASE", "ID_MODEL_FROM_DATABASE")]
+    return " ".join(w for w in words if w) or dev.path.name
+
+
+def waiting():
+    """The devices raye-hw-drivers installs a driver for once it is online."""
+    if not platform.release().endswith("-raye"):
+        return set()
+    return {line.split("\t")[2] for line in output("/usr/libexec/raye-hw-drivers", "--list").splitlines()
+            if line.count("\t") == 2}
+
+
+def message(dev, called, words, waiting):
+    key = "wait" if dev.path.name in waiting else "report"
+    return words["title"].format(what=words[dev.kind]), words[key + "_body"].format(name=called), key
+
+
+def show(title, body, key, words):
+    ask = ["notify-send", "--app-name=" + words["app"], "--icon=org.raye.settings-drivers", title, body]
+    if key == "wait":
+        subprocess.run(ask, check=False)
+        return
+    ask[1:1] = ["--wait", "--action=save=" + words["save"]]
+    script = '[ "$(%s)" = save ] && exec /usr/libexec/raye-hw-notice --report' % shlex.join(ask)
+    subprocess.run(["systemd-run", "--user", "--quiet", "--collect", "--no-block", "--", "sh", "-c", script],
+                   check=False)
+
+
+def clean(text, host):
+    """Without what tells a person or a single device apart."""
+    text = "\n".join(line for line in text.splitlines() if not re.search(r"serial", line, re.I))
+    text = re.sub(r"\b(?:[0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}\b", "(address)", text)
+    text = re.sub(r"\b(?:\d{1,3}\.){3}\d{1,3}\b", "(address)", text)
+    return text.replace(host, "(pc)") if host else text
+
+
+def report(devices):
+    dmi = SYS / "class/dmi/id"
+    parts = ["PC: " + " / ".join(read(dmi / f) for f in ("sys_vendor", "product_name", "product_version", "board_name")),
+             "Kernel: " + platform.release(),
+             "Raye: " + output("dpkg-query", "-W", "-f=${Version}", "raye-system"),
+             "", "Not working:", *[f"{d.kind}: {name(d)} ({d.alias})" for d in devices],
+             "", output("lspci", "-nnk"), output("lsusb"),
+             *[line for line in output("journalctl", "-k", "-b", "-o", "cat", "--no-pager").splitlines()
+               if re.search(r"firmware|sof|es83|snd|iwlwifi|wl[0-9]|probe|bluetooth|i2c_hid", line, re.I)][:300]]
+    return clean("\n".join(parts), platform.node()) + "\n"
+
+
+def save_report(words):
+    path = pathlib.Path.home() / "raye-hardware.txt"
+    path.write_text(words["help"].format(url=HELP) + "\n\n" + report(broken()))
+    for target in (str(path), HELP):
+        subprocess.run(["xdg-open", target], check=False)
+
+
+def look(words):
+    time.sleep(SETTLE_SECONDS)
+    first = broken()
+    if first:
+        time.sleep(RECHECK_SECONDS)
+    still = broken() if first else []
+    base = os.environ.get("XDG_STATE_HOME") or pathlib.Path.home() / ".local/state"
+    fresh = news([d for d in still if d in first], pathlib.Path(base) / "raye/hw-notice.json")
+    ready = waiting() if fresh else set()
+    for dev in fresh:
+        show(*message(dev, name(dev), words, ready), words)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--list", action="store_true")
+    parser.add_argument("--report", action="store_true")
+    args = parser.parse_args()
+    if args.list:
+        for dev in broken():
+            print(dev.kind, dev.path.name, name(dev), sep="\t")
+    elif args.report:
+        save_report(WORDS[language()])
+    else:
+        look(WORDS[language()])
+
+
+if __name__ == "__main__":
+    main()

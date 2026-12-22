@@ -1,0 +1,13 @@
+[Unit]
+Description=Say when a device of this computer has no driver
+Documentation=https://github.com/Raye-Linux/handbook
+PartOf=graphical-session.target
+After=graphical-session.target plasma-plasmashell.service
+
+[Service]
+Type=exec
+ExecStart=/usr/libexec/raye-hw-notice
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=graphical-session.target

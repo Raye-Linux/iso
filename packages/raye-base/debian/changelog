@@ -2,6 +2,8 @@ raye-base (1.0.48) resolute; urgency=medium
 
   * Raye 4.0: raye-firmware, thermald, ModemManager (only with a modem),
     usbmuxd and the libcamera cameras are installed by default.
+  * When Wi-Fi, sound, graphics, Bluetooth or the touchpad has no driver,
+    one notice says so and prepares the details to send.
   * A Windows program that is slow to start says it is opening until its
     window appears.
   * A program closed for lack of memory gets a notice that names it.

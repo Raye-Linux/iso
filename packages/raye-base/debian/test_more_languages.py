@@ -18,7 +18,8 @@ import pytest
 
 TOP = Path(__file__).resolve().parent.parent
 NEW = ("es", "de", "pt", "it", "hu", "ru", "uk")
-TABLES = [("release/notices/raye-notices", "WORDS"), ("release/notices/raye-restart-notice", "WORDS"),
+TABLES = [("release/drivers/raye-hw-notice", "WORDS"), ("release/notices/raye-notices", "WORDS"),
+          ("release/notices/raye-restart-notice", "WORDS"),
           ("release/notices/raye-restart-notice", "REASONS"), ("release/sleep/raye-sleep-guard", "WORDS"),
           ("release/lightmode/raye-light-mode", "WORDS"), ("release/print/raye-pdf-save", "WORDS"),
           ("release/recovery/raye-earlier-states", "WORDS"), ("release/recovery/raye-earlier-states", "TITLES")]
@@ -61,7 +62,7 @@ def test_tables(path, name):
 
 @pytest.mark.parametrize("path", ["release/notices/raye-notices", "release/notices/raye-restart-notice",
                                   "release/sleep/raye-sleep-guard", "release/lightmode/raye-light-mode",
-                                  "release/print/raye-pdf-save"])
+                                  "release/print/raye-pdf-save", "release/drivers/raye-hw-notice"])
 def test_language_from_lang(path):
     module = load(path)
     for env, want in (({"LANG": "es_MX.UTF-8"}, "es"), ({"LANG": "de_AT.UTF-8"}, "de"),

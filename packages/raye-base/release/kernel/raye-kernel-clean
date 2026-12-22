@@ -34,7 +34,8 @@ STARTED_MAX = 8
 LATER = 75                          # raye-kernel-clean.service tries again soon
 RETIRE = STATE + "/retire"          # Ubuntu's kernel waits for a good start of Raye's
 SETUP = "/usr/libexec/raye-kernel-setup"
-BUSY = (STATE + "/trial", STATE + "/pending", "/run/raye/game-active")
+BUSY = (STATE + "/trial", STATE + "/pending", STATE + "/preinstalling")
+GAME = "/run/raye/game-active"
 GAMES = "/run/user/*/raye-game-mode/active"
 KERNEL = re.compile(r"^linux-image-(\d[\w.+~]*(?:-[\w.+~]+)*-raye|\d+\.\d+\.\d+-\d+-generic)$")
 BOOT_FILES = ("vmlinuz", "initrd.img", "config", "System.map")
@@ -246,7 +247,7 @@ def clean(running):
 
 
 def main(argv):
-    if os.path.exists(path(BUSY[0])) or os.path.exists(path(BUSY[1])):
+    if any(os.path.exists(path(x)) for x in BUSY):
         return 0                    # a kernel is about to have its first start
     running = run(["uname", "-r"])[1].strip()
     if argv != ["--before-install"]:
@@ -254,7 +255,7 @@ def main(argv):
         if not people:
             return LATER
         write_list(STARTED, [running, *(r for r in read_list(STARTED) if r != running)][:STARTED_MAX])
-        if os.path.exists(path(BUSY[2])) or glob.glob(path(GAMES)):
+        if os.path.exists(path(GAME)) or glob.glob(path(GAMES)):
             return LATER
         if os.path.exists(path(RETIRE)):
             signal.signal(signal.SIGTERM, signal.SIG_IGN)

@@ -259,6 +259,18 @@ class Case(unittest.TestCase):
                 self.assertEqual(self.purges(), [])
                 (self.root / flag).unlink()
 
+    def test_it_waits_while_a_kernel_is_put_in_ahead(self):
+        self.four()
+        before = self.left()
+        busy = self.root / "var/lib/raye-kernel/preinstalling"
+        busy.parent.mkdir(parents=True, exist_ok=True)
+        busy.touch()
+        self.mod.main([])
+        self.assertEqual(self.left(), before)
+        busy.unlink()
+        self.mod.main([])
+        self.assertNotEqual(self.left(), before)
+
     def test_nothing_without_the_running_kernels_package(self):
         self.four()
         self.running = "7.3.12-r1-raye"

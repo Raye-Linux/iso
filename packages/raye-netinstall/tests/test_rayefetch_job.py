@@ -145,3 +145,13 @@ def test_anything_the_start_needs_is_missed(job, monkeypatch, tmp_path, efi):
         (tmp_path / name).write_bytes(b"")
         assert job.core.START in job.run()[1], name
         (tmp_path / name).write_bytes(kept)
+
+
+def test_languages_are_not_built_while_the_packages_install(job, monkeypatch, tmp_path):
+    ran = []
+    monkeypatch.setattr(job, "patiently", lambda *a, **k: None)
+    monkeypatch.setattr(job, "once", lambda argv, span=None: ran.append(argv))
+    job.install(str(tmp_path), ["raye-desktop"], None, None, None)
+    path = next(a for a in ran[0] if a.startswith("DPkg::Path=")).split("=")[1].split(":")
+    assert path[0].startswith("/" + job.DONE) and "/usr/sbin" in path
+    assert job.os.access(str(tmp_path) + path[0] + "/locale-gen", job.os.X_OK)

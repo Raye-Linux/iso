@@ -53,6 +53,10 @@ DONE = "var/lib/raye-netinstall"
 # measured here, without touching the file that raye-release owns
 SOURCES = DONE + "/sources"
 RAYE = DONE + "/raye.list"
+# the packages' own scripts find this locale-gen first, and it does nothing:
+# Setup's language step builds all of them once, after this one
+QUIET = DONE + "/bin"
+PATH = "/usr/sbin:/usr/bin:/sbin:/bin"
 # every server of Raye's packages, one a line, kept by raye-archive-keyring
 LIST = "/etc/apt/mirrors/raye.list"
 UBUNTU = ("etc/apt/mirrors/ubuntu-nearby.list", "etc/apt/mirrors/ubuntu-security-nearby.list")
@@ -148,7 +152,7 @@ def listen(argv, span=None, crawls=None):
     note(" ".join(argv))
     process = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                text=True, errors="replace", pass_fds=fds,
-                               env={"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "HOME": "/root", "LC_ALL": "C.UTF-8",
+                               env={"PATH": PATH, "HOME": "/root", "LC_ALL": "C.UTF-8",
                                     "DEBIAN_FRONTEND": "noninteractive"})
     for fd in fds:
         os.close(fd)
@@ -327,8 +331,11 @@ def install(root, names, load, put, servers):
     """Everything on the disk first, then the install, which needs no line."""
     archives = os.path.join(root, "var/cache/apt/archives")
     patiently(in_root(root, *APT, "--download-only", "install", *names), archives, load, servers=servers)
+    os.makedirs(os.path.join(root, QUIET), exist_ok=True)
+    write(os.path.join(root, QUIET, "locale-gen"), "#!/bin/sh\nexit 0\n", 0o755)
     # one flush at the end (run) in place of one for each package
-    once(in_root(root, *APT, "-o", "Dpkg::Options::=--force-unsafe-io", "--no-download", "install", *names), put)
+    once(in_root(root, *APT, "-o", "Dpkg::Options::=--force-unsafe-io", "-o", f"DPkg::Path=/{QUIET}:{PATH}",
+                 "--no-download", "install", *names), put)
 
 
 def keep_files(root, names, folder, servers):

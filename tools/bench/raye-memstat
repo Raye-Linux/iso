@@ -1,0 +1,175 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Memory of a running Raye PC, as JSON. Run as root, a few minutes after login."""
+import argparse
+import collections
+import json
+import os
+import subprocess
+import time
+
+MEMINFO = ("MemTotal", "MemFree", "MemAvailable", "Cached", "AnonPages", "Shmem",
+           "Slab", "SReclaimable", "SUnreclaim", "KernelStack", "PageTables",
+           "SwapTotal", "SwapFree")
+# Memory the PC cannot simply drop: what "lower at every version" is judged on.
+HELD = ("AnonPages", "Shmem", "SUnreclaim", "KernelStack", "PageTables")
+
+
+def read(path):
+    try:
+        with open(path, errors="replace") as handle:
+            return handle.read()
+    except OSError:
+        return ""
+
+
+def fields(text):
+    out = {}
+    for line in text.splitlines():
+        key, _, rest = line.partition(":")
+        parts = rest.split()
+        if parts and parts[0].isdigit():
+            out[key] = int(parts[0])
+    return out
+
+
+def pids():
+    return [int(name) for name in os.listdir("/proc") if name.isdigit()]
+
+
+def processes():
+    out = []
+    for pid in pids():
+        rollup = fields(read(f"/proc/{pid}/smaps_rollup"))
+        if "Pss" not in rollup or pid == os.getpid():
+            continue
+        cmd = read(f"/proc/{pid}/cmdline").replace("\0", " ").strip()
+        cgroup = read(f"/proc/{pid}/cgroup").strip().split("::")[-1]
+        out.append({
+            "pid": pid,
+            "comm": read(f"/proc/{pid}/comm").strip(),
+            "cmd": cmd[:200],
+            "unit": cgroup.rsplit("/", 1)[-1],
+            "pss_kb": rollup["Pss"],
+            "anon_kb": rollup.get("Pss_Anon", 0),
+            "shmem_kb": rollup.get("Pss_Shmem", 0),
+        })
+    return sorted(out, key=lambda p: -p["pss_kb"])
+
+
+def services():
+    out = []
+    for root, _, files in os.walk("/sys/fs/cgroup"):
+        if not root.endswith((".service", ".scope")) or "memory.stat" not in files:
+            continue
+        stat = dict(line.split() for line in read(f"{root}/memory.stat").splitlines())
+        out.append({
+            "unit": os.path.basename(root),
+            "user": "/user.slice/" in root,
+            "current_kb": int(read(f"{root}/memory.current") or 0) // 1024,
+            "anon_kb": int(stat.get("anon", 0)) // 1024,
+            "shmem_kb": int(stat.get("shmem", 0)) // 1024,
+            "kernel_kb": int(stat.get("kernel", 0)) // 1024,
+        })
+    return sorted(out, key=lambda s: -(s["anon_kb"] + s["shmem_kb"] + s["kernel_kb"]))
+
+
+def slabs(top=15):
+    rows = []
+    for line in read("/proc/slabinfo").splitlines()[2:]:
+        parts = line.split()
+        rows.append((int(parts[2]) * int(parts[3]) // 1024, parts[0]))
+    return [{"name": name, "kb": kb} for kb, name in sorted(rows, reverse=True)[:top]]
+
+
+def activity_sample():
+    sample = {}
+    for pid in pids():
+        stat = read(f"/proc/{pid}/stat")
+        if not stat or pid == os.getpid():
+            continue
+        rest = stat.rsplit(")", 1)[1].split()
+        try:
+            tasks = os.listdir(f"/proc/{pid}/task")
+        except OSError:
+            continue
+        switches = sum(
+            fields(read(f"/proc/{pid}/task/{task}/status")).get("voluntary_ctxt_switches", 0)
+            for task in tasks)
+        # children's time included, so shell loops pay for their sleeps and greps
+        ticks = sum(int(rest[i]) for i in (11, 12, 13, 14))
+        sample[pid] = (read(f"/proc/{pid}/comm").strip(), ticks, switches)
+    counters = {}
+    for line in read("/proc/stat").splitlines():
+        parts = line.split()
+        if parts[0] in ("ctxt", "intr", "processes"):
+            counters[parts[0]] = int(parts[1])
+    return sample, counters
+
+
+def activity(seconds):
+    first, c1 = activity_sample()
+    time.sleep(seconds)
+    second, c2 = activity_sample()
+    cpu, wakes = collections.Counter(), collections.Counter()
+    tick_ms = 1000 / os.sysconf("SC_CLK_TCK")
+    for pid, (comm, ticks, switches) in second.items():
+        if pid in first:
+            cpu[comm] += (ticks - first[pid][1]) * tick_ms
+            wakes[comm] += switches - first[pid][2]
+    return {
+        "seconds": seconds,
+        "cpu_ms": {k: round(v) for k, v in cpu.most_common(15) if v > 0},
+        "wakeups": {k: v for k, v in wakes.most_common(15) if v > 0},
+        "ctxt_per_s": round((c2["ctxt"] - c1["ctxt"]) / seconds),
+        "intr_per_s": round((c2["intr"] - c1["intr"]) / seconds),
+        "forks": c2["processes"] - c1["processes"],
+    }
+
+
+def disk():
+    def size(path):
+        done = subprocess.run(["du", "-sxm", path], capture_output=True, text=True)
+        return sum(int(line.split()[0]) for line in done.stdout.splitlines())
+
+    stat = os.statvfs("/")
+    return {
+        "root_used_mib": (stat.f_blocks - stat.f_bfree) * stat.f_frsize // 1048576,
+        "usr_mib": size("/usr"),
+        "apt_cache_mib": size("/var/cache/apt"),
+        "journal_mib": size("/var/log/journal"),
+        "flatpak_mib": size("/var/lib/flatpak"),
+    }
+
+
+def summary(meminfo, procs):
+    return {
+        "used_mib": (meminfo["MemTotal"] - meminfo["MemAvailable"]) // 1024,
+        "held_mib": sum(meminfo.get(k, 0) for k in HELD) // 1024,
+        "pss_mib": sum(p["pss_kb"] for p in procs) // 1024,
+        "swap_used_mib": (meminfo["SwapTotal"] - meminfo["SwapFree"]) // 1024,
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--activity", type=int, default=60, metavar="SECONDS")
+    parser.add_argument("--quick", action="store_true", help="memory only")
+    args = parser.parse_args()
+    meminfo = {k: v for k, v in fields(read("/proc/meminfo")).items() if k in MEMINFO}
+    procs = processes()
+    report = {
+        "kernel": os.uname().release,
+        "uptime_s": int(float(read("/proc/uptime").split()[0])),
+        "summary": summary(meminfo, procs),
+        "meminfo_kb": meminfo,
+        "processes": procs,
+    }
+    if not args.quick:
+        report.update(services=services(), slabs=slabs(),
+                      activity=activity(args.activity), disk=disk())
+    print(json.dumps(report))
+
+
+if __name__ == "__main__":
+    main()

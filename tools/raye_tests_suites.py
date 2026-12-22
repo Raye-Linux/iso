@@ -645,12 +645,21 @@ suite("iso/tools", "iso",
 suite("iso/bench", "iso/tools/bench", ["python3", "-B", "test_raye_bench.py"],
       "tools/bench/test_raye_bench.py docstring: python3 test_raye_bench.py",
       count="unittest", timeout=300)
+suite("iso/memory-budget-tool", "iso/tools/bench",
+      ["python3", "-B", "test_raye_memory_budget.py"],
+      "tools/bench/raye-memory-budget docstring", count="unittest", timeout=300)
+# The release fails when idle memory rose: measure first with
+# tools/bench/raye-memory-vm --out /var/tmp/raye/memory-results
+suite("iso/memory-budget", "iso/tools/bench",
+      ["python3", "-B", "raye-memory-budget", "check", "/var/tmp/raye/memory-results"],
+      "tools/bench/raye-memory-budget docstring", gate="release", timeout=60)
 
 RB = "iso/packages/raye-base"
 suite("iso/raye-base-python", RB,
       ["python3", "-m", "pytest", "-q", "-p", "no:cacheprovider",
        "debian/test_raye_release.py", "release/apt/tests", "release/grub/tests",
-       "release/updates/tests", "release/recovery/tests"],
+       "release/updates/tests", "release/recovery/tests",
+       "release/netwatch/tests"],
       "debian/rules: override_dh_auto_test", count="pytest", timeout=600)
 suite("iso/raye-base-tpm", RB,
       ["python3", "-I", "-B", "-m", "unittest", "discover", "-s", "release/tpm/tests"],

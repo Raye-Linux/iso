@@ -1,0 +1,115 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Memory of each app open and after it is closed, as JSON.
+
+Run as root in a test PC or VM with a signed-in Plasma session: it closes
+every window of that session. Needs raye-memstat next to it."""
+import importlib.machinery
+import importlib.util
+import json
+import os
+import pathlib
+import pwd
+import subprocess
+import sys
+import tempfile
+import time
+
+APPS = [
+    "raye-settings", "raye-store", "dolphin", "raye-taskmanager", "raye-controlpanel",
+    "raye-calendar", "raye-clock", "raye-community-window", "raye-graphics",
+    "raye-regedit", "raye-scan", "raye-run", "konsole", "firefox",
+]
+CLOSE_JS = "workspace.windowList().forEach(w => { if (w.normalWindow || w.dialog) w.closeWindow(); });\n"
+OPEN_SECONDS = 30
+CLOSED_SECONDS = 45
+
+sys.dont_write_bytecode = True
+
+
+def load_memstat():
+    path = str(pathlib.Path(__file__).resolve().parent / "raye-memstat")
+    loader = importlib.machinery.SourceFileLoader("raye_memstat", path)
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
+    loader.exec_module(module)
+    return module
+
+
+def session_user():
+    for pid in subprocess.run(["pgrep", "-x", "plasmashell"], capture_output=True,
+                              text=True).stdout.split():
+        return pwd.getpwuid(os.stat(f"/proc/{pid}").st_uid)
+    raise SystemExit("no Plasma session")
+
+
+def as_user(user, *args):
+    run = f"/run/user/{user.pw_uid}"
+    return subprocess.run(
+        ["runuser", "-u", user.pw_name, "--", "env", f"XDG_RUNTIME_DIR={run}",
+         f"DBUS_SESSION_BUS_ADDRESS=unix:path={run}/bus", *args],
+        capture_output=True, text=True)
+
+
+def close_windows(user, script):
+    kwin = ["busctl", "--user", "call", "org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting"]
+    as_user(user, *kwin, "loadScript", "ss", script, "raye-memclose")
+    as_user(user, *kwin, "start")
+    time.sleep(2)
+    as_user(user, *kwin, "unloadScript", "s", "raye-memclose")
+
+
+def snapshot(memstat):
+    meminfo = memstat.fields(memstat.read("/proc/meminfo"))
+    procs = {p["pid"]: p for p in memstat.processes()}
+    return memstat.summary(meminfo, procs.values()), procs
+
+
+def added(before, after):
+    by_name = {}
+    for pid, proc in after.items():
+        if pid not in before and proc["comm"] not in ("runuser", "busctl", "pgrep", "env"):
+            by_name[proc["comm"]] = by_name.get(proc["comm"], 0) + proc["pss_kb"]
+    return {k: round(v / 1024, 1) for k, v in sorted(by_name.items(), key=lambda i: -i[1])}
+
+
+def measure(memstat, user, script, app, number):
+    before_sum, before = snapshot(memstat)
+    started = as_user(user, "systemd-run", "--user", "--collect", "--quiet",
+                      "--property=ExitType=cgroup", f"--unit=raye-memapp-{number}", app)
+    if started.returncode:
+        return {"error": started.stderr.strip()[:200]}
+    time.sleep(OPEN_SECONDS)
+    open_sum, opened = snapshot(memstat)
+    close_windows(user, script)
+    time.sleep(CLOSED_SECONDS)
+    closed_sum, closed = snapshot(memstat)
+    new, left = added(before, opened), added(before, closed)
+    as_user(user, "systemctl", "--user", "stop", f"raye-memapp-{number}.service")
+    time.sleep(5)
+    return {
+        "open_mib": round(sum(new.values()), 1),
+        "open": new,
+        "open_held_delta_mib": open_sum["held_mib"] - before_sum["held_mib"],
+        "left_mib": round(sum(left.values()), 1),
+        "left": left,
+        "left_held_delta_mib": closed_sum["held_mib"] - before_sum["held_mib"],
+    }
+
+
+def main():
+    memstat = load_memstat()
+    user = session_user()
+    results = {}
+    with tempfile.TemporaryDirectory() as tmp:
+        os.chmod(tmp, 0o755)
+        script = os.path.join(tmp, "close.js")
+        pathlib.Path(script).write_text(CLOSE_JS)
+        os.chmod(script, 0o644)
+        close_windows(user, script)
+        for number, app in enumerate(sys.argv[1:] or APPS):
+            results[app] = measure(memstat, user, script, app, number)
+    print(json.dumps(results))
+
+
+if __name__ == "__main__":
+    main()

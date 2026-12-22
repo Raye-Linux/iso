@@ -1,0 +1,91 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Measure a Proxmox test VM the same way for every Raye version.
+
+    raye-memory-vm --host pve --vm 187 --out DIR [--ram 1024,2048,4096,6144]
+                   [--runs 3] [--apps]
+
+For each RAM size and run: shut down, set the RAM, start, wait until the
+automatic sign-in's desktop is 4 minutes old, run raye-memstat. The VM
+needs the QEMU guest agent, automatic sign-in and a disk that opens alone."""
+import argparse
+import json
+import pathlib
+import subprocess
+import time
+
+HERE = pathlib.Path(__file__).resolve().parent
+IDLE_SECONDS = 240
+GUEST = "/root/raye-mem"
+
+
+def host(args, command, **kwargs):
+    return subprocess.run(["ssh", args.host, command], capture_output=True, text=True, **kwargs)
+
+
+def guest(args, script, timeout=120):
+    done = host(args, f"qm guest exec {args.vm} --pass-stdin 1 --timeout {timeout} -- sh",
+                input=script)
+    if done.returncode:
+        raise SystemExit(f"guest exec failed: {done.stderr.strip()}")
+    reply = json.loads(done.stdout)
+    if reply.get("exitcode") != 0:
+        raise SystemExit(f"guest script failed: {reply.get('err-data', reply)}")
+    return reply.get("out-data", "")
+
+
+def boot(args, ram):
+    host(args, f"qm shutdown {args.vm} --timeout 120 --forceStop 1")
+    host(args, f"qm set {args.vm} --memory {ram}", check=True)
+    host(args, f"qm start {args.vm}", check=True)
+    for _ in range(60):
+        time.sleep(5)
+        if host(args, f"qm guest cmd {args.vm} ping").returncode == 0:
+            return
+    raise SystemExit("the VM did not start (disk password prompt?)")
+
+
+def push(args, name):
+    text = (HERE / name).read_text()
+    guest(args, f"mkdir -p {GUEST} && cat > {GUEST}/{name} <<'RAYE_EOF'\n{text}RAYE_EOF\n")
+
+
+def wait_idle(args):
+    guest(args, f"""
+for i in $(seq 1 180); do
+    age=$(ps -o etimes= -C plasmashell | head -1 | tr -d ' ')
+    [ "${{age:-0}}" -ge {IDLE_SECONDS} ] && exit 0
+    sleep 5
+done
+echo 'no desktop' >&2; exit 1
+""", timeout=960)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--host", required=True, help="ssh name of the Proxmox host")
+    parser.add_argument("--vm", type=int, required=True)
+    parser.add_argument("--out", type=pathlib.Path, required=True)
+    parser.add_argument("--ram", default="1024,2048,4096,6144")
+    parser.add_argument("--runs", type=int, default=3)
+    parser.add_argument("--apps", action="store_true", help="also each app, after the last run")
+    args = parser.parse_args()
+    args.out.mkdir(parents=True, exist_ok=True)
+    for ram in (int(r) for r in args.ram.split(",")):
+        for run in range(1, args.runs + 1):
+            boot(args, ram)
+            push(args, "raye-memstat")
+            wait_idle(args)
+            report = guest(args, f"python3 -I {GUEST}/raye-memstat\n", timeout=300)
+            (args.out / f"idle-{ram}-{run}.json").write_text(report)
+            print(ram, run, json.loads(report)["summary"], flush=True)
+        if args.apps:
+            push(args, "raye-memapps")
+            report = guest(args, f"python3 -I {GUEST}/raye-memapps\n", timeout=1800)
+            (args.out / f"apps-{ram}.json").write_text(report)
+            print(ram, "apps done", flush=True)
+
+
+if __name__ == "__main__":
+    main()

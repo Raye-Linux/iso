@@ -1,0 +1,6 @@
+raye-firmware-pc (1.0) resolute; urgency=medium
+
+  * First version: new installs leave out the firmware of phone and ARM
+    laptop chips and of network switches; Foxconn 5G modems keep theirs.
+
+ -- techoraye <techoraye@users.noreply.github.com>  Tue, 22 Dec 2026 03:00:00 +0000

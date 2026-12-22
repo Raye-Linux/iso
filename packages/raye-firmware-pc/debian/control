@@ -1,0 +1,26 @@
+Source: raye-firmware-pc
+Section: non-free-firmware/kernel
+Priority: optional
+Maintainer: techoraye <190692880+techoraye@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13), python3:any
+Standards-Version: 4.7.0
+Rules-Requires-Root: no
+Vcs-Git: https://github.com/Raye-Linux/iso.git
+
+Package: raye-firmware-pc
+Architecture: all
+Multi-Arch: foreign
+Depends: ${misc:Depends}
+Provides: linux-firmware-marvell-prestera,
+          linux-firmware-mellanox-spectrum,
+          linux-firmware-qualcomm-graphics,
+          linux-firmware-qualcomm-misc
+# the real package owns the two modem files as well
+Conflicts: linux-firmware-qualcomm-misc
+Replaces: linux-firmware-qualcomm-misc
+Description: Stand-in for firmware no PC can use
+ New installs of Raye Linux leave out 270 MB of firmware for parts that
+ are never in a PC: phone and ARM laptop chips, and network switches.
+ This package takes their place, and keeps the two files of the Qualcomm
+ set that a PC can need, for Foxconn 5G modems. The real packages can be
+ installed at any time and take its place.

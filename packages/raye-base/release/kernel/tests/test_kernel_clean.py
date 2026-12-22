@@ -312,6 +312,19 @@ class Case(unittest.TestCase):
         self.assertEqual(self.mod.main([]), self.mod.LATER)
         self.assertEqual(self.purges(), [])
 
+    def test_it_comes_back_when_another_program_holds_the_package_lock(self):
+        for when in ("before", "meanwhile"):
+            with self.subTest(when):
+                self.packages.clear()
+                for d in (self.root / "lib/modules").iterdir():
+                    d.rmdir()
+                self.four()
+                self.purge_ok = when == "before"
+                answers = [True] if when == "before" else [False, True]
+                self.mod.locked = lambda: answers.pop(0)
+                self.assertEqual(self.mod.main([]), self.mod.LATER)
+                self.assertEqual(len(self.left()), 4)
+
     def test_it_never_queues_behind_another_install(self):
         self.four()
         self.mod.main([])
@@ -371,6 +384,8 @@ class Unit(unittest.TestCase):
         self.assertIn("KillMode=mixed", service)
         self.assertIn("TimeoutStartSec=infinity", service)
         self.assertIn("RestartForceExitStatus=%d" % load().LATER, service)
+        # systemd never restarts a oneshot unit whose exit status counts as a success
+        self.assertIn("\nType=exec\n", service)
 
 
 if __name__ == "__main__":

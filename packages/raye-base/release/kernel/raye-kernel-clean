@@ -16,6 +16,7 @@ and Ubuntu's own kernels are looked at. In doubt, nothing goes.
 unattended-upgrades cannot do it: it does not know Raye's kernel names, and
 Raye keeps it away from kernels altogether.
 """
+import fcntl
 import functools
 import glob
 import gzip
@@ -197,6 +198,18 @@ def half_done(found):
     return [n for n, (s, _) in found.items() if s[1:2] not in ("i", "c") or len(s) > 2]
 
 
+def locked():
+    """Another program is installing or removing packages."""
+    try:
+        with open(path("/var/lib/dpkg/lock-frontend"), "r+") as f:
+            fcntl.lockf(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True
+    return False
+
+
 def clean(running):
     found = packages()
     half = half_done(found)
@@ -232,11 +245,13 @@ def clean(running):
     sys.stdout.flush()
     # a shutdown waits for the removal; apt inherits this
     signal.signal(signal.SIGTERM, signal.SIG_IGN)
-    if packages() != found:
+    if packages() != found or locked():
         return LATER
     rc, _ = run(["apt-get", "-y", "-q", "-o", "DPkg::Lock::Timeout=0", "purge",
                  *(n for names in old.values() for n in names)], timeout=None)
     if rc != 0:
+        if locked():
+            return LATER
         print("raye-kernel-clean: apt could not remove them", file=sys.stderr)
         return 1
     left = {m.group(1) for n in packages() if (m := KERNEL.match(n))}

@@ -1,0 +1,10 @@
+[Unit]
+Description=Remove the old kernels of this computer, soon after each start
+
+[Timer]
+OnBootSec=3min
+# a computer that stays on, or that was busy with a game at that moment
+OnUnitInactiveSec=12h
+
+[Install]
+WantedBy=timers.target

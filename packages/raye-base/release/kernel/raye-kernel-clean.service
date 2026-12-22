@@ -1,0 +1,20 @@
+[Unit]
+Description=Remove the old kernels of this computer
+ConditionKernelCommandLine=!boot=casper
+After=graphical.target
+
+[Service]
+Type=exec
+ExecStart=/usr/libexec/raye-kernel-clean
+# nobody signed in yet, a game, or another install: again in a while
+SuccessExitStatus=75
+RestartForceExitStatus=75
+RestartSec=5min
+# a shutdown waits for a removal that is under way
+KillMode=mixed
+TimeoutStartSec=infinity
+TimeoutStopSec=10min
+# in the background only: no one should notice it running
+Nice=19
+CPUSchedulingPolicy=idle
+IOSchedulingClass=idle

@@ -242,6 +242,9 @@ raye-system  release/thunderbolt/61-raye-thunderbolt.rules usr/lib/udev/rules.d/
 raye-kernel  release/kernel/raye-kernel-setup           usr/libexec/raye-kernel-setup
 raye-kernel  release/kernel/raye-kernel-finish.service  usr/lib/systemd/system/raye-kernel-finish.service
 raye-kernel  release/kernel/raye-tpm-status.service     usr/lib/systemd/system/raye-tpm-status.service
+raye-kernel  release/kernel/raye-kernel-clean           usr/libexec/raye-kernel-clean
+raye-kernel  release/kernel/raye-kernel-clean.service   usr/lib/systemd/system/raye-kernel-clean.service  no-start
+raye-kernel  release/kernel/raye-kernel-clean.timer     usr/lib/systemd/system/raye-kernel-clean.timer
 raye-kernel  release/kernel/org.raye.kernel.policy      usr/share/polkit-1/actions/org.raye.kernel.policy
 raye-kernel  release/kernel/raye-boot.der               usr/share/raye/kernel/raye-boot.der
 raye-kernel  release/kernel/62-raye-eac.cfg             etc/default/grub.d/62-raye-eac.cfg

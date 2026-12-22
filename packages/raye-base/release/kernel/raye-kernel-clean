@@ -241,12 +241,12 @@ def clean(running):
             print("raye-kernel-clean: %s stays, other programs need it" % rel)
     if not old:
         return 0
+    if packages() != found or locked():
+        return LATER
     print("raye-kernel-clean: removing %s; %s stay" % (", ".join(sorted(old)), ", ".join(sorted(keep & set(installed)))))
     sys.stdout.flush()
     # a shutdown waits for the removal; apt inherits this
     signal.signal(signal.SIGTERM, signal.SIG_IGN)
-    if packages() != found or locked():
-        return LATER
     rc, _ = run(["apt-get", "-y", "-q", "-o", "DPkg::Lock::Timeout=0", "purge",
                  *(n for names in old.values() for n in names)], timeout=None)
     if rc != 0:

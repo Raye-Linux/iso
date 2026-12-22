@@ -1,7 +1,9 @@
 """Old kernels go by themselves; the one in use, the last good one, Ubuntu's
 newest and a person's own never do. dpkg and apt are played here."""
+import contextlib
 import importlib.machinery
 import importlib.util
+import io
 import os
 import pathlib
 import re
@@ -95,7 +97,7 @@ class Case(unittest.TestCase):
             self.kernel(rel, "linux-modules-nvidia-595-open-" + rel, "linux-modules-broadcom-sta-" + rel)
         self.follow(K11)
         self.started(K10, K9)
-        self.assertEqual(self.mod.main([]), 0)
+        self.assertEqual(self.mod.main(["run"]), 0)
         self.assertEqual(self.left(), [K10, K11])
         for rel in (OLD, K8, K9):
             self.assertFalse([n for n in self.packages if n.endswith(rel)])
@@ -109,7 +111,7 @@ class Case(unittest.TestCase):
             self.kernel(rel)
         self.follow(K11)
         self.started(K8)
-        self.mod.main([])
+        self.mod.main(["run"])
         self.assertEqual(self.left(), sorted([K8, K11]))
 
     def test_the_newest_waiting_for_its_first_start_stays(self):
@@ -118,22 +120,74 @@ class Case(unittest.TestCase):
         self.running = K10
         self.follow(K11)
         self.started(K9)
-        self.mod.main([])
+        self.mod.main(["run"])
         self.assertEqual(self.left(), sorted([K9, K10, K11]))
 
-    def test_without_a_record_the_next_older_one_stays(self):
+    def test_nothing_goes_until_two_good_starts_are_known(self):
         for rel in (OLD, K8, K9, K10):
             self.kernel(rel)
         self.running = K10
         self.follow(K10)
-        self.mod.main([])
+        self.assertEqual(self.mod.main(["run"]), 0)
+        self.assertEqual(self.left(), sorted([OLD, K8, K9, K10]))
+        self.assertEqual((self.root / "var/lib/raye-kernel/started").read_text().split(), [K10])
+        self.running = K9
+        self.mod.main(["run"])
         self.assertEqual(self.left(), sorted([K9, K10]))
+
+    def test_a_kernel_that_never_started_is_not_the_way_back(self):
+        # Ubuntu's kernel in use, an old Raye one that does not start here
+        for rel in (OLD, "7.0.0-43-generic", "7.0.0-42-generic"):
+            self.kernel(rel)
+        self.running = "7.0.0-43-generic"
+        self.mod.main(["run"])
+        self.assertEqual(self.purges(), [])
+
+    def test_a_good_start_of_a_removed_kernel_does_not_count(self):
+        for rel in (K9, K10, K11):
+            self.kernel(rel)
+        self.follow(K11)
+        self.started(K8)
+        self.mod.main(["run"])
+        self.assertEqual(self.purges(), [])
+
+    def test_a_persons_kernel_is_the_way_back_only_when_it_started(self):
+        for rel in (OLD, K8, K9, K10, K11):
+            self.kernel(rel)
+        self.follow(K11)
+        (self.root / "var/lib/raye-kernel/chosen").write_text(OLD + "\n")
+        self.mod.main(["run"])
+        self.assertEqual(self.purges(), [])
+        self.started(K11, OLD)
+        self.mod.main(["run"])
+        self.assertEqual(self.left(), sorted([OLD, K11]))
+
+    def test_two_proven_ones_stay_when_the_running_one_is_not_proven(self):
+        for rel in (K8, K9, K10, K11):
+            self.kernel(rel)
+        self.follow(K11)
+        self.started(K10, K9, K8)
+        self.mod.main(["--before-install"])
+        self.assertEqual(self.left(), sorted([K9, K10, K11]))
+
+    def test_only_the_word_run_removes(self):
+        self.four()
+        before = (self.root / "var/lib/raye-kernel/started").read_text()
+        for argv in ([], ["--help"], ["-h"], ["--dry-run"], ["run", "--help"], ["--before-install", "x"]):
+            with self.subTest(argv):
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err):
+                    self.assertEqual(self.mod.main(argv), 2)
+                self.assertIn("raye-kernel-clean run", err.getvalue())
+                self.assertEqual(self.calls, [])
+        self.assertEqual((self.root / "var/lib/raye-kernel/started").read_text(), before)
 
     def test_only_ubuntus_newest_stays(self):
         for rel in ("7.0.0-40-generic", "7.0.0-42-generic", "7.0.0-43-generic", K10, K11):
             self.kernel(rel)
         self.follow(K11)
-        self.mod.main([])
+        self.started(K10)
+        self.mod.main(["run"])
         self.assertEqual(self.left(), sorted(["7.0.0-43-generic", K10, K11]))
         self.assertNotIn("linux-headers-7.0.0-42", self.packages)
         self.assertIn("linux-headers-7.0.0-43", self.packages)
@@ -146,7 +200,7 @@ class Case(unittest.TestCase):
         self.follow(K10)
         self.follow(v3[2], "raye-kernel-v3")
         self.started(v3[2], v3[1])
-        self.mod.main([])
+        self.mod.main(["run"])
         self.assertEqual(self.left(), sorted([K10, v3[1], v3[2]]))
 
     def test_what_an_earlier_removal_left_behind_goes(self):
@@ -154,7 +208,8 @@ class Case(unittest.TestCase):
             self.kernel(rel)
         self.kernel(K8, state="rc")
         self.follow(K11)
-        self.mod.main([])
+        self.started(K10)
+        self.mod.main(["run"])
         self.assertNotIn("linux-image-" + K8, self.packages)
         self.assertFalse((self.root / "boot" / ("initrd.img-" + K8)).exists())
 
@@ -170,7 +225,7 @@ class Case(unittest.TestCase):
         for rel in ("7.2.0-custom", "7.1.4-070104-generic-lpae", "6.17.0-1005-oem"):
             self.packages["linux-image-" + rel] = "ii"
         self.packages["linux-image-unsigned-7.2.1-070201-generic"] = "ii"
-        self.mod.main([])
+        self.mod.main(["run"])
         for rel in ("7.2.0-custom", "7.1.4-070104-generic-lpae", "6.17.0-1005-oem"):
             self.assertIn("linux-image-" + rel, self.packages)
         self.assertIn("linux-image-unsigned-7.2.1-070201-generic", self.packages)
@@ -178,7 +233,7 @@ class Case(unittest.TestCase):
     def test_a_raye_version_a_person_installed_stays(self):
         self.four()
         self.history("apt install linux-image-%s" % K8, "linux-image-%s:amd64 (7.3.8+raye1)" % K8)
-        self.mod.main([])
+        self.mod.main(["run"])
         self.assertEqual(self.left(), sorted([K8, K10, K11]))
         # apt's own autoremove must leave it too
         self.assertIn(["apt-mark", "manual", "linux-image-" + K8], self.calls)
@@ -186,22 +241,22 @@ class Case(unittest.TestCase):
     def test_a_choice_made_in_a_root_shell_counts_too(self):
         self.four()
         self.history("apt install linux-image-%s" % K8, "linux-image-%s:amd64 (7.3.8+raye1)" % K8, person=False)
-        self.mod.main([])
+        self.mod.main(["run"])
         self.assertIn(K8, self.left())
 
     def test_the_choice_outlives_the_history(self):
         self.four()
         self.history("apt install linux-image-%s" % K8, "linux-image-%s:amd64 (7.3.8+raye1)" % K8)
-        self.mod.main([])
+        self.mod.main(["run"])
         (self.root / "var/log/apt/history.log").write_text("")
-        self.mod.main([])
+        self.mod.main(["run"])
         self.assertIn(K8, self.left())
 
     def test_a_kernel_put_in_with_dpkg_is_a_persons(self):
         self.four()
         (self.root / "var/log/dpkg.log").write_text(
             "2026-12-01 10:00:00 install linux-image-%s:amd64 <none> 7.3.8+raye1\n" % K8)
-        self.mod.main([])
+        self.mod.main(["run"])
         self.assertIn(K8, self.left())
 
     def test_what_raye_installed_is_not_a_persons(self):
@@ -215,35 +270,36 @@ class Case(unittest.TestCase):
         self.history("apt install linux-raye", image % (K9, 9, ", automatic"))
         (self.root / "var/log/dpkg.log").write_text(
             "2026-12-01 10:00:00 install linux-image-%s:amd64 <none> 7.3.8+raye1\n" % K8)
-        self.mod.main([])
+        self.mod.main(["run"])
         self.assertEqual(self.left(), sorted([K10, K11]))
 
     def test_a_held_kernel_and_the_start_menus_choice_stay(self):
         self.four()
         self.packages["linux-image-" + K8] = "hi"
         self.grubenv = "saved_entry=gnulinux-advanced-1>gnulinux-%s-advanced-1\n" % K9
-        self.mod.main([])
+        self.mod.main(["run"])
         self.assertEqual(self.left(), sorted([K8, K9, K10, K11]))
 
     def test_a_graphics_note_of_the_start_menu_keeps_nothing(self):
         for rel in ("7.0.0-42-generic", "7.0.0-43-generic", K10, K11):
             self.kernel(rel)
         self.follow(K11)
+        self.started(K10)
         self.grubenv = "raye_gfx_tried=7.0.0-42-generic\nsaved_entry=0\n"
-        self.mod.main([])
+        self.mod.main(["run"])
         self.assertNotIn("7.0.0-42-generic", self.left())
 
     def test_nothing_goes_when_the_history_cannot_be_read(self):
         self.four()
         (self.root / "var/log/apt/history.log.1.gz").write_text("not gzip")
-        self.mod.main([])
+        self.mod.main(["run"])
         self.assertEqual(self.purges(), [])
 
     # -------------------------------------------------------------- safety
     def test_a_kernel_that_would_take_something_else_stays(self):
         self.four()
         self.drags = {"linux-image-" + K8: ["nvidia-driver-595-open"]}
-        self.mod.main([])
+        self.mod.main(["run"])
         self.assertIn(K8, self.left())
         self.assertNotIn(K9, self.left())
         self.assertFalse([c for c in self.purges() if "linux-image-" + K8 in c])
@@ -251,7 +307,7 @@ class Case(unittest.TestCase):
     def test_files_stay_when_the_removal_fails(self):
         self.four()
         self.purge_ok = False
-        self.assertNotEqual(self.mod.main([]), 0)
+        self.assertNotEqual(self.mod.main(["run"]), 0)
         self.assertTrue((self.root / "boot" / ("vmlinuz-" + K8)).exists())
 
     def test_it_waits_for_a_game_and_for_the_first_start_of_a_kernel(self):
@@ -263,7 +319,7 @@ class Case(unittest.TestCase):
                     d.rmdir()
                 self.four()
                 (self.root / flag).write_text("")
-                self.mod.main([])
+                self.mod.main(["run"])
                 self.assertEqual(self.purges(), [])
                 (self.root / flag).unlink()
 
@@ -273,16 +329,16 @@ class Case(unittest.TestCase):
         busy = self.root / "var/lib/raye-kernel/preinstalling"
         busy.parent.mkdir(parents=True, exist_ok=True)
         busy.touch()
-        self.mod.main([])
+        self.mod.main(["run"])
         self.assertEqual(self.left(), before)
         busy.unlink()
-        self.mod.main([])
+        self.mod.main(["run"])
         self.assertNotEqual(self.left(), before)
 
     def test_nothing_without_the_running_kernels_package(self):
         self.four()
         self.running = "7.3.12-r1-raye"
-        self.mod.main([])
+        self.mod.main(["run"])
         self.assertEqual(self.purges(), [])
 
     def test_nothing_goes_while_a_kernel_is_half_installed(self):
@@ -296,7 +352,7 @@ class Case(unittest.TestCase):
                     self.running = K10
                     self.four()
                     self.packages[name] = state
-                    self.mod.main([])
+                    self.mod.main(["run"])
                     self.assertEqual(self.purges(), [])
 
     def test_nothing_goes_when_another_program_changed_the_kernels_meanwhile(self):
@@ -309,7 +365,7 @@ class Case(unittest.TestCase):
                 self.packages["linux-image-7.3.12-r1-raye"] = "ii"
             return out
         self.mod.run = run
-        self.assertEqual(self.mod.main([]), self.mod.LATER)
+        self.assertEqual(self.mod.main(["run"]), self.mod.LATER)
         self.assertEqual(self.purges(), [])
 
     def test_it_comes_back_when_another_program_holds_the_package_lock(self):
@@ -322,39 +378,40 @@ class Case(unittest.TestCase):
                 self.purge_ok = when == "before"
                 answers = [True] if when == "before" else [False, True]
                 self.mod.locked = lambda: answers.pop(0)
-                self.assertEqual(self.mod.main([]), self.mod.LATER)
+                self.assertEqual(self.mod.main(["run"]), self.mod.LATER)
                 self.assertEqual(len(self.left()), 4)
 
     def test_it_never_queues_behind_another_install(self):
         self.four()
-        self.mod.main([])
+        self.mod.main(["run"])
         self.assertIn("DPkg::Lock::Timeout=0", self.purges()[0])
 
     def test_on_ubuntus_kernel_without_a_record_no_raye_kernel_goes(self):
         for rel in (K9, K10, K11, "7.0.0-43-generic"):
             self.kernel(rel)
         self.running = "7.0.0-43-generic"
-        self.mod.main([])
+        self.mod.main(["run"])
         self.assertEqual(self.left(), sorted([K9, K10, K11, "7.0.0-43-generic"]))
 
     # ------------------------------------------------------ started well
     def test_a_good_start_is_written_down_once(self):
         self.four()
         self.started(K10, K11, K9)
-        self.mod.main([])
+        self.mod.main(["run"])
         text = (self.root / "var/lib/raye-kernel/started").read_text()
         self.assertEqual(text.split(), [K11, K10, K9])
 
     def test_a_start_nobody_signed_in_to_is_not_a_good_one_yet(self):
         self.four()
         (self.root / "run/user/1000").rename(self.root / "run/user/119")
-        self.assertEqual(self.mod.main([]), self.mod.LATER)
+        self.assertEqual(self.mod.main(["run"]), self.mod.LATER)
         self.assertEqual((self.root / "var/lib/raye-kernel/started").read_text().split(), [K10])
 
     def test_before_an_install_nothing_is_written_down(self):
         self.four()
+        self.started(K10, K11)
         self.mod.main(["--before-install"])
-        self.assertEqual((self.root / "var/lib/raye-kernel/started").read_text().split(), [K10])
+        self.assertEqual((self.root / "var/lib/raye-kernel/started").read_text().split(), [K10, K11])
         self.assertEqual(self.left(), sorted([K10, K11]))
 
 
@@ -366,6 +423,7 @@ class Unit(unittest.TestCase):
         self.assertIn("After=graphical.target", service)
         self.assertIn("ConditionKernelCommandLine=!boot=casper", service)
         # a shutdown in the middle would leave packages half removed
+        self.assertIn("ExecStart=/usr/libexec/raye-kernel-clean run\n", service)
         self.assertIn("KillMode=mixed", service)
         self.assertIn("TimeoutStartSec=infinity", service)
         self.assertIn("RestartForceExitStatus=%d" % load().LATER, service)

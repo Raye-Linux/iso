@@ -1,21 +1,29 @@
-raye-base (1.0.48) resolute; urgency=medium
+raye-base (1.0.49) resolute; urgency=medium
 
   * Raye 4.0: raye-firmware, thermald, ModemManager (only with a modem),
     usbmuxd and the libcamera cameras are installed by default.
   * When Wi-Fi, sound, graphics, Bluetooth or the touchpad has no driver,
     one notice says so and prepares the details to send.
-  * Broadcom Wi-Fi cards: the driver that no PC could install is tried again,
-    and comes from the installation files when there is no network.
   * A Windows program that is slow to start says it is opening until its
     window appears.
-  * A program closed for lack of memory gets a notice that names it.
-  * Two makers' files of the same name get their own Windows spaces.
-  * A fresh install follows new Raye kernels even before its package lists
-    are read.
   * Notices, scripts, menu entries and admin prompts in the missing
     languages; the reason a game is refused follows the user's language.
 
  -- techoraye <techoraye@users.noreply.github.com>  Tue, 22 Dec 2026 00:40:00 +0000
+
+raye-base (1.0.48) resolute; urgency=medium
+
+  * Broadcom Wi-Fi cards: the driver that no PC could install is tried again,
+    and comes from the installation files when there is no network.
+  * Two Windows programs whose installers have the same name no longer share
+    a space.
+  * An audio plugin's installer inside a downloaded folder goes into FL
+    Studio's space.
+  * A program closed for lack of memory gets a notice that names it.
+  * A fresh install follows new Raye kernels even before its package lists
+    are read.
+
+ -- techoraye <techoraye@users.noreply.github.com>  Tue, 22 Dec 2026 03:35:03 +0000
 
 raye-base (1.0.47) resolute; urgency=medium
 

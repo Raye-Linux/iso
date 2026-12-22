@@ -1,0 +1,11 @@
+#!/bin/sh
+# The live system starts from a stick or a disc: network cards and their
+# firmware wait until the real system runs, which has them all.
+[ "$1" != prereqs ] || exit 0
+. /usr/share/initramfs-tools/hook-functions
+# what the hooks before this one asked for comes now, not after it
+apply_add_modules
+rm -rf "$DESTDIR"/usr/lib/modules/*/kernel/drivers/net "$DESTDIR"/usr/lib/modules/*/kernel/drivers/infiniband
+cd "$DESTDIR/usr/lib/firmware" 2>/dev/null || exit 0
+rm -rf rtl_nic cis cxgb3 cxgb4 bnx2x bnx2 airoha tigon slicoss liquidio kaweth microchip acenic tehuti sun ositech \
+    3com myri10ge_*

@@ -1,0 +1,9 @@
+# "The system without a desktop": starts, updates and mends itself like Raye.
+raye-system
+linux-image-generic-hwe-26.04
+raye-archive-keyring
+language-pack-en
+curl
+git
+htop
+qemu-guest-agent

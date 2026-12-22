@@ -1,3 +1,15 @@
+raye-base (1.1.0~dev2) resolute; urgency=medium
+
+  * Old kernels go away by themselves. The running one, the one before it,
+    Ubuntu's newest and any kernel you installed yourself stay.
+  * Ubuntu's kernel is removed after the first good start of the Raye kernel,
+    not while the computer starts.
+  * Setup can put the Raye kernel on the disk, so the first start has nothing
+    left to install; a power cut or a refused key leaves Ubuntu's kernel.
+  * The daily security check takes seconds of processor time, not minutes.
+
+ -- techoraye <techoraye@users.noreply.github.com>  Tue, 22 Dec 2026 19:15:00 +0000
+
 raye-base (1.1.0~dev1) resolute; urgency=medium
 
   * About and the system files call the Dev channel Raye Linux 4.0 Dev.

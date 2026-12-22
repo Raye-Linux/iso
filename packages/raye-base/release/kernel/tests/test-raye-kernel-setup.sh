@@ -104,14 +104,25 @@ echo "Generating grub configuration file ..." >&2
 echo "Warning: os-prober will be executed to detect other bootable partitions." >&2
 exit 0
 STUB
-    for g in grub-set-default grub-reboot; do
-        cat > "$bin/$g" <<STUB
+    # both write GRUB's state file; "lost-writes" of them are undone at once by
+    # another program that had read the file before (grub2-common.service...)
+    for g in grub-set-default:saved_entry grub-reboot:next_entry; do
+        cat > "$bin/${g%:*}" <<STUB
 #!/bin/sh
-echo "$g \$*" >> "\$CALLS"
-[ -e "\$CTL/$g-fails" ] && exit 1
-exit 0
+echo "${g%:*} \$*" >> "\$CALLS"
+[ -e "\$CTL/${g%:*}-fails" ] && exit 1
+left=\$(cat "\$CTL/lost-writes" 2>/dev/null || echo 0)
+if [ "\$left" -gt 0 ]; then echo \$((left - 1)) > "\$CTL/lost-writes"; exit 0; fi
+{ grep -v "^${g#*:}=" "\$CTL/grubenv" 2>/dev/null; echo "${g#*:}=\$1"; } > "\$CTL/grubenv.new"
+mv "\$CTL/grubenv.new" "\$CTL/grubenv"
 STUB
     done
+    cat > "$bin/grub-editenv" <<'STUB'
+#!/bin/sh
+[ "$2" = list ] && cat "$CTL/grubenv" 2>/dev/null
+exit 0
+STUB
+    printf '#!/bin/sh\nexit 0\n' > "$bin/sleep"
     cat > "$bin/uname" <<'STUB'
 #!/bin/sh
 cat "$CTL/uname"
@@ -657,6 +668,39 @@ teardown
 setup "finish: nothing to do"
 run finish
 check '[ $rc = 0 ] && [ ! -s "$CALLS" ]' "no tool called"
+teardown
+
+setup "finish: another program writes GRUB's state file at the same moment"
+# seen in a VM on a slow disk: "Raye kernel kept", and the next start was Ubuntu's
+kernel_installed
+mkdir -p "$R/var/lib/raye-kernel"; echo another-boot > "$(state trial)"
+echo "$raye" > "$CTL/uname"
+echo "saved_entry=old" > "$CTL/grubenv"
+echo 1 > "$CTL/lost-writes"
+run finish
+check '[ $rc = 0 ] && ! grep -q "saved_entry=old" "$CTL/grubenv"' "the kept kernel is the default all the same"
+teardown
+
+setup "enroll: the trial start is lost to another program"
+rm "$CTL/sb"
+add_local_debs
+kernel_installed
+echo 2 > "$CTL/lost-writes"
+run enroll
+check '[ $rc = 0 ] && grep -q "^next_entry=.*$raye" "$CTL/grubenv" && grep -q "^saved_entry=.*$ubuntu" "$CTL/grubenv"' "asked again until it is there"
+teardown
+
+setup "enroll: the state file can not be written"
+rm "$CTL/sb"
+add_local_debs
+kernel_installed
+echo 1000 > "$CTL/lost-writes"
+run enroll
+check '[ $rc != 0 ] && [ ! -e "$(state trial)" ]' "no trial announced that will not happen"
+teardown
+
+setup "the step at start-up comes after the units that write the same file"
+check 'grep -q "^After=.*grub2-common.service.*grub-initrd-fallback.service" "$here/../raye-kernel-finish.service"' "ordered"
 teardown
 
 setup "finish: the trial boot started the Raye kernel"

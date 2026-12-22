@@ -1,3 +1,11 @@
+raye-base (1.0.50) resolute; urgency=medium
+
+  * Old kernels only go when two that reached the desktop on this PC stay.
+  * raye-kernel-clean removes nothing without the word "run".
+  * A kernel you chose in the start menu stays chosen.
+
+ -- techoraye <techoraye@users.noreply.github.com>  Tue, 22 Dec 2026 22:50:00 +0000
+
 raye-base (1.0.49) resolute; urgency=medium
 
   * The daily security check takes seconds of processor time, not minutes.

@@ -64,6 +64,14 @@ def test_the_window_gets_the_same_steps_and_keeps_its_pages(settings):
     assert yaml.safe_load(open(folder + "/settings.conf")) == whole
 
 
+def test_only_the_languages_are_left_in_the_package_step(settings):
+    folder = settings()
+    path = pathlib.Path(folder, "modules/packages.conf")
+    path.write_text("backend: apt\noperations:\n  - remove: [casper]\n  - try_install: [hunspell-fr]\n")
+    sequence.rewrite(folder)
+    assert yaml.safe_load(path.read_text()) == {"backend": "apt", "operations": [{"try_install": ["hunspell-fr"]}]}
+
+
 def test_a_setup_without_a_copy_step_is_refused(settings):
     with pytest.raises(ValueError):
         sequence.rewrite(settings("newcopy"))

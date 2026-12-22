@@ -393,6 +393,8 @@ def fetch(root, system):
             os.unlink(path)
     os.unlink(os.path.join(root, NO_START))
     shutil.rmtree(os.path.join(root, DONE))
+    # the step that adds the language's packages asks for it
+    libcalamares.globalstorage.insert("hasInternet", True)
 
 
 def written(root, kernel, names):

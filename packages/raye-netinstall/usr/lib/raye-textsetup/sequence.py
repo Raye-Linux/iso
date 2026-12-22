@@ -48,6 +48,20 @@ def rewrite(settings=SETTINGS):
         raise ValueError("this Setup has no copy step to replace")
     with open(path, "w", encoding="utf-8") as f:
         yaml.safe_dump(whole, f, sort_keys=False)
+    keep_nothing_to_remove(settings)
+
+
+def keep_nothing_to_remove(settings=SETTINGS):
+    """The live packages were never put on the disk, and apt fails for a name
+    it doesn't know: only the languages are left in that step."""
+    path = os.path.join(settings, "modules", "packages.conf")
+    if not os.path.exists(path):
+        return
+    step = _load(path)
+    step["operations"] = [{key: names for key, names in part.items() if key != "remove"}
+                          for part in step.get("operations", []) if set(part) != {"remove"}]
+    with open(path, "w", encoding="utf-8") as f:
+        yaml.safe_dump(step, f, sort_keys=False)
 
 
 def settings_of(step, files, settings=SETTINGS):

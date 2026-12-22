@@ -773,11 +773,16 @@ echo "$raye" > "$CTL/uname"
 mkdir -p "$R/var/lib/raye-kernel"; : > "$(state trial)"
 add_tpm_disk vda3 yes
 run finish
+check '! called "apt-get purge"' "the start does not wait for the removal"
 check '[ $rc = 0 ] && out_is "Raye kernel kept"' "kept, one line"
+check 'called "raye-tpm bind-next --kernel ubuntu"' "Ubuntu's kernel is the fallback until then"
+: > "$CALLS"; run retire
 check 'called "apt-get purge -y -q linux-generic-hwe-26.04 linux-image-$ubuntu linux-modules-$ubuntu linux-headers-generic-hwe-26.04"' "Ubuntu's kernel packages purged"
 check '! called "raye-tpm bind-next --kernel ubuntu"' "no binding kept for a kernel that is gone"
 check 'called "grub-set-default 0"' "the newest Raye kernel is the default"
 check 'quiet_output' "quiet"
+run retire
+check '[ "$(grep -c "apt-get purge" "$CALLS")" = 1 ]' "done once"
 teardown
 
 # Secure Boot off when the Raye kernel was kept, and the key not in the MOK: turning
@@ -790,18 +795,32 @@ echo "$raye" > "$CTL/uname"
 mkdir -p "$R/var/lib/raye-kernel"; : > "$(state trial)"
 run finish
 check '[ $rc = 0 ] && grep -q "Raye kernel kept" "$T/out"' "still kept"
+run retire
+: > "$CTL/enrolled"; run retire
 check '! called "apt-get purge"' "Ubuntu's kernel is not removed while its key could be missing"
 check 'called "raye-tpm bind-next --kernel ubuntu"' "Ubuntu's kernel keeps its binding as the fallback"
 teardown
 
 setup "finish: kept, but Ubuntu's kernel cannot be removed"
 kernel_installed; raye_is_a_package; ubuntu_installed
+: > "$CTL/enrolled"
 echo "$raye" > "$CTL/uname"
 mkdir -p "$R/var/lib/raye-kernel"; : > "$(state trial)"
 : > "$CTL/apt-fails"
 run finish
 check '[ $rc = 0 ] && grep -q "Raye kernel kept" "$T/out"' "still kept"
 check 'called "raye-tpm bind-next --kernel ubuntu"' "Ubuntu's kernel stays the fallback, with its binding"
+run retire
+rm "$CTL/apt-fails"; : > "$CALLS"; run retire
+check 'called "apt-get purge"' "tried again at the next start"
+teardown
+
+setup "retire: nothing without a finished trial"
+kernel_installed; raye_is_a_package; ubuntu_installed
+: > "$CTL/enrolled"
+echo "$raye" > "$CTL/uname"
+run retire
+check '[ $rc = 0 ] && ! called "apt-get purge"' "an Ubuntu kernel put back later is a person's own"
 teardown
 
 setup "finish: the trial failed, Ubuntu's kernel stays"
@@ -1019,6 +1038,7 @@ echo "$raye" > "$CTL/uname"
 mkdir -p "$R/var/lib/raye-kernel"; : > "$(state trial)"
 echo linux-main-modules-zfs-$ubuntu > "$CTL/sim-extra"
 run finish
+: > "$CALLS"; run retire
 check 'grep -q "^apt-get purge -y -q " "$CALLS"' "Ubuntu's kernel purged"
 check '! called "raye-tpm bind-next --kernel ubuntu"' "no binding kept for a kernel that is gone"
 teardown
@@ -1031,6 +1051,7 @@ mkdir -p "$R/var/lib/raye-kernel"; : > "$(state trial)"
 echo nvidia-driver-580-open > "$CTL/sim-extra"
 run finish
 check '[ $rc = 0 ] && grep -q "Raye kernel kept" "$T/out"' "still kept"
+run retire
 check '! grep -q "^apt-get purge -y" "$CALLS"' "nothing purged when apt would also remove the NVIDIA driver"
 check 'grep -q "nvidia-driver-580-open" "$(logfile)"' "the log names what would have gone"
 check 'called "raye-tpm bind-next --kernel ubuntu"' "Ubuntu's kernel stays the fallback"

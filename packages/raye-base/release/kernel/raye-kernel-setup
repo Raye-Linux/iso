@@ -24,6 +24,8 @@
 #                               kernel and try it for one boot; after
 #                               that boot, keep it or fall back
 #                               (raye-kernel-finish.service)
+#   raye-kernel-setup retire    once the kept Raye kernel had a good start:
+#                               remove Ubuntu's (raye-kernel-clean)
 #   raye-kernel-setup rebind    disk password on stdin: let the TPM open
 #                               the disk again with the running kernel
 #   raye-kernel-setup remove    back to Ubuntu's kernel only (installs it
@@ -37,8 +39,8 @@
 #                               boot is the next one. Raye Update and the
 #                               installer ask it before running enroll
 #
-# Once the Raye kernel has started once and is kept, Ubuntu's kernel is
-# removed (V1: Raye runs its own kernel only). Every Raye kernel build has
+# Once the kept Raye kernel has had a good start, Ubuntu's kernel is
+# removed in the background (V1: Raye runs its own kernel only). Every Raye kernel build has
 # a release of its own, so apt keeps the previous Raye kernel to fall
 # back to. On a PC with NVIDIA's driver this happens only when the Raye
 # kernel's own NVIDIA modules for that driver exist; otherwise nothing
@@ -64,6 +66,7 @@ pending=$state/pending
 key_pending=$state/key-pending
 trial=$state/trial
 failed=$state/failed
+retire=$state/retire               # Ubuntu's kernel is still to be removed
 keep_dir=$state/keys
 grubcfg=$R/etc/default/grub.d/60-raye-kernel.cfg
 grub_menu=$R/boot/grub/grub.cfg
@@ -410,7 +413,8 @@ ubuntu_kernel_pkgs() {
 
 # after the Raye kernel was kept: Ubuntu's kernel goes. Only from the Raye
 # kernel, and only when that kernel's own package is installed (it is
-# what boots next); a failure leaves everything as it was.
+# what boots next); a failure leaves everything as it was. 1: it stays;
+# 2: apt could not, try again.
 retire_ubuntu() {
     case "$(uname -r)" in *-raye) ;; *) return 1 ;; esac
     # without the key in the MOK, Secure Boot turned on later would refuse
@@ -444,7 +448,7 @@ retire_ubuntu() {
         return 0
     fi
     warn "could not remove Ubuntu's kernel: it stays as the fallback"
-    return 1
+    return 2
 }
 
 # remove: Ubuntu's kernel back first, when it was retired
@@ -651,16 +655,12 @@ finish)
             # the menu opens on it rather than inside "Advanced options"
             default_to_running
             rebind_tpm
-            if retire_ubuntu; then
-                # only Raye kernels left (GRUB is rewritten by the purge)
-                default_to_running
-                tpm prune
-            else
-                # the bindings no kernel uses any more go; Ubuntu's kernel
-                # keeps one (raye-tpm does nothing when it already has it)
-                tpm prune
-                tpm bind-next --kernel ubuntu
-            fi
+            # Ubuntu's kernel is the fallback until this one had a good
+            # start; the bindings no kernel uses any more go, it keeps one
+            # (raye-tpm does nothing when it already has it)
+            tpm prune
+            tpm bind-next --kernel ubuntu
+            : > "$retire"
             say "Raye kernel kept"
             ;;
         *)
@@ -691,6 +691,18 @@ finish)
         rm -f "$pending"
     fi
     ;;
+retire)
+    root_only retire
+    [ -e "$retire" ] || exit 0
+    retire_ubuntu
+    case $? in
+    0) # only Raye kernels left (GRUB is rewritten by the purge)
+       default_to_running
+       tpm prune ;;
+    2) exit 1 ;;
+    esac
+    rm -f "$retire"
+    ;;
 remove)
     root_only remove
     # never remove the last kernel: Ubuntu's comes back first
@@ -703,7 +715,7 @@ remove)
     *-raye) tpm bind-next --kernel ubuntu ;;
     esac
     forget_tpm_keys
-    rm -f "$pending" "$trial" "$failed" "$grubcfg"
+    rm -f "$pending" "$trial" "$failed" "$retire" "$grubcfg"
     if ! quietly env DEBIAN_FRONTEND=noninteractive \
         apt-get purge -y -q 'linux-image-*-raye' 'linux-headers-*-raye'; then
         warn "could not remove the Raye kernel"
@@ -712,7 +724,7 @@ remove)
     quietly update-grub
     ;;
 *)
-    echo "usage: raye-kernel-setup status|tpm-status|switch-due|enroll|enroll-key|finish|rebind|remove" >&2
+    echo "usage: raye-kernel-setup status|tpm-status|switch-due|enroll|enroll-key|finish|retire|rebind|remove" >&2
     exit 2
     ;;
 esac

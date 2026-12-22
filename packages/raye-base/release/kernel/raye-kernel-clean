@@ -32,6 +32,8 @@ STARTED = STATE + "/started"        # the newest good start first
 CHOSEN = STATE + "/chosen"          # kernels a person installed
 STARTED_MAX = 8
 LATER = 75                          # raye-kernel-clean.service tries again soon
+RETIRE = STATE + "/retire"          # Ubuntu's kernel waits for a good start of Raye's
+SETUP = "/usr/libexec/raye-kernel-setup"
 BUSY = (STATE + "/trial", STATE + "/pending", "/run/raye/game-active")
 GAMES = "/run/user/*/raye-game-mode/active"
 KERNEL = re.compile(r"^linux-image-(\d[\w.+~]*(?:-[\w.+~]+)*-raye|\d+\.\d+\.\d+-\d+-generic)$")
@@ -254,6 +256,9 @@ def main(argv):
         write_list(STARTED, [running, *(r for r in read_list(STARTED) if r != running)][:STARTED_MAX])
         if os.path.exists(path(BUSY[2])) or glob.glob(path(GAMES)):
             return LATER
+        if os.path.exists(path(RETIRE)):
+            signal.signal(signal.SIGTERM, signal.SIG_IGN)
+            run([path(SETUP), "retire"], timeout=None)
     return clean(running)
 
 

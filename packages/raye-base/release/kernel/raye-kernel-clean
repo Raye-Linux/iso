@@ -22,6 +22,7 @@ import gzip
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 
@@ -30,6 +31,7 @@ STATE = "/var/lib/raye-kernel"
 STARTED = STATE + "/started"        # the newest good start first
 CHOSEN = STATE + "/chosen"          # kernels a person installed
 STARTED_MAX = 8
+LATER = 75                          # raye-kernel-clean.service tries again soon
 BUSY = (STATE + "/trial", STATE + "/pending", "/run/raye/game-active")
 GAMES = "/run/user/*/raye-game-mode/active"
 KERNEL = re.compile(r"^linux-image-(\d[\w.+~]*(?:-[\w.+~]+)*-raye|\d+\.\d+\.\d+-\d+-generic)$")
@@ -38,7 +40,7 @@ BOOT_FILES = ("vmlinuz", "initrd.img", "config", "System.map")
 RAYE_COMMAND = re.compile(r"/usr/share/raye/kernel/debs/|apt-get .*upgrade\b.* linux-image-")
 
 
-def run(cmd, timeout=1800):
+def run(cmd, timeout=300):
     try:
         p = subprocess.run(cmd, stdout=subprocess.PIPE, text=True, timeout=timeout, stdin=subprocess.DEVNULL,
                            env={**os.environ, "LC_ALL": "C", "DEBIAN_FRONTEND": "noninteractive"})
@@ -112,7 +114,7 @@ def installed_by_hand():
     person, known = set(), set()
     for block in re.split(r"\n\s*\n", "\n\n".join(history)):
         command = re.search(r"^Commandline: (.*)$", block, re.M)
-        asked = "\nRequested-By:" in block and not (command and RAYE_COMMAND.search(command.group(1)))
+        asked = not (command and RAYE_COMMAND.search(command.group(1)))
         for line in re.findall(r"^Install: (.*)$", block, re.M):
             for item in re.split(r"\),\s*", line):
                 m = KERNEL.match(item.split(" ", 1)[0].split(":", 1)[0])
@@ -144,7 +146,10 @@ def kept(installed, running, chosen, found):
     ubuntu = [r for r in installed if r not in raye]
     keep = {running, *chosen, *raye[:1], *ubuntu[:1]}
     good = [r for r in read_list(STARTED) if r in installed and r != running]
-    if not good:
+    if not good and running not in raye:
+        good = raye                 # which of them works is not known
+        keep.update(raye)
+    elif not good:
         # no record yet: the next older one, of the same kind first
         older = [r for r in raye if r not in keep and newer(running, r)]
         good = [r for r in older if ("v3-" in r) == ("v3-" in running)] or older
@@ -184,8 +189,17 @@ def remove_files(rel):
     shutil.rmtree(path("/lib/modules/" + rel), ignore_errors=True)
 
 
+def half_done(found):
+    """An install under way or cut short: a kernel may be missing its files."""
+    return [n for n, (s, _) in found.items() if s[1:2] not in ("i", "c") or len(s) > 2]
+
+
 def clean(running):
     found = packages()
+    half = half_done(found)
+    if half:
+        print("raye-kernel-clean: %s: not wholly installed, nothing goes" % ", ".join(sorted(half)))
+        return 0
     rels = {m.group(1): s for n, (s, _) in found.items() if (m := KERNEL.match(n))}
     if rels.get(running, "")[1:2] != "i":
         print("raye-kernel-clean: the running kernel is not one of the packages, nothing goes")
@@ -213,10 +227,14 @@ def clean(running):
         return 0
     print("raye-kernel-clean: removing %s; %s stay" % (", ".join(sorted(old)), ", ".join(sorted(keep & set(installed)))))
     sys.stdout.flush()
-    rc, _ = run(["apt-get", "-y", "-q", "-o", "DPkg::Lock::Timeout=120", "purge",
-                 *(n for names in old.values() for n in names)])
+    # a shutdown waits for the removal; apt inherits this
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    if packages() != found:
+        return LATER
+    rc, _ = run(["apt-get", "-y", "-q", "-o", "DPkg::Lock::Timeout=0", "purge",
+                 *(n for names in old.values() for n in names)], timeout=None)
     if rc != 0:
-        print("raye-kernel-clean: apt could not remove them, the next start tries again", file=sys.stderr)
+        print("raye-kernel-clean: apt could not remove them", file=sys.stderr)
         return 1
     left = {m.group(1) for n in packages() if (m := KERNEL.match(n))}
     for rel in old:
@@ -231,10 +249,11 @@ def main(argv):
     running = run(["uname", "-r"])[1].strip()
     if argv != ["--before-install"]:
         people = [d for d in glob.glob(path("/run/user/*")) if int(os.path.basename(d)) >= 1000]
-        if people:
-            write_list(STARTED, [running, *(r for r in read_list(STARTED) if r != running)][:STARTED_MAX])
+        if not people:
+            return LATER
+        write_list(STARTED, [running, *(r for r in read_list(STARTED) if r != running)][:STARTED_MAX])
         if os.path.exists(path(BUSY[2])) or glob.glob(path(GAMES)):
-            return 0
+            return LATER
     return clean(running)
 
 

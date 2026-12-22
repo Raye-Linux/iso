@@ -183,6 +183,12 @@ class Case(unittest.TestCase):
         # apt's own autoremove must leave it too
         self.assertIn(["apt-mark", "manual", "linux-image-" + K8], self.calls)
 
+    def test_a_choice_made_in_a_root_shell_counts_too(self):
+        self.four()
+        self.history("apt install linux-image-%s" % K8, "linux-image-%s:amd64 (7.3.8+raye1)" % K8, person=False)
+        self.mod.main([])
+        self.assertIn(K8, self.left())
+
     def test_the_choice_outlives_the_history(self):
         self.four()
         self.history("apt install linux-image-%s" % K8, "linux-image-%s:amd64 (7.3.8+raye1)" % K8)
@@ -259,6 +265,45 @@ class Case(unittest.TestCase):
         self.mod.main([])
         self.assertEqual(self.purges(), [])
 
+    def test_nothing_goes_while_a_kernel_is_half_installed(self):
+        for state in ("iU", "iF", "iW", "it", "iH", "iiR"):
+            for name in ("linux-image-" + K11, "linux-image-" + K9, "linux-modules-nvidia-595-open-" + K10):
+                with self.subTest(state=state, name=name):
+                    self.packages.clear()
+                    self.calls.clear()
+                    for d in (self.root / "lib/modules").iterdir():
+                        d.rmdir()
+                    self.running = K10
+                    self.four()
+                    self.packages[name] = state
+                    self.mod.main([])
+                    self.assertEqual(self.purges(), [])
+
+    def test_nothing_goes_when_another_program_changed_the_kernels_meanwhile(self):
+        self.four()
+        real = self.run_command
+
+        def run(cmd, timeout=None):
+            out = real(cmd, timeout)
+            if "-s" in cmd:
+                self.packages["linux-image-7.3.12-r1-raye"] = "ii"
+            return out
+        self.mod.run = run
+        self.assertEqual(self.mod.main([]), self.mod.LATER)
+        self.assertEqual(self.purges(), [])
+
+    def test_it_never_queues_behind_another_install(self):
+        self.four()
+        self.mod.main([])
+        self.assertIn("DPkg::Lock::Timeout=0", self.purges()[0])
+
+    def test_on_ubuntus_kernel_without_a_record_no_raye_kernel_goes(self):
+        for rel in (K9, K10, K11, "7.0.0-43-generic"):
+            self.kernel(rel)
+        self.running = "7.0.0-43-generic"
+        self.mod.main([])
+        self.assertEqual(self.left(), sorted([K9, K10, K11, "7.0.0-43-generic"]))
+
     # ------------------------------------------------------ started well
     def test_a_good_start_is_written_down_once(self):
         self.four()
@@ -270,7 +315,7 @@ class Case(unittest.TestCase):
     def test_a_start_nobody_signed_in_to_is_not_a_good_one_yet(self):
         self.four()
         (self.root / "run/user/1000").rename(self.root / "run/user/119")
-        self.mod.main([])
+        self.assertEqual(self.mod.main([]), self.mod.LATER)
         self.assertEqual((self.root / "var/lib/raye-kernel/started").read_text().split(), [K10])
 
     def test_before_an_install_nothing_is_written_down(self):
@@ -288,7 +333,9 @@ class Unit(unittest.TestCase):
         self.assertIn("After=graphical.target", service)
         self.assertIn("ConditionKernelCommandLine=!boot=casper", service)
         # a shutdown in the middle would leave packages half removed
-        self.assertIn("unattended-upgrades.service", service)
+        self.assertIn("KillMode=mixed", service)
+        self.assertIn("TimeoutStartSec=infinity", service)
+        self.assertIn("RestartForceExitStatus=%d" % load().LATER, service)
 
 
 if __name__ == "__main__":

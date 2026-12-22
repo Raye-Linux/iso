@@ -243,6 +243,10 @@ check_try_entries() {
                 ;;
             *)
                 [[ " $line " == *" raye.try "* ]] && err "\"$title\" passes raye.try: it would not open Setup"
+                # without it casper formats the rest of the stick during the boot
+                # animation: 512 MB written on a 128 GB stick before Setup opens
+                [[ " $line " == *" boot=casper noprompt "* && " $line " != *" nopersistent "* ]] &&
+                    err "\"$title\" does not pass nopersistent"
                 ;;
         esac
         [[ " $line " == *" locale=fr_CA"* ]] && err "\"$title\" forces French: the menu is English only"
@@ -501,7 +505,10 @@ self_test() {
     sed '/Try Raye Linux without installing/,/initrd/ s/ nopersistent//' "$CFG" > "$t/cfg-try2"
     (fail=0; check_menu "$t/cfg-try2"; exit $fail) >/dev/null &&
         { echo "self-test: Try entry without nopersistent not caught"; ok=0; }
-    sed '0,/noprompt quiet splash/ s/noprompt quiet splash/noprompt raye.try quiet splash/' "$CFG" > "$t/cfg-try3"
+    sed '/"Install Raye Linux"/,/initrd/ s/ nopersistent//' "$CFG" > "$t/cfg-inst"
+    (fail=0; check_menu "$t/cfg-inst"; exit $fail) >/dev/null &&
+        { echo "self-test: Install entry without nopersistent not caught"; ok=0; }
+    sed '0,/nopersistent quiet splash/ s/nopersistent quiet splash/nopersistent raye.try quiet splash/' "$CFG" > "$t/cfg-try3"
     (fail=0; check_menu "$t/cfg-try3"; exit $fail) >/dev/null &&
         { echo "self-test: Install entry with raye.try not caught"; ok=0; }
     # os-release left behind

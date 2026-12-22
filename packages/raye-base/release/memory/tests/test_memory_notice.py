@@ -49,7 +49,8 @@ class MemoryNotice(unittest.TestCase):
 
     def test_every_program_of_the_desktop_is_watched(self):
         self.assertIn("OnFailure=raye-memory-notice@%n.service", (HERE / "50-raye-memory-notice.conf").read_text())
-        paths = (HERE.parent.parent / "debian/raye-release-paths").read_text()
+        debian = HERE.parent.parent / "debian"
+        paths = (debian / "raye-release-paths").read_text() + (debian / "raye-desktop.links").read_text()
         for unit in ("app-.service.d", "app-.scope.d"):
             self.assertIn("usr/lib/systemd/user/%s/50-raye-memory-notice.conf" % unit, paths)
 

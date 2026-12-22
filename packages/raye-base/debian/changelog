@@ -1,5 +1,6 @@
 raye-base (1.0.48) resolute; urgency=medium
 
+  * Raye 3.0.2: About and the system files name the release.
   * Broadcom Wi-Fi cards: the driver that no PC could install is tried again,
     and comes from the installation files when there is no network.
   * BCM4313 Wi-Fi cards keep the free driver of the kernel.

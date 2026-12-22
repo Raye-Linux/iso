@@ -1,10 +1,11 @@
 #!/usr/bin/python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Sends the local apt tree to both mirrors, in one gesture.
+"""Sends the local apt tree to its mirrors, in one gesture.
 
-    publish-mirrors               R2, then GitHub Pages
+    publish-mirrors               R2, then GitHub Pages, then the list from
+                                  which GitHub fills the package releases
     publish-mirrors --if-changed  only when the tree changed since the last
-                                  sync that reached both (what the systemd
+                                  sync that reached them all (what the systemd
                                   units run)
     publish-mirrors --dry-run     audit, then what each tool would do
 
@@ -13,8 +14,8 @@ are copies of it: a change made on either of them by hand is overwritten
 at the next sync. The tree is audited first (raye_publish.audit_tree);
 a refused tree goes nowhere.
 
-Both mirrors are tried even if the first one fails, so one outage does
-not hold the other back; the command then fails, loudly, naming the
+Every mirror is tried even if one fails, so one outage does
+not hold the others back; the command then fails, loudly, naming the
 mirror that did not take the tree, and --if-changed tries again at the
 next run. The apt tree only: the ISO stays private.
 
@@ -37,7 +38,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import raye_publish as rp  # noqa: E402
 
-MIRRORS = (("r2", "publish-r2"), ("github", "publish-github"))
+MIRRORS = (("r2", "publish-r2"), ("github", "publish-github"), ("package-files", "publish-package-files"))
 LOCK = "/run/lock/raye-publish-mirrors.lock"
 
 
@@ -90,7 +91,7 @@ def sync(conf, stage, dry_run=False, if_changed=False, runner=subprocess.run, no
     stamp = tree_stamp(tree, conf)
     state = read_state(state_file)
     if if_changed and up_to_date(state, stamp):
-        print(f"publish-mirrors: both mirrors already carry {stamp[:12]}")
+        print(f"publish-mirrors: the mirrors already carry {stamp[:12]}")
         return []
     failed = []
     for name, tool in MIRRORS:
@@ -112,7 +113,7 @@ def main(argv=None):
     conf = rp.settings()
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--if-changed", action="store_true",
-                    help="nothing when both mirrors already carry this tree")
+                    help="nothing when the mirrors already carry this tree")
     ap.add_argument("--dry-run", action="store_true", help="what would be sent, nothing is")
     args = ap.parse_args(argv)
     stage = pathlib.Path(conf["STAGE"])
@@ -128,7 +129,7 @@ def main(argv=None):
         print("publish-mirrors: FAILED, the tree did not reach: " + ", ".join(failed)
               + f" (see above; state in {stage / 'mirrors.state'})", file=sys.stderr)
         return 1
-    print("publish-mirrors: " + ("dry run done" if args.dry_run else "both mirrors carry the tree"))
+    print("publish-mirrors: " + ("dry run done" if args.dry_run else "the mirrors carry the tree"))
     return 0
 
 

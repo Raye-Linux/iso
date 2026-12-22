@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""publish-mirrors: one gesture sends the local tree to R2 and GitHub.
+"""publish-mirrors: one gesture sends the local tree to R2, GitHub Pages and the package list.
 
-Both mirrors are tried, a failure of either one fails the sync and is
+Every mirror is tried, a failure of one fails the sync and is
 tried again, a refused tree goes nowhere. Nothing is sent: the tools are
 replaced by a fake runner. Needs dpkg-deb, apt-ftparchive, gpg and gpgv.
 """
@@ -24,6 +24,7 @@ from test_publish_repo import make_deb, missing  # noqa: E402
 
 pr = load("publish_repo_m", "publish-repo")
 pm = load("publish_mirrors_m", "publish-mirrors")
+ALL = ["publish-r2", "publish-github", "publish-package-files"]
 
 
 class Runner:
@@ -60,10 +61,10 @@ class MirrorTests(unittest.TestCase):
     def sync(self, runner, **kw):
         return pm.sync(self.conf, self.stage, runner=runner, keyring=self.keyring, **kw)
 
-    def test_both_mirrors_in_order_then_nothing_to_do(self):
+    def test_every_mirror_in_order_then_nothing_to_do(self):
         r = Runner()
         self.assertEqual(self.sync(r), [])
-        self.assertEqual(r.calls, ["publish-r2", "publish-github"])
+        self.assertEqual(r.calls, ALL)
         again = Runner()
         self.assertEqual(self.sync(again, if_changed=True), [])
         self.assertEqual(again.calls, [])
@@ -71,11 +72,11 @@ class MirrorTests(unittest.TestCase):
     def test_one_failure_fails_the_sync_and_the_other_still_goes(self):
         r = Runner(fail={"publish-r2"})
         self.assertEqual(self.sync(r), ["r2"])
-        self.assertEqual(r.calls, ["publish-r2", "publish-github"])
+        self.assertEqual(r.calls, ALL)
         # the next timer run tries again
         retry = Runner()
         self.assertEqual(self.sync(retry, if_changed=True), [])
-        self.assertEqual(retry.calls, ["publish-r2", "publish-github"])
+        self.assertEqual(retry.calls, ALL)
 
     def test_a_new_tree_is_sent_again(self):
         self.sync(Runner())
@@ -84,7 +85,7 @@ class MirrorTests(unittest.TestCase):
                  keyring=self.keyring)
         r = Runner()
         self.sync(r, if_changed=True)
-        self.assertEqual(r.calls, ["publish-r2", "publish-github"])
+        self.assertEqual(r.calls, ALL)
 
     def test_a_tree_changed_only_on_an_insider_channel_is_sent_again(self):
         # Dev is published alone, Stable untouched: the mirrors must still
@@ -96,7 +97,7 @@ class MirrorTests(unittest.TestCase):
         pr.build(sorted(self.debs.glob("*.deb")), self.stage / "apt", dev, keyring=self.keyring)
         r = Runner()
         self.sync(r, if_changed=True)
-        self.assertEqual(r.calls, ["publish-r2", "publish-github"])
+        self.assertEqual(r.calls, ALL)
 
     def test_a_refused_tree_goes_nowhere(self):
         fake_iso(self.stage / "apt/pool/main/r/raye-demo/index.html")

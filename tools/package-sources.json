@@ -1,0 +1,29 @@
+{
+  "repositories": {
+    "calamares-settings-raye": "installer",
+    "dolphin": "desktop",
+    "konsole": "desktop",
+    "plasma-desktop": "desktop",
+    "plasma-workspace": "desktop",
+    "linux-*": "kernel",
+    "raye-kernel-v3*": "kernel",
+    "raye-base": "iso",
+    "raye-scx": "iso",
+    "raye-dotnet-desktop": "iso",
+    "raye-firmware*": "iso",
+    "raye-proton": "raye-proton",
+    "raye-account": "account",
+    "raye-apps": "apps",
+    "raye-archive": "archive",
+    "raye-community": "community",
+    "raye-files": "files",
+    "raye-settings": "settings",
+    "raye-store": "store",
+    "raye-theme": "theme",
+    "raye-update": "update",
+    "raye-wine": "wine"
+  },
+  "not_copied": {
+    "linux-raye-6.12": "its recipe is not public"
+  }
+}

@@ -1,0 +1,118 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Tells Raye-Linux/package-files which package files are published.
+
+    publish-package-files --dry-run   what is new in the list; nothing is written
+    publish-package-files             write, sign and push the list
+    publish-package-files --check     exit 1 when a file is not in the releases there
+
+GitHub Pages cannot hold files of 100 MB or a tree of 1 GB; releases can.
+The list (FILES: checksum and path of every .deb and source file of the
+tree) goes into the package-files repository, signed with the archive key.
+A push of it starts sync.py there, on GitHub, which fetches the files from
+dl.rayelinux.com, checks them and puts them in the releases: run this after
+publish-r2. No key or token leaves this machine.
+
+The list only grows: a file that left the update channels stays in it. A
+source named in "not_copied" (package-sources.json) is left out.
+$PACKAGE_FILES_REPO is the checkout, $PUSH the command that pushes one.
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import pathlib
+import shlex
+import subprocess
+import sys
+
+sys.dont_write_bytecode = True  # no __pycache__ in the repo
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import raye_publish as rp  # noqa: E402
+import raye_sources as rs  # noqa: E402
+
+NAMES = ("FILES", "SHA256SUMS")
+
+
+def read_list(path):
+    lines = path.read_text().splitlines() if path.exists() else []
+    return {p: digest for digest, _, p in (line.partition("  ") for line in lines)}
+
+
+def merge(old, files, table):
+    """The old list with the files of the tree added: {path: sha256}."""
+    skip = set(table["not_copied"])
+    out, names = dict(old), {}
+    for path, (_, digest) in files.items():
+        if path.split("/")[-2] in skip:
+            continue
+        if out.setdefault(path, digest) != digest:
+            raise rp.PublishError(f"{path} was published before with other contents")
+    for path in out:
+        other = names.setdefault(path.replace("~", "."), path)
+        if other != path:
+            raise rp.PublishError(f"{path} and {other} would have the same name on GitHub")
+    return out
+
+
+def texts(listed):
+    """FILES has the paths of the update server, SHA256SUMS the names GitHub gives the files."""
+    names = sorted((p.rpartition("/")[2].replace("~", "."), d) for p, d in listed.items())
+    return {"FILES": "".join(f"{d}  {p}\n" for p, d in sorted(listed.items())),
+            "SHA256SUMS": "".join(f"{d}  {n}\n" for n, d in names)}
+
+
+def write(conf, repo, listed):
+    for name, text in texts(listed).items():
+        (repo / name).write_text(text)
+        rp.sign_detached(conf, repo / name, repo / f"{name}.asc")
+        if not rp.verify(rp.KEYRING, repo / f"{name}.asc", repo / name):
+            raise rp.PublishError(f"{name}.asc does not verify with the shipped keyring")
+    for path in [repo / n for n in NAMES] + [repo / f"{n}.asc" for n in NAMES]:
+        os.chown(path, repo.stat().st_uid, repo.stat().st_gid)
+
+
+def git(repo, *args):
+    # as the owner of the checkout, so nothing in it ends up belonging to root
+    st = repo.stat()
+    p = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, cwd="/", user=st.st_uid,
+                       group=st.st_gid, extra_groups=[], env={"PATH": os.environ["PATH"], "HOME": "/nonexistent"})
+    if p.returncode:
+        raise rp.PublishError(f"git {args[0]}: {p.stderr.strip()}")
+    return p.stdout
+
+
+def main(argv=None):
+    conf = rp.settings()
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("what", nargs="?", choices=["apt"], default="apt", help="the apt tree, the only choice")
+    ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--check", action="store_true")
+    args = ap.parse_args(argv)
+    repo = pathlib.Path(conf["PACKAGE_FILES_REPO"])
+    try:
+        if args.check:
+            return subprocess.run([sys.executable, str(repo / "sync.py"), "--check"]).returncode
+        if git(repo, "status", "--porcelain").strip():
+            raise rp.PublishError(f"{repo} has changes that are not committed")
+        old = read_list(repo / "FILES")
+        new = merge(old, rs.files(pathlib.Path(conf["STAGE"]) / "apt"), rs.load())
+        print(f"publish-package-files: {len(new)} files, {len(new) - len(old)} new")
+        if args.dry_run:
+            return 0
+        if new != old:
+            write(conf, repo, new)
+            name, _, mail = conf["GIT_AUTHOR"].rstrip(">").partition(" <")
+            git(repo, "add", "--", *NAMES, *(f"{n}.asc" for n in NAMES))
+            git(repo, "-c", f"user.name={name}", "-c", f"user.email={mail}", "commit", "-q", "-m",
+                f"{len(new) - len(old)} new package files.")
+        # also when nothing is new: the push of the last time may have failed
+        subprocess.run([*shlex.split(conf["PUSH"]), str(repo)], check=True)
+    except (rp.PublishError, OSError, subprocess.CalledProcessError) as e:
+        print(f"publish-package-files: {e}", file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

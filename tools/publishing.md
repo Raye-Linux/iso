@@ -32,11 +32,11 @@ R2 first, GitHub second; apt switches by itself when one does not answer.
 
     tools/publish-repo              # signed apt tree from the last image build -> /srv/publish/apt
     tools/release-files             # checksums, signature, parts -> /srv/publish/release/<release>
-    tools/publish-mirrors           # R2 then GitHub Pages, the apt tree only, in one gesture
+    tools/publish-mirrors           # R2, GitHub Pages, then the package list, in one gesture
 
-`publish-mirrors` runs `publish-r2 apt` and `publish-github apt`, tries
-both even if one fails, and then fails loudly naming the mirror that did
-not take the tree. The master copy is `/srv/publish/apt`, on the
+`publish-mirrors` runs `publish-r2 apt`, `publish-github apt` and
+`publish-package-files apt`, tries each one even if another fails, and
+then fails loudly naming the mirror that did not take the tree. The master copy is `/srv/publish/apt`, on the
 host's SSD: R2 and GitHub are copies, a change made on them by hand is
 overwritten. On the build machine the units in `tools/systemd/` run it by
 themselves: `raye-publish-mirrors.path` when InRelease is signed again,
@@ -62,6 +62,28 @@ Every one of them takes `--dry-run`. Then the download page:
 version is already published must keep the same contents, or publish-repo
 stops: raise the version in its `debian/changelog`. The ISO parts can be
 deleted once publish-github is done.
+
+## The source comes first
+
+`publish-repo` runs `check-sources` before it signs anything and refuses a
+package whose source is not public on GitHub. Before you publish:
+
+1. push the commit the package was built from to `dev` or `main`;
+2. tag it `<source>/<version>` and push the tag. In the tag, `~` is written
+   `_` and `:` is written `%`: `raye-installer/3.0.0_alpha4`.
+
+A package that carries a `Raye-Commit` field passes without a tag once that
+commit is on `dev` or `main`. `tools/package-sources.json` says which
+repository holds which package: add a line there for a new package.
+`tools/check-sources` alone looks at everything already published.
+
+## Every package file on GitHub
+
+`publish-package-files` adds the new files to the signed list in
+[package-files](https://github.com/Raye-Linux/package-files) and pushes it.
+GitHub then fetches the files from dl.rayelinux.com, checks them against the
+list and puts them in the releases there. This copy has the files that GitHub
+Pages cannot take. `publish-package-files --check` says if one is missing.
 
 ## Folder pages
 

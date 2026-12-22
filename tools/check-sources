@@ -1,0 +1,129 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Refuses a package whose source is not public.
+
+    check-sources --debs DIR      the packages about to be published
+    check-sources [--tree DIR]    every package the published tree names
+
+A package passes when its repository on GitHub (package-sources.json) has
+the tag <source>/<version> (raye-store/2.0.9; "~" is written "_" and ":"
+is written "%"), or when it carries a Raye-Commit field and that commit is
+public there. Versions published before this check are listed in
+sources-before-check.txt: they pass, and are counted.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import pathlib
+import re
+import subprocess
+import sys
+import urllib.error
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+
+sys.dont_write_bytecode = True  # no __pycache__ in the repo
+HERE = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import raye_publish as rp  # noqa: E402
+import raye_sources as rs  # noqa: E402
+
+BEFORE = HERE / "sources-before-check.txt"
+COMMIT = re.compile(r"[0-9a-f]{40}")
+
+
+def remote_tags(org, repo):
+    """The tags GitHub shows to everybody (no login)."""
+    p = subprocess.run(["git", "ls-remote", "--tags", f"https://github.com/{org}/{repo}.git"],
+                       capture_output=True, text=True, timeout=60)
+    if p.returncode:
+        raise rp.PublishError(f"{repo}: not readable on GitHub: {p.stderr.strip()[:200]}")
+    return {line.split("refs/tags/", 1)[1] for line in p.stdout.splitlines()
+            if "refs/tags/" in line and not line.endswith("^{}")}
+
+
+def commit_public(org, repo, commit):
+    """Is the commit on main or dev? (Asking for the commit alone is not enough: GitHub also answers for forks.)"""
+    for base in ("dev", "main"):
+        url = f"https://api.github.com/repos/{org}/{repo}/compare/{base}...{commit}"
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "raye-publish/1"})
+            with urllib.request.urlopen(req, timeout=30) as r:
+                if json.load(r)["status"] in ("behind", "identical"):
+                    return True
+        except urllib.error.HTTPError as e:
+            if e.code != 404:
+                raise rp.PublishError(f"{repo}: GitHub answered {e.code} for commit {commit[:9]}") from e
+    return False
+
+
+def deb_fields(folder):
+    for deb in sorted(pathlib.Path(folder).rglob("*.deb")):
+        p = subprocess.run(["dpkg-deb", "-f", str(deb)], capture_output=True, text=True)
+        if p.returncode:
+            raise rp.PublishError(f"{deb.name}: {p.stderr.strip()}")
+        yield dict(rs.FIELD.findall(p.stdout))
+
+
+def before_check(path=BEFORE):
+    return {tuple(line.split()) for line in path.read_text().splitlines()
+            if line and not line.startswith("#")}
+
+
+def problems(fields, org, table, before, tags=remote_tags, public=commit_public):
+    """(what is wrong, how many passed only because they are older than the check)"""
+    wanted, commits = {}, {}
+    for f in fields:
+        key = rs.source_of(f)
+        wanted.setdefault(key, set()).add(f["Package"])
+        if f.get("Raye-Commit"):
+            commits.setdefault(key, set()).add(f["Raye-Commit"])
+    repos = {rs.repository_of(s, table) for s, _ in wanted if (s, _) not in before} - {None}
+    with ThreadPoolExecutor(8) as pool:
+        known = dict(zip(repos, pool.map(lambda r: tags(org, r), repos)))
+    bad, old = [], 0
+    for (source, version), names in sorted(wanted.items()):
+        if (source, version) in before:
+            old += 1
+            continue
+        repo = rs.repository_of(source, table)
+        if repo is None:
+            bad.append(f"{source} {version}: no repository in {rs.TABLE.name}")
+            continue
+        if rs.tag_of(source, version) in known[repo]:
+            continue
+        given = commits.get((source, version), set())
+        if not given:
+            bad.append(f"{source} {version}: no tag {rs.tag_of(source, version)} in {org}/{repo}")
+        for commit in sorted(given):
+            if not COMMIT.fullmatch(commit):
+                bad.append(f"{source} {version}: built from a tree with unsaved changes ({commit})")
+            elif not public(org, repo, commit):
+                bad.append(f"{source} {version}: commit {commit[:9]} is not public in {org}/{repo}")
+    return bad, old
+
+
+def main(argv=None):
+    conf = rp.settings()
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--debs", action="append", metavar="DIR", help="packages about to be published")
+    ap.add_argument("--tree", metavar="DIR", default=str(pathlib.Path(conf["STAGE"]) / "apt"))
+    args = ap.parse_args(argv)
+    try:
+        fields = [f for d in args.debs for f in deb_fields(d)] if args.debs else list(rs.packages(args.tree))
+        if not fields:
+            raise rp.PublishError("no package found")
+        bad, old = problems(fields, conf["GITHUB_ORG"], rs.load(), before_check())
+    except (rp.PublishError, OSError, subprocess.TimeoutExpired) as e:
+        print(f"check-sources: {e}", file=sys.stderr)
+        return 2
+    for line in bad:
+        print(f"check-sources: {line}", file=sys.stderr)
+    print(f"check-sources: {len({rs.source_of(f) for f in fields})} versions, {len(bad)} without public source, "
+          f"{old} older than this check")
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

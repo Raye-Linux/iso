@@ -502,6 +502,13 @@ def find_debs(dirs):
     return debs
 
 
+def public_sources(folders, runner=subprocess.run):
+    """Stops when the source of a package to publish is not public (check-sources says which)."""
+    cmd = [str(pathlib.Path(__file__).resolve().parent / "check-sources")] + [a for d in folders for a in ("--debs", str(d))]
+    if runner(cmd).returncode:
+        raise rp.PublishError("a package has no public source: push its commit and its tag first")
+
+
 def main(argv=None):
     conf = rp.settings()
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
@@ -557,6 +564,13 @@ def main(argv=None):
                                   signed=not args.no_sign, report=report,
                                   allow_shrink=args.allow_shrink)
         debs = [] if args.from_suite else find_debs(args.debs or [conf["DEBS"]])
+        if debs and not args.no_sign:
+            try:
+                public_sources(args.debs or [conf["DEBS"]])
+            except rp.PublishError as e:
+                if not args.dry_run:
+                    raise
+                print(f"  refused   {e}")
         if args.from_suite:
             pass
         elif args.dry_run:

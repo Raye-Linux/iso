@@ -37,6 +37,16 @@ redoes the image. The image boots on UEFI, with Secure Boot on or off.
 `tools/release.conf`; the values for one machine go in
 `tools/release.local.conf`, which is not in git.
 
+## Packages and help
+
+Packages: `raye-base` and the others in `packages/`, and the installation image itself.
+Every published file is also in [package-files](https://github.com/Raye-Linux/package-files/releases).
+
+- Where everything is: [the map of Raye's repositories](https://github.com/Raye-Linux)
+- Send a change: [CONTRIBUTING.md](CONTRIBUTING.md)
+- Ask a question: `#development` on [Discord](https://discord.gg/rayelinux)
+- Report a bug: [an issue here](https://github.com/Raye-Linux/iso/issues)
+
 ## License
 
 GPL-3.0-or-later (`LICENSE`).

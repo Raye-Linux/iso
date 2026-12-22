@@ -30,11 +30,11 @@ FREE = ["firefox", "libssl3t64", "openssl", "curl", "sudo", "libnss3",
         "linux-tools-common", "breeze-icon-theme"]
 
 
-def blacklist():
+def blacklist(conf=CONF):
     if not shutil.which("apt-config"):
         pytest.skip("apt-config is not installed")
     out = subprocess.run(
-        ["apt-config", "-c", str(CONF), "dump", "--format", "%v%n",
+        ["apt-config", "-c", str(conf), "dump", "--format", "%v%n",
          "Unattended-Upgrade::Package-Blacklist"],
         capture_output=True, text=True, check=True).stdout
     return [line for line in out.splitlines() if line]
@@ -53,6 +53,19 @@ def test_desktop_and_boot_packages_are_left_to_raye_update():
 def test_ordinary_security_fixes_still_go_in():
     patterns = blacklist()
     assert [n for n in FREE if held(n, patterns)] == []
+
+
+def test_the_packaged_list_is_one_pattern_that_holds_the_same(tmp_path):
+    packaged = tmp_path / "52raye-unattended-upgrades"
+    shutil.copy(CONF, packaged)
+    script = HERE.parents[2] / "debian" / "one_held_list.py"
+    subprocess.run(["python3", "-I", str(script), str(packaged)], check=True)
+    # the machine's own configuration may add lines of its own
+    [one] = [p for p in blacklist(packaged) if p.startswith("(?:")]
+    assert len(blacklist(packaged)) <= len(blacklist()) - 100
+    names = HELD + FREE + [re.sub(r"\W", "", p) for p in blacklist()]
+    assert [n for n in names if held(n, [one]) != held(n, blacklist())] == []
+    assert "one_held_list.py debian/raye-system/etc/apt" in (HERE.parents[2] / "debian/rules").read_text()
 
 
 def test_security_origin_still_allowed():

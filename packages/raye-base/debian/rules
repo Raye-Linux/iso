@@ -55,6 +55,7 @@ endif
 override_dh_install:
 	dh_install
 	$(RELEASE) install
+	python3 -I debian/one_held_list.py debian/raye-system/etc/apt/apt.conf.d/52raye-unattended-upgrades
 
 # A CUPS backend that writes into homes runs as root only when no one else
 # may run it.

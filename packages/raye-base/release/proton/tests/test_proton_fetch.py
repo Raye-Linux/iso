@@ -96,7 +96,6 @@ def test_it_never_removes_a_package_and_waits_for_apt(pc):
     _, log = pc.run()
     line = next(l for l in log.splitlines() if "install" in l and "--no-download" in l)
     assert "--no-remove" in line and "DPkg::Lock::Timeout" in line
-    assert "Keep-Downloaded-Packages=false" in line
 
 
 def test_the_signed_in_person_gets_it_at_once(pc):
@@ -165,3 +164,13 @@ def test_a_shutdown_never_cuts_the_install(pc):
     script = FETCH.read_text()
     assert "timeout 2h apt-get" in script
     assert script.index("--download-only") < script.index("trap '' TERM") < script.index("--no-download")
+
+
+def test_the_download_does_not_stay(pc):
+    pc.add(LAUNCHERS[0])
+    pc.add("var/cache/apt/archives")
+    cache = pc.root / "var/cache/apt/archives"
+    (cache / "raye-proton_1_amd64.deb").touch()
+    (cache / "other_1_amd64.deb").touch()
+    pc.run()
+    assert [f.name for f in cache.iterdir()] == ["other_1_amd64.deb"]

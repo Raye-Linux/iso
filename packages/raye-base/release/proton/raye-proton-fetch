@@ -46,8 +46,9 @@ timeout 2h apt-get -q -y -o DPkg::Lock::Timeout=600 --no-remove --no-install-rec
 # a shutdown may stop the download, never the install: the PC waits for it
 trap '' TERM
 apt-get -q -y -o DPkg::Lock::Timeout=600 --no-remove --no-install-recommends --no-download \
-    -o APT::Keep-Downloaded-Packages=false install raye-proton || exit 75
+    install raye-proton || exit 75
 remember
+rm -f "$R"/var/cache/apt/archives/raye-proton_*.deb
 
 # whoever is signed in gets it now; the others at their next sign-in
 for dir in "$R"/run/user/[0-9]*; do

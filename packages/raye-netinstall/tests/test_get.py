@@ -62,6 +62,8 @@ def test_accessibility_is_only_downloaded_when_asked_for(get, monkeypatch):
     assert get.wanted_lists("window") == ["live-common.list", "live-window.list"]
     asked = get.wanted_lists("window", "large,reader,osk")
     assert {"orca", "plasma-keyboard"} <= {name for file in asked for name in get.names(file)}
+    # without it their programs can't open a window, and stop at once
+    assert all("qt6-wayland" in get.names(get.EXTRA[need]) for need in ("osk", "large"))
     assert get.wanted_lists("text", "reader") == ["live-common.list"]
 
 

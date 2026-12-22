@@ -9,5 +9,10 @@ kwriteconfig6 --file kxkbrc --group Layout --key Use true
 kwriteconfig6 --file kxkbrc --group Layout --key LayoutList "$layout"
 kwriteconfig6 --file kxkbrc --group Layout --key VariantList "$variant"
 # shellcheck disable=SC2154
+# Setup is an X11 program: the screen's scale (raye-net-access) only makes it
+# larger when KWin does the enlarging
+case ",${access:-}," in
+*,large,*) kwriteconfig6 --file kdeglobals --group KScreen --key XwaylandClientsScale --type bool false ;;
+esac
 [ -z "${access:-}" ] || /usr/libexec/raye-net-access "$access" &
 exec /usr/libexec/raye-setup-session

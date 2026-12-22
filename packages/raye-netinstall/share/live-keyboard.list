@@ -1,2 +1,3 @@
 # Only when an on-screen keyboard is asked for on the first screen
 plasma-keyboard
+qt6-wayland

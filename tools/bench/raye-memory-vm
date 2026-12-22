@@ -38,7 +38,7 @@ def boot(args, ram):
     host(args, f"qm shutdown {args.vm} --timeout 120 --forceStop 1")
     host(args, f"qm set {args.vm} --memory {ram}", check=True)
     host(args, f"qm start {args.vm}", check=True)
-    for _ in range(60):
+    for _ in range(120):
         time.sleep(5)
         if host(args, f"qm guest cmd {args.vm} ping").returncode == 0:
             return

@@ -20,7 +20,7 @@ APPS = [
     "raye-calendar", "raye-clock", "raye-community-window", "raye-graphics",
     "raye-regedit", "raye-scan", "raye-run", "konsole", "firefox",
 ]
-CLOSE_JS = "workspace.windowList().forEach(w => { if (w.normalWindow || w.dialog) w.closeWindow(); });\n"
+CLOSE_JS = "workspace.windowList().forEach(w => { if (w.normalWindow || w.dialog || String(w.resourceClass).endsWith("raye-run") || String(w.resourceClass) === "org.raye.run") w.closeWindow(); });\n"
 OPEN_SECONDS = 30
 CLOSED_SECONDS = 45
 

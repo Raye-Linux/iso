@@ -18,6 +18,13 @@ class Stop(Exception):
     """The person stopped before anything was written."""
 
 
+def named(disk):
+    """A disk as Setup's own page names it; "where" is newer than 3.0."""
+    where = {"usb-stick": "USB", "usb-disk": "USB", "card": "SD"}.get(disk.get("where"))
+    parts = [disk.get("name") or disk.get("model") or "?", size(disk.get("size") or 0), where, f"({disk['node']})"]
+    return "  ".join(part for part in parts if part)
+
+
 class Questions:
     def __init__(self, ask=input, hidden=getpass.getpass, show=print):
         self.ask, self.hidden, self.show, self.lang = ask, hidden, show, "en"
@@ -75,10 +82,10 @@ class Questions:
             usable = [d for d in report["disks"] if not d.get("blocked") and d["options"]]
             for d in report["disks"]:
                 if d.get("blocked") and d["blocked"] != "live":
-                    self.show(self.say("disk-blocked", f"{d.get('model') or '?'} ({d['node']})", d["blocked"]))
+                    self.show(self.say("disk-blocked", named(d), d["blocked"]))
             if not usable:
                 self.show(self.say("disk-none", "28 GB"))
-            at = self.choose(self.say("disk"), [f"{d.get('model') or '?'}  {size(d['size'])}  ({d['node']})" for d in usable] +
+            at = self.choose(self.say("disk"), [named(d) for d in usable] +
                              [self.say("parts"), self.say("again"), self.say("stop")])
             if at == len(usable) + 2:
                 raise Stop

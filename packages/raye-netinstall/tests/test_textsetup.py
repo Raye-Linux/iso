@@ -218,3 +218,10 @@ def test_the_size_for_the_other_system_stays_in_its_limits():
     option = {"keepMin": int(50.4 * gb), "keepMax": int(99.9 * gb), "keepDefault": 70 * gb}
     made, _, left = talk("50", "100", "51")
     assert option["keepMin"] <= made.left(option) <= option["keepMax"] and not left
+
+
+def test_a_usb_disk_is_never_shown_like_one_inside_the_pc():
+    disk = {"model": "Ultra", "size": 64 * 10 ** 9, "node": "/dev/sdb"}
+    assert "USB" in ask.named({**disk, "where": "usb-stick", "name": "SanDisk Ultra"})
+    assert "SanDisk Ultra" in ask.named({**disk, "name": "SanDisk Ultra"})
+    assert ask.named(disk).endswith("(/dev/sdb)") and "USB" not in ask.named(disk)

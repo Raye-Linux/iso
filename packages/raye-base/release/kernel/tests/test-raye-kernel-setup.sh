@@ -906,7 +906,7 @@ setup "EAC: shipped"
 paths=$here/../../../debian/raye-release-paths
 check 'grep -qE "^raye-kernel +release/kernel/62-raye-eac.cfg +etc/default/grub.d/62-raye-eac.cfg$" "$paths"' "boot line snippet installed"
 check 'grep -qE "^raye-kernel +release/kernel/raye-eac-status +usr/bin/raye-eac-status$" "$paths"' "status tool installed"
-check 'grep -q "^ *linux-generic-hwe-26.04 | raye-kernel-image,$" "$here/../../../debian/control"' "raye-system accepts the Raye kernel in place of Ubuntu's (purging Ubuntu's must not take raye-system with it)"
+check 'grep -qE "^ *linux-generic-hwe-26.04 (\| [a-z0-9.-]+ )*\| raye-kernel-image,$" "$here/../../../debian/control"' "raye-system accepts the Raye kernel in place of Ubuntu's (purging Ubuntu's must not take raye-system with it)"
 teardown
 
 # ============================================ V1: archive, due, fallback

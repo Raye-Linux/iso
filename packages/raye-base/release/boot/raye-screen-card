@@ -1,0 +1,15 @@
+#!/bin/sh
+# The initramfs sleeps for a second when the screen is not there yet, and
+# takes only /sys/class/drm/card0 for a screen. The kernel's early screen
+# driver is card0; the PC's own driver then comes as card1 and card0 goes,
+# so nearly every start slept for nothing. Any card counts.
+PREREQ=""
+prereqs() { echo "$PREREQ"; }
+case "$1" in
+prereqs) prereqs; exit 0 ;;
+esac
+
+script="${DESTDIR}/scripts/init-top/framebuffer"
+[ -f "$script" ] || exit 0
+sed -i 's,! \[ -d /sys/class/drm/card0 *\],! ls -d /sys/class/drm/card[0-9]* >/dev/null 2>\&1,' "$script"
+exit 0

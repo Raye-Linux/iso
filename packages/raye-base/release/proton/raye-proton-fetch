@@ -42,6 +42,6 @@ for dir in "$R"/run/user/[0-9]*; do
     uid=${dir##*/}
     [ -d "$dir" ] && [ "$uid" -ge 1000 ] || continue
     systemctl --user --machine="$uid@.host" daemon-reload
-    systemctl --user --machine="$uid@.host" --no-block start raye-proton-setup.service
+    systemctl --user --machine="$uid@.host" --no-block start raye-proton-default.path raye-proton-setup.service
 done
 exit 0

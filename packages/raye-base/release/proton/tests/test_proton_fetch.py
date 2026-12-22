@@ -103,6 +103,7 @@ def test_the_signed_in_person_gets_it_at_once(pc):
     pc.add("run/user/120")
     _, log = pc.run()
     assert "--machine=1000@.host" in log and "raye-proton-setup.service" in log
+    assert "raye-proton-default.path" in log
     assert "120@" not in log
 
 

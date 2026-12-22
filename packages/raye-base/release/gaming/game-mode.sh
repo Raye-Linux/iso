@@ -1,4 +1,4 @@
-# Shared by raye-game-watch, raye-game-start and raye-game-end: where
+# Shared by helpers/src/game_watch.rs, raye-game-start and raye-game-end: where
 # things are, and the person's choices from Settings > Gaming > Game Mode.
 #
 # ~/.config/raye/game-mode.conf, written by Settings:

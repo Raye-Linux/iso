@@ -309,7 +309,6 @@ raye-gaming  release/gaming/raye-game-watch.service            usr/lib/systemd/u
 raye-gaming  release/gaming/raye-game-start                    usr/libexec/raye-game-start
 raye-gaming  release/gaming/raye-game-end                      usr/libexec/raye-game-end
 raye-gaming  release/gaming/raye-game-hold                     usr/libexec/raye-game-hold
-raye-gaming  release/gaming/raye-game-watch                    usr/libexec/raye-game-watch
 raye-gaming  release/gaming/game-mode.sh                       usr/lib/raye/gaming/game-mode.sh
 raye-gaming  release/gaming/50-raye-game-scheduler.rules        usr/share/polkit-1/rules.d/50-raye-game-scheduler.rules
 # Raye Proton itself is its own package (packages/raye-proton, GE-Proton

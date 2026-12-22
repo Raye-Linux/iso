@@ -8,6 +8,9 @@ set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
 gaming=$here/..
+# the watcher under test: the built program, or the one named here
+helper=${RAYE_HELPER:-$here/../../../helpers/target/release/raye-helper}
+if [ -n "${RAYE_TEST_WATCH:-}" ]; then watcher_cmd=$RAYE_TEST_WATCH; else watcher_cmd="$helper raye-game-watch"; fi
 work=$(mktemp -d "${TMPDIR:-/tmp}/raye-game.XXXXXX")
 trap 'rm -r -f -- "$work"' EXIT INT TERM
 failures=0
@@ -79,7 +82,7 @@ process() { # pid, then argv...
 }
 environ() { pid=$1; shift; nul "$@" > "$proc/$pid/environ"; }
 gone() { rm -r "$proc/$1"; }
-watch() { : > "$log"; sh "$gaming/raye-game-watch" --once; }
+watch() { : > "$log"; $watcher_cmd --once; }
 registered() { has "$log" "RegisterGameByPID ii $$ $1" || grep -q "RegisterGameByPID ii [0-9]* $1\$" "$log"; }
 unregistered() { grep -q "UnregisterGameByPID ii [0-9]* $1\$" "$log"; }
 seen() { grep -q "^$1	" "$home/.local/state/raye/game-mode/games" 2>/dev/null; }
@@ -211,7 +214,7 @@ gone 404
 printf 'Quadra on /tmp/.mount_QuadraAbC123 type fuse.Quadra (ro,nosuid,nodev)\n' > "$proc/mounts"
 process 406 /bin/sh -c "exec rosemary /home/u/.local/share/quadra/roblox/RobloxPlayer.app --x"
 : > "$log"
-RAYE_GAME_INTERVAL=0.2 sh "$gaming/raye-game-watch" & watcher=$!
+RAYE_GAME_INTERVAL=0.2 $watcher_cmd & watcher=$!
 sleep 1
 process 406 /home/u/.local/share/quadra/rosemary/bin/rosemary /home/u/.local/share/quadra/roblox/RobloxPlayer.app
 sleep 1.5
@@ -376,23 +379,47 @@ printf '* balanced:\n\n  power-saver:\n' > "$work/profiles"
 hold
 expect "power: no best performance mode on this PC, nothing held" hasnt "$log" "launch"
 
-# ------------------------------------------------------- cost of a look
-# a look with nothing that could be a game starts no program: every two
-# seconds for a whole session, each grep was a fork and an exec
+# ------------------------------------------------------- cost of waiting
+# with nothing that could be a game the watcher sleeps: a look every two
+# seconds for a whole session was the busiest program of an idle desktop
 rm -f "$proc/mounts" "$work/steam.pid"; rm -rf "$xrt/.flatpak" "$xrt/raye-game-mode/windows"
 printf 'tmpfs /run tmpfs rw 0 0\n' > "$proc/mounts"
-cat > "$work/bin/grep" <<'SH'
-#!/bin/sh
-echo "grep $*" >> "$RAYE_TEST_LOG"
-exec /usr/bin/grep "$@"
-SH
-chmod +x "$work/bin/grep"
-PATH=$work/bin:$PATH watch
-expect "idle look: no grep" hasnt "$log" "grep "
-mkdir -p "$xrt/.flatpak/123"; printf '[Application]\nname=org.quadrahq.Quadra\n' > "$xrt/.flatpak/123/info"
-PATH=$work/bin:$PATH watch
-expect "quadra running: the process search runs" has "$log" "grep -lsa"
-rm -rf "$xrt/.flatpak" "$work/bin/grep" "$proc/mounts"
+wakeups() { sed -n 's/^voluntary_ctxt_switches:[[:space:]]*//p' "/proc/$watcher/status"; }
+within() { # tenths of a second, command...
+    left=$1; shift
+    while ! "$@"; do left=$((left - 1)); [ "$left" -gt 0 ] || return 1; sleep 0.1; done
+}
+: > "$log"
+$watcher_cmd & watcher=$!
+sleep 1
+before=$(wakeups)
+sleep 5
+expect "waiting: the watcher does not wake up by itself" test "$(wakeups)" = "$before"
+flatpak 500 net.supertuxkart.SuperTuxKart 500
+expect "waiting: a game from the Store is seen when it starts" within 40 registered 500
+gone 500; rm -r "$xrt/.flatpak"
+process 510 /x/reaper SteamLaunch AppId=570 -- x
+process 511 /app/bin/steam
+echo 511 > "$work/steam.pid"
+expect "waiting: Steam is seen when it starts" within 60 registered 510
+gone 510; gone 511; rm "$work/steam.pid"
+winproc 520 'C:\Games\later.exe' later yes ""
+mkdir -p "$xrt/raye-game-mode/windows"; : > "$xrt/raye-game-mode/windows/520"
+expect "waiting: a Windows game is seen when it starts" within 60 registered 520
+gone 520
+kill "$watcher"; wait "$watcher" 2>/dev/null || true
+
+# ------------------------------------------------------- damaged files
+rm -rf "$xrt/.flatpak" "$xrt/raye-game-mode"; mkdir -p "$xrt/.flatpak/600" "$xrt/raye-game-mode"
+head -c 300 /dev/urandom > "$xrt/.flatpak/600/info"
+printf '{"child-pid": ' > "$xrt/.flatpak/600/bwrapinfo.json"
+head -c 300 /dev/urandom > "$xrt/raye-game-mode/watch"
+head -c 300 /dev/urandom > "$conf"
+echo 'not a number' > "$work/steam.pid"
+process 601 /x/reaper SteamLaunch AppId=../../x -- x
+expect "damaged: unreadable files do not stop the watcher" watch
+expect "damaged: nothing is handed over because of them" hasnt "$log" RegisterGameByPID
+gone 601; rm -rf "$xrt/.flatpak" "$xrt/raye-game-mode" "$conf" "$work/steam.pid" "$proc/mounts"
 
 echo
 if [ "$failures" -eq 0 ]; then echo "all passed"; else echo "$failures failed"; exit 1; fi

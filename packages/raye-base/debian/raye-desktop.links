@@ -2,3 +2,4 @@ usr/libexec/raye-amd-cursor-guard usr/lib/systemd/user-environment-generators/90
 usr/libexec/raye-light-mode usr/lib/systemd/system-generators/raye-light-mode
 usr/libexec/raye-light-mode usr/lib/systemd/user-generators/raye-light-mode
 run/raye/firefox-low-memory.js etc/firefox/defaults/pref/raye-low-memory.js
+usr/lib/systemd/user/app-.service.d/50-raye-memory-notice.conf usr/lib/systemd/user/app-.scope.d/50-raye-memory-notice.conf

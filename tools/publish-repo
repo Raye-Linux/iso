@@ -534,6 +534,7 @@ def main(argv=None):
         problems = rp.audit_tree(args.check, conf["SUITE"])
         for p in problems:
             print(f"  refused   {p}")
+        print(rp.github_room(args.check))
         print(f"{args.check}: " + ("must not be published" if problems else "may be published"))
         return 1 if problems else 0
     report = {"kept": [], "pruned": []}
@@ -564,6 +565,8 @@ def main(argv=None):
             problem = None if args.allow_shrink else shrink_problem(files, out, conf)
             if problem:
                 print(f"  refused   {problem}")
+            coming = [(src, rel) for src, rel, _ in files] + plan_sources(dscs, conf)
+            print("  " + rp.github_room(out, coming))
         else:
             if not args.no_sign and not rp.have_key(conf):
                 raise rp.PublishError(f"no signing key {conf['SIGNING_KEY']} in {conf['GNUPGHOME']}")

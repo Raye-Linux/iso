@@ -129,7 +129,10 @@ that nothing of 100 MB or more is left. The 1 GB limit, and the 72-hour budget, 
 GitHub copy only. The x86-64-v3 kernel (`linux-image-`, `linux-headers-` and
 `linux-modules-` packages whose name carries `v3-raye_`) of 10 MB or more stays on R2 too, so the 1 GB
 GitHub limit is not hit. A PC reads R2 first: while R2 is down, the other packages still come from
-GitHub and only these few fail to download until R2 answers again.
+GitHub and only these few fail to download until R2 answers again. Source files of 10 MB or more
+(`.tar.*`, `.diff.gz`) stay on R2 too: `apt source` reads them there, and the GitHub copy's
+"not found" page (`404.html`) lists every file it leaves out with a link to R2. A dry run,
+`--check` and publish-github say how full the GitHub copy is, and warn from 900 MB.
 
 ## Tests
 

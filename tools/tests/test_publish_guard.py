@@ -323,6 +323,73 @@ class WinLayerOnR2Tests(unittest.TestCase):
         self.assertFalse(rp.stays_on_r2("dists/resolute/raye-wine/x", rp.GITHUB_FILE_LIMIT))
 
 
+@unittest.skipIf(missing, f"missing {', '.join(missing)}")
+class BigSourcesOnR2Tests(unittest.TestCase):
+    """Source files of 10 MB or more stay on R2 only: the GitHub copy came to
+    its 1 GB and stopped a tested set. apt reads its lists and those files
+    from R2; whoever opens one at the GitHub address is told where it is."""
+
+    POOL = "pool/main/r/raye-theme/"
+
+    setUpClass = classmethod(GuardTests.setUpClass.__func__)
+    tearDownClass = classmethod(GuardTests.tearDownClass.__func__)
+
+    def test_big_source_files_stay_on_r2(self):
+        for name in ("raye-theme_1.0.tar.xz", "plasma-workspace_6.6.7.orig.tar.xz",
+                     "x_1.debian.tar.xz", "x_1.orig.tar.gz", "x_1.diff.gz"):
+            self.assertTrue(rp.stays_on_r2(self.POOL + name, rp.R2_ONLY_MIN), name)
+            self.assertFalse(rp.stays_on_r2(self.POOL + name, rp.R2_ONLY_MIN - 1), name)
+
+    def test_packages_and_indexes_keep_their_rule(self):
+        self.assertFalse(rp.stays_on_r2(self.POOL + "raye-theme_1.0_all.deb", rp.R2_ONLY_MIN))
+        self.assertFalse(rp.stays_on_r2("dists/resolute/main/source/Sources.xz", rp.R2_ONLY_MIN))
+
+    def tree(self):
+        out = pathlib.Path(tempfile.mkdtemp(dir=self.tmp))
+        pool = out / self.POOL
+        pool.mkdir(parents=True)
+        (pool / "raye-theme_1.0+x.tar.xz").write_bytes(os.urandom(300_000))
+        (pool / "raye-theme_1.0_all.deb").write_bytes(b"x")
+        limit, rp.R2_ONLY_MIN = rp.R2_ONLY_MIN, 300_000
+        self.addCleanup(setattr, rp, "R2_ONLY_MIN", limit)
+        return out
+
+    def test_the_github_copy_says_where_the_file_is(self):
+        out = self.tree()
+        big = rp.r2_only(out)
+        self.assertEqual(big, [self.POOL + "raye-theme_1.0+x.tar.xz"])
+        page = rp.moved_page(big, "https://dl.example.org/apt")
+        self.assertIn('href="https://dl.example.org/apt/pool/main/r/raye-theme/raye-theme_1.0%2Bx.tar.xz"', page)
+        job = pg.apt_job(self.conf, out, "today", big)
+        self.assertIn('"$work"/404.html', job)
+        self.assertLess(job.index("404.html"), job.index("git push"))
+        # the job really writes the page, byte for byte
+        work = pathlib.Path(tempfile.mkdtemp(dir=self.tmp))
+        start = job.index("base64 -d")
+        line = job[job.rindex("\n", 0, start) + 1:job.index("\n", start)]
+        subprocess.run(["sh", "-euc", line], env=dict(os.environ, work=str(work)), check=True)
+        self.assertEqual((work / "404.html").read_text(), rp.moved_page(big, self.conf["R2_PUBLIC"] + "/apt"))
+
+    def test_a_publish_says_how_full_the_github_copy_is(self):
+        out = self.tree()
+        room, rp.TREE_LIMIT = rp.TREE_LIMIT, 1000
+        warn, rp.TREE_WARN = rp.TREE_WARN, 900
+        self.addCleanup(setattr, rp, "TREE_LIMIT", room)
+        self.addCleanup(setattr, rp, "TREE_WARN", warn)
+        self.assertEqual(rp.github_room(out), "GitHub copy: 1 B of 1.0 KB")
+        (out / self.POOL / "y_1_all.deb").write_bytes(b"y" * 899)
+        self.assertIn("nearly full", rp.github_room(out))
+        # what a dry run adds: a file that is there counts once, a big source not at all
+        deb, big = out / "z.deb", out / self.POOL / "raye-theme_1.0+x.tar.xz"
+        deb.write_bytes(b"")
+        room = rp.github_size(out)
+        there = (out / self.POOL / "y_1_all.deb", self.POOL + "y_1_all.deb")
+        self.assertIn(rp.human(room), rp.github_room(out, [there, (big, self.POOL + "raye-theme_2.tar.xz")]))
+        deb.write_bytes(b"z" * 200)
+        self.assertIn("will be refused", rp.github_room(out, [(deb, self.POOL + "z_1_all.deb")]))
+
+
+
 class V3KernelStaysOnR2Tests(unittest.TestCase):
     """The x86-64-v3 Raye kernel (release name ...-r1v3-raye), its headers and
     its NVIDIA modules are served from R2 only, so the GitHub Pages copy stays

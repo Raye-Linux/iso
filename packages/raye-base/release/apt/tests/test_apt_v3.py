@@ -314,24 +314,24 @@ def test_disable_without_v3_kernel_runs_no_apt(tmp_path):
 
 
 def test_enable_adds_v3_modules_apt_has_and_skips_the_rest(tmp_path):
-    env, log = stub_tools(tmp_path, ["linux-image-raye", "linux-modules-broadcom-sta-raye",
+    env, log = stub_tools(tmp_path, ["linux-image-raye", "linux-modules-broadcom-wl-raye",
                                      "linux-modules-foo-raye", "linux-modules-nvidia-580-raye"])
-    env["APT_HAS"] = "raye-kernel-v3-modules-broadcom-sta"
+    env["APT_HAS"] = "raye-kernel-v3-modules-broadcom-wl"
     proc, _ = run_v3(tmp_path, "enable", "--yes", flags=V3_FLAGS, extra_env=env)
     assert proc.returncode == 0, proc.stderr
     inst = [l for l in log.read_text().splitlines() if l.startswith("install")]
     assert inst, log.read_text()
-    assert "raye-kernel-v3-modules-broadcom-sta" in inst[0]
+    assert "raye-kernel-v3-modules-broadcom-wl" in inst[0]
     assert "raye-kernel-v3-modules-foo" not in inst[0]
     assert "raye-kernel-v3-nvidia-580" in inst[0]
     assert "raye-kernel-v3-modules-nvidia" not in inst[0]
 
 
 def test_disable_removes_v3_module_packages(tmp_path):
-    env, log = stub_tools(tmp_path, ["raye-kernel-v3", "raye-kernel-v3-modules-broadcom-sta"])
+    env, log = stub_tools(tmp_path, ["raye-kernel-v3", "raye-kernel-v3-modules-broadcom-wl"])
     proc, _ = run_v3(tmp_path, "disable", flags=V3_FLAGS, extra_env=env)
     assert proc.returncode == 0
-    assert "raye-kernel-v3-modules-broadcom-sta" in log.read_text()
+    assert "raye-kernel-v3-modules-broadcom-wl" in log.read_text()
 
 
 def test_enable_adds_the_v3_kernel_during_the_raye_kernel_trial(tmp_path):

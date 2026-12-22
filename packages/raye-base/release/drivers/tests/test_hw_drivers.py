@@ -70,7 +70,7 @@ def test_script_is_valid_sh():
 
 def test_the_index_ships_the_broadcom_cards_the_tree_cannot_drive():
     rows = [l.split("\t") for l in INDEX.read_text().splitlines() if l and not l.startswith("#")]
-    assert ["pci:v000014E4d000043A0sv*sd*bc*sc*i*", "linux-modules-broadcom-sta-raye", "wl"] in rows
+    assert ["pci:v000014E4d000043A0sv*sd*bc*sc*i*", "linux-modules-broadcom-wl-raye", "wl"] in rows
     for pattern, pkg, module in rows:
         assert pkg.startswith("linux-modules-") and pkg.endswith("-raye") and "dkms" not in pkg
 
@@ -81,7 +81,7 @@ def test_a_broadcom_card_gets_raye_s_signed_module_and_it_loads(tmp_path):
     r = pc.run()
     assert r.returncode == 0, r.stderr
     [install] = pc.apt_installs()
-    assert install.endswith("install -y -q --no-install-recommends linux-modules-broadcom-sta-raye")
+    assert install.endswith("install -y -q --no-install-recommends linux-modules-broadcom-wl-raye")
     assert pc.calls("modprobe") == ["modprobe wl"]
 
 
@@ -93,7 +93,7 @@ def test_nothing_to_do_without_such_a_device_and_no_network_asked(tmp_path):
 
 
 def test_already_installed_is_left_alone(tmp_path):
-    pc = PC(tmp_path, installed="linux-modules-broadcom-sta-raye\n")
+    pc = PC(tmp_path, installed="linux-modules-broadcom-wl-raye\n")
     assert pc.run("--needed").returncode == 1
     pc.run()
     assert pc.apt_installs() == []
@@ -126,8 +126,8 @@ def test_no_network_means_later(tmp_path):
 def offline(pc, release=RAYE):
     debs = pc.tmp / "debs"
     debs.mkdir()
-    for name in ("raye_7.0+raye4+6.30_amd64.deb", f"{release}_6.30_amd64.deb"):
-        (debs / f"linux-modules-broadcom-sta-{name}").write_text("")
+    for name in ("wl-raye_7.0+raye4+6.30_amd64.deb", f"sta-{release}_6.30_amd64.deb"):
+        (debs / f"linux-modules-broadcom-{name}").write_text("")
     pc.stub("getent", "#!/bin/sh\nexit 2\n")
     pc.stub("dpkg-deb", f"""#!/bin/sh
 case $2 in *old*) echo linux-modules-broadcom-sta-6.0-raye ;; *) echo "linux-modules-broadcom-sta-{release} (= 6.30)" ;; esac
@@ -144,7 +144,7 @@ def test_without_a_network_the_driver_comes_from_the_installation_files(tmp_path
     assert "--no-download" not in install and "--no-remove" in install
     assert "Dir::State::lists=" in install
     assert f"/debs/linux-modules-broadcom-sta-{RAYE}_6.30_amd64.deb" in install
-    assert "/debs/linux-modules-broadcom-sta-raye_7.0" in install
+    assert "/debs/linux-modules-broadcom-wl-raye_7.0" in install
     assert pc.calls("modprobe") == ["modprobe wl"]
     assert not any(" update" in c for c in pc.calls("apt-get"))
 
@@ -152,7 +152,7 @@ def test_without_a_network_the_driver_comes_from_the_installation_files(tmp_path
 def test_the_metapackage_of_the_running_kernel_is_picked_among_several(tmp_path):
     pc = PC(tmp_path)
     offline(pc)
-    (pc.tmp / "debs/linux-modules-broadcom-sta-raye_6.0+old_amd64.deb").write_text("")
+    (pc.tmp / "debs/linux-modules-broadcom-wl-raye_6.0+old_amd64.deb").write_text("")
     assert pc.run().returncode == 0
     [install] = pc.apt_installs()
     assert "+old" not in install
@@ -195,7 +195,7 @@ def test_a_failed_install_is_not_retried_at_every_start_but_settings_retries(tmp
 def test_list_names_the_device_for_settings(tmp_path):
     pc = PC(tmp_path)
     r = pc.run("--list")
-    assert r.stdout == "linux-modules-broadcom-sta-raye\twl\t0000:01:00.0\n"
+    assert r.stdout == "linux-modules-broadcom-wl-raye\twl\t0000:01:00.0\n"
 
 
 def test_plugged_in_devices_and_the_settings_check_run_it():

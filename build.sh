@@ -615,7 +615,7 @@ install_system() {
         for deb in "$KERNEL_DEBS"/linux-image-*-raye_*.deb "$KERNEL_DEBS"/linux-headers-*-raye_*.deb \
             "$KERNEL_DEBS"/linux-modules-nvidia-*-raye_*.deb "$KERNEL_DEBS"/linux-raye_*.deb \
             "$KERNEL_DEBS"/linux-image-raye_*.deb "$KERNEL_DEBS"/linux-headers-raye_*.deb \
-            "$KERNEL_DEBS"/linux-modules-broadcom-sta-*raye_*.deb; do
+            "$KERNEL_DEBS"/linux-modules-broadcom-*raye_*.deb; do
             case "$deb" in *-dbg_*|*\**) continue ;; esac
             install -m644 "$deb" "$root/usr/share/raye/kernel/debs/"
         done

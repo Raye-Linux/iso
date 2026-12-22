@@ -88,10 +88,10 @@ load() {
 # package $1 and its modules for this kernel, from the ISO's files (which
 # can hold several kernels)
 from_disk() {
-    module_pkg=${1%-raye}-$release
     for meta in "$debs/$1"_*.deb; do
         [ -e "$meta" ] || return 1
-        dpkg-deb -f "$meta" Depends | grep -qF "$module_pkg " || continue
+        module_pkg=$(dpkg-deb -f "$meta" Depends | sed 's/ .*//')
+        case $module_pkg in linux-modules-*-"$release") ;; *) continue ;; esac
         set -- "$debs/$module_pkg"_*.deb
         [ -e "$1" ] || return 1
         # without the archive's lists: apt would try every mirror for a file

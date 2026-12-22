@@ -95,6 +95,7 @@ def test_it_never_removes_a_package_and_waits_for_apt(pc):
     _, log = pc.run()
     line = next(l for l in log.splitlines() if "install" in l)
     assert "--no-remove" in line and "DPkg::Lock::Timeout" in line
+    assert "Keep-Downloaded-Packages=false" in line
 
 
 def test_the_signed_in_person_gets_it_at_once(pc):

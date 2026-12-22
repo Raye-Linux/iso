@@ -34,7 +34,8 @@ export DEBIAN_FRONTEND=noninteractive
 # a new install has no package lists until its first update check
 apt-cache policy raye-proton 2>/dev/null | grep -q 'Candidate: [0-9]' ||
     apt-get -q -o DPkg::Lock::Timeout=600 update || exit 75
-apt-get -q -y -o DPkg::Lock::Timeout=600 --no-remove --no-install-recommends install raye-proton || exit 75
+apt-get -q -y -o DPkg::Lock::Timeout=600 --no-remove --no-install-recommends \
+    -o APT::Keep-Downloaded-Packages=false install raye-proton || exit 75
 mkdir -p "${done_once%/*}" && : > "$done_once"
 
 # whoever is signed in gets it now; the others at their next sign-in

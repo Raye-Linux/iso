@@ -21,10 +21,11 @@ def hw():
     return module
 
 
-def pci(sys_dir, slot, cls, driver=None, child=None):
+def pci(sys_dir, slot, cls, driver=None, child=None, vendor="0x14e4"):
     dev = sys_dir / "devices/pci0000:00" / slot
     dev.mkdir(parents=True)
     (dev / "class").write_text(cls + "\n")
+    (dev / "vendor").write_text(vendor + "\n")
     (dev / "modalias").write_text("pci:v000014E4d00004365sv00001028sd00000016bc02sc80i00\n")
     if driver:
         (dev / "driver").symlink_to(f"../../../bus/pci/drivers/{driver}")
@@ -73,10 +74,42 @@ def test_card_given_to_a_virtual_machine_is_left_alone(hw, tmp_path):
     assert kinds(hw, tmp_path) == []
 
 
-def test_graphics_card_needs_a_drm_device(hw, tmp_path):
-    pci(tmp_path, "0000:00:02.0", "0x030000", driver="i915", child="drm/card0")
+def test_graphics_card_without_a_drm_device(hw, tmp_path):
     pci(tmp_path, "0000:01:00.0", "0x030200")
     assert kinds(hw, tmp_path) == [("graphics", "0000:01:00.0")]
+
+
+def test_a_second_graphics_card_switched_off_on_purpose_is_left_alone(hw, tmp_path):
+    pci(tmp_path, "0000:00:02.0", "0x030000", driver="i915", child="drm/card0")
+    pci(tmp_path, "0000:01:00.0", "0x030200", vendor="0x10de")
+    assert kinds(hw, tmp_path) == []
+
+
+def laptop(sys_dir):
+    (sys_dir / "class/dmi/id").mkdir(parents=True)
+    (sys_dir / "class/dmi/id/chassis_type").write_text("10\n")
+
+
+def test_laptop_speakers_are_broken_even_when_hdmi_or_a_headset_has_sound(hw, tmp_path):
+    laptop(tmp_path)
+    pci(tmp_path, "0000:00:1f.3", "0x040100", vendor="0x8086")
+    pci(tmp_path, "0000:01:00.1", "0x040300", vendor="0x10de", child="sound/card0")
+    (tmp_path / "class/sound/card0").mkdir(parents=True)
+    assert kinds(hw, tmp_path) == [("sound", "0000:00:1f.3")]
+
+
+def test_laptop_sound_through_the_other_amd_chip_works(hw, tmp_path):
+    laptop(tmp_path)
+    pci(tmp_path, "0000:04:00.5", "0x048000", vendor="0x1022", child="acp_sof/sound/card1")
+    pci(tmp_path, "0000:04:00.6", "0x040300", vendor="0x1022")
+    (tmp_path / "class/sound/card1").mkdir(parents=True)
+    assert kinds(hw, tmp_path) == []
+
+
+def test_desktop_with_its_sound_off_and_a_usb_headset_is_left_alone(hw, tmp_path):
+    pci(tmp_path, "0000:00:1f.3", "0x040300", vendor="0x8086")
+    (tmp_path / "class/sound/card0").mkdir(parents=True)
+    assert kinds(hw, tmp_path) == []
 
 
 def test_sound_is_broken_only_when_the_pc_has_no_sound_card_at_all(hw, tmp_path):
@@ -141,13 +174,28 @@ def test_a_damaged_state_file_does_not_stop_the_notice(hw, tmp_path):
     assert json.loads(state.read_text()) == ["wifi pci:A"]
 
 
-def test_a_driver_raye_has_asks_for_a_cable_instead_of_a_report(hw):
-    words = hw.WORDS["en"]
-    a = hw.Device("wifi", pathlib.Path("/sys/bus/pci/devices/0000:01:00.0"), "pci:A")
-    title, body, key = hw.message(a, "Broadcom BCM4365", words, waiting={"0000:01:00.0"})
-    assert "Wi-Fi" in title and "cable" in body and key == "wait"
-    title, body, key = hw.message(a, "Broadcom BCM4365", words, waiting=set())
-    assert "Broadcom BCM4365" in body and key == "report"
+@pytest.mark.parametrize("plan,word", [("wait", "cable"), ("restart", "Restart"), ("report", "Send us")])
+def test_the_notice_says_what_to_do(hw, plan, word):
+    a = hw.Device("wifi", pathlib.Path("/sys/x/0000:01:00.0"), "pci:A")
+    title, body = hw.message(a, "Broadcom BCM4365", hw.WORDS["en"], plan)
+    assert "Wi-Fi" in title and "Broadcom BCM4365" in body and word in body
+
+
+@pytest.mark.parametrize("release,installed,tried,plan", [
+    ("7.3-raye", set(), set(), "wait"), ("7.3-raye", {"pkg-raye"}, set(), "restart"),
+    ("7.3-raye", set(), {"pkg-raye"}, "report"),
+    # the driver comes with the Raye kernel, which this PC does not run yet
+    ("7.0-generic", set(), set(), "")])
+def test_plan_for_a_card_raye_has_a_driver_for(hw, release, installed, tried, plan):
+    a = hw.Device("wifi", pathlib.Path("/sys/x/0000:01:00.0"), "pci:v000014E4d1")
+    assert hw.plan(a, {"0000:01:00.0": "pkg-raye"}, release, installed, tried) == plan
+    assert hw.plan(a, {}, release, installed, tried) == "report"
+
+
+def test_plan_for_an_nvidia_card_raye_installs_the_driver_for(hw):
+    a = hw.Device("graphics", pathlib.Path("/sys/x/0000:01:00.0"), "pci:v000010DEd00002C02sv")
+    assert hw.plan(a, {}, "7.3-raye", set(), set()) == "wait"
+    assert hw.plan(a, {}, "7.3-raye", {"nvidia-driver-620-open"}, set()) == "report"
 
 
 def test_the_report_has_no_addresses_serials_or_names(hw):
@@ -156,6 +204,11 @@ def test_the_report_has_no_addresses_serials_or_names(hw):
     for secret in ("aa:bb:cc:dd:ee:ff", "12345", "raye-pc", "192.168.1.7"):
         assert secret not in text
     assert "0000:01:00.0" in text
+    text = hw.clean("r8152 enx001122334455 renamed\nrtw wlx00aabbccddee: up\n"
+                    "hid-generic 0005: BLUETOOTH HID v1 Keyboard [Ann's Keyboard] on 1\nlspci -k\n", "pc")
+    for secret in ("001122334455", "00aabbccddee", "Ann"):
+        assert secret not in text
+    assert "lspci" in text
 
 
 def test_installed_and_started_with_the_desktop():
@@ -164,4 +217,5 @@ def test_installed_and_started_with_the_desktop():
     assert "usr/lib/systemd/user/raye-hw-notice.service" in paths
     unit = (HERE / "raye-hw-notice.service").read_text()
     assert "ExecStart=/usr/libexec/raye-hw-notice" in unit
+    assert "ConditionKernelCommandLine=!boot=casper" in unit
     assert "WantedBy=graphical-session.target" in unit

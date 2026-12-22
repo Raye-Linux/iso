@@ -24,23 +24,29 @@ from collections import namedtuple
 Device = namedtuple("Device", "kind path alias")
 
 SYS = pathlib.Path("/sys")
+TRIED = pathlib.Path("/var/lib/raye/hw-drivers-tried")
 HELP = "https://discord.gg/rayelinux"
 # the drivers Raye installs by itself get this long after the sign-in
 SETTLE_SECONDS = 300
 # a device still broken at both looks is broken, not just starting
 RECHECK_SECONDS = 30
-# how deep a network interface can be: card/bcma0:1/net/wlan0
-NET_DEPTH = 4
+# how deep an interface can be: card/bcma0:1/net/wlan0
+DEPTH = 4
+# the makers of the sound chip inside a laptop, not of the HDMI sound of a card
+INSIDE = ("0x8086", "0x1022")
+LAPTOPS = {"8", "9", "10", "14", "30", "31", "32"}
+NVIDIA = "v000010DE"
 
 WORDS = {
     "en": {
         "app": "Devices",
         "wifi": "Wi-Fi", "network": "the network card", "sound": "Sound", "graphics": "the graphics card",
         "bluetooth": "Bluetooth", "touchpad": "the touchpad or touchscreen",
-        "title": "No driver yet: {what}",
+        "title": "No working driver yet: {what}",
         "report_body": "Raye has no working driver for this device: {name}. Send us the details and we can look for one.",
         "wait_body": "Raye has the driver for {name}. Connect with a cable or your phone's USB sharing for a few minutes, "
                      "Raye installs it by itself.",
+        "restart_body": "The driver for {name} is installed. Restart your PC to use it.",
         "save": "Save the details",
         "help": "Send this file on our Discord, in the help channel: {url}",
     },
@@ -53,6 +59,7 @@ WORDS = {
                        "pourrons en chercher un.",
         "wait_body": "Raye a le pilote pour {name}. Connectez un câble ou le partage USB de votre téléphone quelques "
                      "minutes, Raye l'installe tout seul.",
+        "restart_body": "Le pilote de {name} est installé. Redémarrez le PC pour l'utiliser.",
         "save": "Enregistrer les détails",
         "help": "Envoyez ce fichier sur notre Discord, dans le salon d'aide : {url}",
     },
@@ -65,6 +72,7 @@ WORDS = {
                        "podremos buscar uno.",
         "wait_body": "Raye tiene el controlador de {name}. Conecta un cable o comparte internet por USB desde el teléfono "
                      "unos minutos y Raye lo instala solo.",
+        "restart_body": "El controlador de {name} está instalado. Reinicia el PC para usarlo.",
         "save": "Guardar los detalles",
         "help": "Envía este archivo en nuestro Discord, en el canal de ayuda: {url}",
     },
@@ -77,6 +85,7 @@ WORDS = {
                        "können wir einen suchen.",
         "wait_body": "Raye hat den Treiber für {name}. Schließ für ein paar Minuten ein Kabel oder dein Handy mit "
                      "USB-Freigabe an, Raye installiert ihn von selbst.",
+        "restart_body": "Der Treiber für {name} ist installiert. Starte den PC neu, um ihn zu nutzen.",
         "save": "Details speichern",
         "help": "Schick diese Datei auf unserem Discord in den Hilfekanal: {url}",
     },
@@ -89,6 +98,7 @@ WORDS = {
                        "poderemos procurar um.",
         "wait_body": "O Raye tem o driver de {name}. Conecte um cabo ou compartilhe a internet do celular por USB por "
                      "alguns minutos e o Raye instala sozinho.",
+        "restart_body": "O driver de {name} está instalado. Reinicie o PC para usá-lo.",
         "save": "Salvar os detalhes",
         "help": "Envie este arquivo no nosso Discord, no canal de ajuda: {url}",
     },
@@ -101,6 +111,7 @@ WORDS = {
                        "cercarne uno.",
         "wait_body": "Raye ha il driver per {name}. Collega un cavo o condividi internet dal telefono via USB per qualche "
                      "minuto: Raye lo installa da solo.",
+        "restart_body": "Il driver per {name} è installato. Riavvia il PC per usarlo.",
         "save": "Salva i dettagli",
         "help": "Invia questo file sul nostro Discord, nel canale di aiuto: {url}",
     },
@@ -114,6 +125,7 @@ WORDS = {
                        "részleteket, és keresünk egyet.",
         "wait_body": "A Raye-nek megvan az illesztőprogramja ehhez: {name}. Csatlakoztasson néhány percre egy kábelt vagy "
                      "a telefon USB-s internetmegosztását, és a Raye magától telepíti.",
+        "restart_body": "A(z) {name} illesztőprogramja telepítve van. A használatához indítsa újra a PC-t.",
         "save": "Részletek mentése",
         "help": "Küldje el ezt a fájlt a Discordunkon, a segítség csatornában: {url}",
     },
@@ -126,6 +138,7 @@ WORDS = {
                        "попробуем его найти.",
         "wait_body": "В Raye есть драйвер для {name}. Подключите кабель или раздачу интернета с телефона по USB на "
                      "несколько минут, и Raye установит его сам.",
+        "restart_body": "Драйвер для {name} установлен. Перезагрузите ПК, чтобы он заработал.",
         "save": "Сохранить сведения",
         "help": "Отправьте этот файл в наш Discord, в канал помощи: {url}",
     },
@@ -138,6 +151,7 @@ WORDS = {
                        "спробуємо його знайти.",
         "wait_body": "У Raye є драйвер для {name}. Підключіть кабель або роздачу інтернету з телефона через USB на кілька "
                      "хвилин, і Raye встановить його сам.",
+        "restart_body": "Драйвер для {name} встановлено. Перезавантажте ПК, щоб він запрацював.",
         "save": "Зберегти відомості",
         "help": "Надішліть цей файл у наш Discord, у канал допомоги: {url}",
     },
@@ -166,37 +180,61 @@ def driver(dev):
         return ""
 
 
-def has_network(dev, depth=NET_DEPTH):
-    """A network interface at or below the device. Only real folders are
-    followed: the links of sysfs lead back up."""
+def has_below(dev, folder, start, depth=DEPTH):
+    """An entry of that name in such a folder at or below the device. Only
+    real folders are followed: the links of sysfs lead back up."""
     try:
         below = [e for e in os.scandir(dev) if e.is_dir(follow_symlinks=False)]
     except OSError:
         return False
-    if any(e.name == "net" and os.listdir(e.path) for e in below):
+    if any(e.name == folder and any(n.startswith(start) for n in os.listdir(e.path)) for e in below):
         return True
-    return depth > 1 and any(has_network(e.path, depth - 1) for e in below)
+    return depth > 1 and any(has_below(e.path, folder, start, depth - 1) for e in below)
 
 
 def entries(folder, pattern="*"):
     return sorted(folder.glob(pattern)) if folder.is_dir() else []
 
 
+def sound_problem(root, chips):
+    """A PC with no sound card at all, or a laptop whose own chip has none
+    (HDMI or a headset can still have sound)."""
+    if chips and not entries(root / "class/sound", "card*"):
+        return chips[0]
+    if read(root / "class/dmi/id/chassis_type") not in LAPTOPS:
+        return None
+    inside = [c for c in chips if read(c.path / "vendor") in INSIDE]
+    if any(has_below(c.path.resolve(), "sound", "card") for c in inside):
+        return None
+    return inside[0] if inside else None
+
+
 def broken_pci(root):
-    sound = []
-    for dev in entries(root / "bus/pci/devices"):
-        cls, real = read(dev / "class"), dev.resolve()
+    sound, dark, lit = [], [], False
+    for path in entries(root / "bus/pci/devices"):
+        cls = read(path / "class")
         # given to a virtual machine on purpose
-        if driver(dev) == "vfio-pci":
+        if driver(path) == "vfio-pci":
             continue
-        if cls.startswith(("0x0280", "0x0200")) and not has_network(real):
-            yield Device("wifi" if cls.startswith("0x0280") else "network", dev, read(dev / "modalias"))
-        elif cls.startswith(("0x0300", "0x0302")) and not entries(dev / "drm", "card*"):
-            yield Device("graphics", dev, read(dev / "modalias"))
-        elif cls.startswith(("0x0401", "0x0403")):
-            sound.append(Device("sound", dev, read(dev / "modalias")))
-    if sound and not entries(root / "class/sound", "card*"):
-        yield sound[0]
+
+        def device(kind, path=path):
+            return Device(kind, path, read(path / "modalias"))
+
+        if cls.startswith(("0x0280", "0x0200")) and not has_below(path.resolve(), "net", ""):
+            yield device("wifi" if cls.startswith("0x0280") else "network")
+        elif cls.startswith("0x03"):
+            if has_below(path.resolve(), "drm", "card"):
+                lit = True
+            elif cls.startswith(("0x0300", "0x0302")):
+                dark.append(device("graphics"))
+        elif cls.startswith(("0x0401", "0x0403", "0x0480")):
+            sound.append(device("sound"))
+    # a second card can be off on purpose, to save power
+    if dark and not lit:
+        yield dark[0]
+    problem = sound_problem(root, sound)
+    if problem:
+        yield problem
 
 
 def broken_other(root):
@@ -244,22 +282,36 @@ def name(dev):
     return " ".join(w for w in words if w) or dev.path.name
 
 
-def waiting():
-    """The devices raye-hw-drivers installs a driver for once it is online."""
-    if not platform.release().endswith("-raye"):
-        return set()
-    return {line.split("\t")[2] for line in output("/usr/libexec/raye-hw-drivers", "--list").splitlines()
-            if line.count("\t") == 2}
+def plan(dev, known, release, installed, tried):
+    """What to say: "wait" (Raye installs it once online), "restart",
+    "report", or "" for nothing yet. known: device -> Raye's driver package."""
+    if NVIDIA in dev.alias and dev.kind == "graphics":
+        return "report" if any(p.startswith("nvidia-driver-") for p in installed) else "wait"
+    package = known.get(dev.path.name)
+    if not package:
+        return "report"
+    if not release.endswith("-raye"):
+        return ""
+    return "restart" if package in installed else "report" if package in tried else "wait"
 
 
-def message(dev, called, words, waiting):
-    key = "wait" if dev.path.name in waiting else "report"
-    return words["title"].format(what=words[dev.kind]), words[key + "_body"].format(name=called), key
+def known_devices():
+    rows = [line.split("\t") for line in output("/usr/libexec/raye-hw-drivers", "--list").splitlines()]
+    return {row[2]: row[0] for row in rows if len(row) == 3}
 
 
-def show(title, body, key, words):
+def installed_drivers():
+    listed = output("dpkg-query", "-W", "-f=${db:Status-Abbrev} ${Package}\n", "linux-modules-*", "nvidia-driver-*")
+    return {line.split()[1] for line in listed.splitlines() if line.startswith("ii")}
+
+
+def message(dev, called, words, what):
+    return words["title"].format(what=words[dev.kind]), words[what + "_body"].format(name=called)
+
+
+def show(title, body, what, words):
     ask = ["notify-send", "--app-name=" + words["app"], "--icon=org.raye.settings-drivers", title, body]
-    if key == "wait":
+    if what != "report":
         subprocess.run(ask, check=False)
         return
     ask[1:1] = ["--wait", "--action=save=" + words["save"]]
@@ -270,10 +322,14 @@ def show(title, body, key, words):
 
 def clean(text, host):
     """Without what tells a person or a single device apart."""
-    text = "\n".join(line for line in text.splitlines() if not re.search(r"serial", line, re.I))
+    text = "\n".join(line for line in text.splitlines()
+                     # a Bluetooth keyboard can carry its owner's name
+                     if not re.search(r"serial|\bHID v|input:", line, re.I))
     text = re.sub(r"\b(?:[0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}\b", "(address)", text)
     text = re.sub(r"\b(?:\d{1,3}\.){3}\d{1,3}\b", "(address)", text)
-    return text.replace(host, "(pc)") if host else text
+    # wlx001122334455: the address is the name of a USB network card
+    text = re.sub(r"\b(wlx|enx)[0-9a-fA-F]{12}\b", r"\1(address)", text)
+    return re.sub(rf"(?<![\w-]){re.escape(host)}(?![\w-])", "(pc)", text) if host else text
 
 
 def report(devices):
@@ -300,12 +356,13 @@ def look(words):
     first = broken()
     if first:
         time.sleep(RECHECK_SECONDS)
-    still = broken() if first else []
+    still = [d for d in broken() if d in first] if first else []
+    known, installed = (known_devices(), installed_drivers()) if still else ({}, set())
+    tried = set(read(TRIED).splitlines())
+    plans = {d: plan(d, known, platform.release(), installed, tried) for d in still}
     base = os.environ.get("XDG_STATE_HOME") or pathlib.Path.home() / ".local/state"
-    fresh = news([d for d in still if d in first], pathlib.Path(base) / "raye/hw-notice.json")
-    ready = waiting() if fresh else set()
-    for dev in fresh:
-        show(*message(dev, name(dev), words, ready), words)
+    for dev in news([d for d in still if plans[d]], pathlib.Path(base) / "raye/hw-notice.json"):
+        show(*message(dev, name(dev), words, plans[dev]), plans[dev], words)
 
 
 def main():

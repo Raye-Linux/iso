@@ -119,6 +119,9 @@ def offline(pc, release=RAYE):
     for name in ("raye_7.0+raye4+6.30_amd64.deb", f"{release}_6.30_amd64.deb"):
         (debs / f"linux-modules-broadcom-sta-{name}").write_text("")
     pc.stub("getent", "#!/bin/sh\nexit 2\n")
+    pc.stub("dpkg-deb", f"""#!/bin/sh
+case $2 in *old*) echo linux-modules-broadcom-sta-6.0-raye ;; *) echo "linux-modules-broadcom-sta-{release} (= 6.30)" ;; esac
+""")
 
 
 def test_without_a_network_the_driver_comes_from_the_installation_files(tmp_path):
@@ -127,11 +130,30 @@ def test_without_a_network_the_driver_comes_from_the_installation_files(tmp_path
     r = pc.run()
     assert r.returncode == 0, r.stderr
     [install] = pc.apt_installs()
-    assert "--no-download" in install
+    # apt refuses local files with --no-download ("Pathname to install is not absolute")
+    assert "--no-download" not in install and "--no-remove" in install
     assert f"/debs/linux-modules-broadcom-sta-{RAYE}_6.30_amd64.deb" in install
     assert "/debs/linux-modules-broadcom-sta-raye_7.0" in install
     assert pc.calls("modprobe") == ["modprobe wl"]
     assert not any(" update" in c for c in pc.calls("apt-get"))
+
+
+def test_the_metapackage_of_the_running_kernel_is_picked_among_several(tmp_path):
+    pc = PC(tmp_path)
+    offline(pc)
+    (pc.tmp / "debs/linux-modules-broadcom-sta-raye_6.0+old_amd64.deb").write_text("")
+    assert pc.run().returncode == 0
+    [install] = pc.apt_installs()
+    assert "+old" not in install
+
+
+def test_an_archive_that_fails_falls_back_to_the_files(tmp_path):
+    pc = PC(tmp_path)
+    offline(pc)
+    pc.stub("getent", "#!/bin/sh\nexit 0\n")
+    pc.stub("apt-get", f'#!/bin/sh\necho "apt-get $*" >> {pc.log}\ncase "$*" in *.deb*) exit 0 ;; esac\nexit 100\n')
+    assert pc.run().returncode == 0
+    assert not (pc.state / "hw-drivers-tried").exists()
 
 
 def test_files_for_another_kernel_wait_for_the_network(tmp_path):

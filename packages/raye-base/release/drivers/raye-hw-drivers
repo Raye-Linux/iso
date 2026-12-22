@@ -85,29 +85,37 @@ load() {
     [ -n "$module" ] && modprobe "$module" 2>/dev/null
 }
 
-# package $1 and its modules for this kernel, from the ISO's files
+# package $1 and its modules for this kernel, from the ISO's files (which
+# can hold several kernels)
 from_disk() {
-    set -- "$debs/$1"_*.deb "$debs/${1%-raye}-$release"_*.deb
-    [ -e "$1" ] && [ -e "$2" ] && [ $# = 2 ] || return 1
-    DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends --no-download "$@"
+    module_pkg=${1%-raye}-$release
+    for meta in "$debs/$1"_*.deb; do
+        [ -e "$meta" ] || return 1
+        dpkg-deb -f "$meta" Depends | grep -qF "$module_pkg " || continue
+        set -- "$debs/$module_pkg"_*.deb
+        [ -e "$1" ] || return 1
+        DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends --no-remove "$meta" "$1"
+        return
+    done
+    return 1
 }
 
 pkgs=$(wanted)
 [ -n "$pkgs" ] || exit 0
-if ! getent hosts archive.ubuntu.com >/dev/null 2>&1; then
+if ! getent hosts archive.ubuntu.com >/dev/null 2>&1 || ! apt-get update -q; then
     rc=0
     for pkg in $pkgs; do
         if from_disk "$pkg"; then load "$pkg"; else rc=75; fi
     done
     exit $rc
 fi
-apt-get update -q || exit 75
 mkdir -p "$state"
 rc=0
 for pkg in $pkgs; do
     # one at a time: a package Raye has not built yet for this kernel
     # must not keep the others out
-    if DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends "$pkg"; then
+    if DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends "$pkg" ||
+        from_disk "$pkg"; then
         load "$pkg"
     else
         echo "raye-hw-drivers: $pkg could not be installed" >&2

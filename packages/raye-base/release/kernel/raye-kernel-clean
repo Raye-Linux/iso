@@ -3,15 +3,16 @@
 """Removes the old kernels of this computer, with their headers, modules,
 driver modules and files in /boot.
 
-  raye-kernel-clean                   notes that the running kernel started
-                                      well, then cleans (a few minutes after
-                                      each start)
+  raye-kernel-clean run               notes that the running kernel reached
+                                      the desktop, then cleans (a few minutes
+                                      after each start)
   raye-kernel-clean --before-install  only cleans, to make room in /boot
 
-These stay: the running kernel, the last other one that started well, the
-newest one, what an installed package follows, the start menu's choice, the
-newest of Ubuntu's, and every kernel a person installed or holds. Only Raye's
-and Ubuntu's own kernels are looked at. In doubt, nothing goes.
+These stay: the running kernel, the last other one that reached the desktop
+here, the newest one, what an installed package follows, the start menu's
+choice, the newest of Ubuntu's, and every kernel a person installed or holds.
+Nothing goes unless two that reached the desktop stay. Only Raye's and
+Ubuntu's own kernels are looked at. In doubt, nothing goes.
 
 unattended-upgrades cannot do it: it does not know Raye's kernel names, and
 Raye keeps it away from kernels altogether.
@@ -32,6 +33,8 @@ STATE = "/var/lib/raye-kernel"
 STARTED = STATE + "/started"        # the newest good start first
 CHOSEN = STATE + "/chosen"          # kernels a person installed
 STARTED_MAX = 8
+PROVEN = 2                          # that many good starts stay
+USAGE = "usage: raye-kernel-clean run | --before-install (both remove old kernels)"
 LATER = 75                          # raye-kernel-clean.service tries again soon
 BUSY = (STATE + "/trial", STATE + "/pending", STATE + "/preinstalling")
 GAME = "/run/raye/game-active"
@@ -142,20 +145,18 @@ def belongs(name, rel, others):
         not any(o.startswith(number + "-") for o in others if o != rel)
 
 
+def proven(installed, running):
+    """The kernels that reached the desktop here, the running one first."""
+    good = [r for r in read_list(STARTED) if r in installed]
+    return sorted(good, key=lambda r: r != running)
+
+
 def kept(installed, running, chosen, found):
     """The kernels that stay."""
     raye = [r for r in installed if r.endswith("-raye")]
     ubuntu = [r for r in installed if r not in raye]
     keep = {running, *chosen, *raye[:1], *ubuntu[:1]}
-    good = [r for r in read_list(STARTED) if r in installed and r != running]
-    if not good and running not in raye:
-        good = raye                 # which of them works is not known
-        keep.update(raye)
-    elif not good:
-        # no record yet: the next older one, of the same kind first
-        older = [r for r in raye if r not in keep and newer(running, r)]
-        good = [r for r in older if ("v3-" in r) == ("v3-" in running)] or older
-    keep.update(good[:1])
+    keep.update(proven(installed, running)[:PROVEN])
     # what linux-raye and the like follow: removing it would remove them
     for name, (state, depends) in found.items():
         if state[1:2] == "i" and not re.search(r"-\d+\.\d+", name):
@@ -227,6 +228,9 @@ def clean(running):
     write_list(CHOSEN, chosen)
     if chosen:
         run(["apt-mark", "manual", *("linux-image-" + r for r in chosen)])
+    if len(proven(installed, running)) < PROVEN:
+        print("raye-kernel-clean: fewer than two kernels reached the desktop here so far, nothing goes")
+        return 0
     keep = kept(installed, running, chosen, found)
     old = {}
     for rel in rels:
@@ -260,10 +264,13 @@ def clean(running):
 
 
 def main(argv):
+    if argv not in (["run"], ["--before-install"]):
+        print(USAGE, file=sys.stderr)
+        return 2
     if any(os.path.exists(path(x)) for x in BUSY):
         return 0                    # a kernel is about to have its first start
     running = run(["uname", "-r"])[1].strip()
-    if argv != ["--before-install"]:
+    if argv == ["run"]:
         people = [d for d in glob.glob(path("/run/user/*")) if int(os.path.basename(d)) >= 1000]
         if not people:
             return LATER

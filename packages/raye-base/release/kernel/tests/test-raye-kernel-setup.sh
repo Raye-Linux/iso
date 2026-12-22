@@ -67,7 +67,6 @@ echo "apt-get $*" >> "$CALLS"
 for a in "$@"; do
     if [ "$a" = -s ]; then
         for b in "$@"; do case $b in -*|purge|install) ;; *) echo "Purg $b [1]" ;; esac; done
-        [ -e "$CTL/sim-extra" ] && echo "Remv $(cat "$CTL/sim-extra") [1]"
         exit 0
     fi
     if [ "$a" = --print-uris ]; then
@@ -502,6 +501,158 @@ check '[ $rc != 0 ] && [ ! -e "$(state trial)" ]' "nothing tried"
 check '[ -n "$(cat "$T/err")" ] && quiet_output' "one Raye line on stderr, no apt line"
 teardown
 
+setup "enroll: the archive does not answer, the copy on the disk goes in"
+rm "$CTL/sb"
+: > "$CTL/archive"; : > "$CTL/archive-down"
+add_local_debs
+kernel_installed
+run enroll
+check '[ $rc = 0 ] && [ -e "$(state trial)" ]' "installed from the disk and tried"
+check 'called "linux-image-${raye}_7.0.0-42.1_amd64.deb"' "the shipped package"
+teardown
+
+# ============================================================ preinstall
+# Setup puts the kernel on the disk while its progress bar is up; the first
+# start then has nothing to install in front of the sign-in screen.
+apt_installs_the_kernel() {
+    cat > "$T/bin/apt-get" <<STUB
+#!/bin/sh
+echo "apt-get \$*" >> "\$CALLS"
+case "\$*" in *purge*linux-image-$raye*) rm -f "$R/boot/vmlinuz-$raye"; exit 0 ;; esac
+mkdir -p "$R/var/lib/dpkg/info"
+: > "$R/var/lib/dpkg/info/linux-image-$raye.list"
+: > "$R/boot/vmlinuz-$raye"
+STUB
+}
+setup "preinstall: Secure Boot, the start stays on Ubuntu's kernel"
+: > "$CTL/archive"; : > "$CTL/need-download"
+add_local_debs
+apt_installs_the_kernel
+run preinstall
+check '[ $rc = 0 ] && [ -e "$(state ready)" ]' "in place"
+check 'called "linux-image-${raye}_7.0.0-42.1_amd64.deb" && ! called "install -y -q linux-raye"' "from the disk, no download in Setup"
+check 'called "grub-set-default gnulinux-advanced-$uuid>gnulinux-$ubuntu-advanced-$uuid"' "Ubuntu's kernel starts"
+check '! called "grub-reboot" && ! called "mokutil --import"' "no trial and no key yet"
+check '[ "$(grep -n grub-set-default "$CALLS" | head -n 1 | cut -d: -f1)" -lt "$(grep -n "apt-get install" "$CALLS" | head -n 1 | cut -d: -f1)" ]' "and that is settled before the packages go in"
+check 'grep -qx "GRUB_DEFAULT=saved" "$R/etc/default/grub.d/60-raye-kernel.cfg"' "the menu does not open on the newest kernel"
+# the first start, with the key in
+: > "$CTL/enrolled"; : > "$(state pending)"; : > "$CALLS"
+run finish
+check '[ $rc = 0 ] && [ -e "$(state trial)" ] && [ ! -e "$(state pending)" ]' "the next start is the trial"
+check '! called "apt-get" && ! called "nm-online"' "nothing installed, no wait for the network"
+check '[ ! -e "$(state ready)" ]' "used once"
+teardown
+
+setup "preinstall then enroll without Secure Boot: the first start is the trial"
+rm "$CTL/sb"
+: > "$CTL/archive"; : > "$CTL/need-download"
+add_local_debs
+apt_installs_the_kernel
+run preinstall
+: > "$CALLS"
+run enroll
+check '[ $rc = 0 ] && [ -e "$(state trial)" ] && ! called "apt-get"' "tried, not installed again"
+teardown
+
+for broken in update-grub grub-set-default; do
+    setup "preinstall: $broken fails, only Ubuntu's kernel is left"
+    add_local_debs
+    apt_installs_the_kernel
+    printf '#!/bin/sh\necho "%s $*" >> "$CALLS"\nexit 1\n' "$broken" > "$T/bin/$broken"
+    run preinstall
+    check '[ $rc != 0 ] && [ ! -e "$(state ready)" ]' "said"
+    check '[ ! -e "$R/boot/vmlinuz-$raye" ] && [ ! -e "$R/etc/default/grub.d/60-raye-kernel.cfg" ]' "taken back out"
+    teardown
+done
+
+setup "preinstall: the packages do not go in"
+add_local_debs
+mkdir -p "$R/var/lib/dpkg/info"; : > "$R/var/lib/dpkg/info/linux-headers-$raye.list"
+: > "$CTL/apt-fails"
+run preinstall
+check '[ $rc != 0 ] && [ ! -e "$(state ready)" ]' "said"
+check 'called "purge -y -q linux-headers-$raye" && [ ! -e "$R/etc/default/grub.d/60-raye-kernel.cfg" ]' "no half installed kernel stays"
+teardown
+
+setup "preinstall: NVIDIA driver without modules for the Raye kernel"
+add_local_debs
+mkdir -p "$R/var/lib/dpkg/info"; : > "$R/var/lib/dpkg/info/linux-modules-nvidia-580-open-generic.list"
+run preinstall
+check '[ $rc != 0 ] && ! called "apt-get"' "nothing changed"
+teardown
+
+setup "preinstall: a Raye kernel is already installed"
+# a failure would purge the kernel this computer runs
+add_local_debs
+mkdir -p "$R/var/lib/dpkg/info"; : > "$R/var/lib/dpkg/info/linux-image-7.0.0-40-raye.list"
+run preinstall
+check '[ $rc != 0 ] && ! called "apt-get" && ! called "update-grub"' "nothing changed"
+check '[ ! -e "$R/etc/default/grub.d/60-raye-kernel.cfg" ] && [ ! -e "$(state ready)" ]' "nothing written"
+teardown
+
+setup "preinstall: the power went in the middle, the next one goes on"
+add_local_debs
+apt_installs_the_kernel
+cp "$T/bin/apt-get" "$T/apt-good"
+cat > "$T/bin/apt-get" <<STUB
+#!/bin/sh
+mkdir -p "$R/var/lib/dpkg/info" "$R/var/lib/dpkg/updates"
+: > "$R/var/lib/dpkg/info/linux-image-$raye.list"
+: > "$R/var/lib/dpkg/updates/0001"
+kill -9 \$PPID
+STUB
+run preinstall
+check '[ $rc != 0 ] && [ ! -e "$(state ready)" ] && [ -e "$(state preinstalling)" ]' "cut"
+run finish
+check '[ $rc = 0 ] && called "grub-set-default gnulinux-advanced-$uuid>gnulinux-$ubuntu-advanced-$uuid"' "the start stays on Ubuntu's kernel"
+cp "$T/apt-good" "$T/bin/apt-get"
+cat > "$T/bin/dpkg" <<STUB
+#!/bin/sh
+echo "dpkg \$*" >> "\$CALLS"
+case "\$1" in --configure) rm -f "$R/var/lib/dpkg/updates/0001" ;; --audit) ;; *) exec /usr/bin/dpkg "\$@" ;; esac
+STUB
+chmod 755 "$T/bin/dpkg"; : > "$CALLS"
+run preinstall
+check '[ $rc = 0 ] && [ -e "$(state ready)" ] && [ ! -e "$(state preinstalling)" ]' "finished by the next one"
+check '[ "$(grep -n "dpkg --configure -a" "$CALLS" | head -n 1 | cut -d: -f1)" -lt "$(grep -n "apt-get install" "$CALLS" | head -n 1 | cut -d: -f1)" ]' "dpkg repaired before apt"
+teardown
+
+setup "ready and the key not in: Ubuntu's newest kernel starts, also after its update"
+kernel_installed
+mkdir -p "$R/var/lib/raye-kernel"; : > "$(state ready)"
+newer=7.0.0-50-generic
+: > "$R/boot/vmlinuz-$newer"
+sed -i "/^}\$/d" "$R/boot/grub/grub.cfg"
+printf "\tmenuentry 'Raye, with Linux %s' --class ubuntu \$menuentry_id_option 'gnulinux-%s-advanced-%s' {\n\t}\n}\n" "$newer" "$newer" "$uuid" >> "$R/boot/grub/grub.cfg"
+run finish
+check '[ $rc = 0 ] && called "grub-set-default gnulinux-advanced-$uuid>gnulinux-$newer-advanced-$uuid"' "the default follows Ubuntu's kernel"
+check '[ -e "$(state ready)" ] && ! called "grub-reboot"' "still ready, no trial"
+teardown
+
+setup "the package manager is busy: apt waits for it"
+rm "$CTL/sb"
+add_local_debs
+kernel_installed
+run enroll
+check 'grep -q "apt-get install .*DPkg::Lock::Timeout=600" "$CALLS"' "a lock timeout"
+teardown
+
+setup "enroll: no trial possible, the kernel stays ready"
+rm "$CTL/sb"
+kernel_installed
+mkdir -p "$R/var/lib/raye-kernel"; : > "$(state ready)"
+: > "$CTL/grub-reboot-fails"
+run enroll
+check '[ $rc != 0 ] && [ -e "$(state ready)" ]' "ready kept"
+teardown
+
+setup "preinstall: no copy on the disk"
+: > "$CTL/archive"; : > "$CTL/online"
+apt_installs_the_kernel
+run preinstall
+check '[ $rc = 0 ] && called "install -y -q linux-raye"' "from the archive"
+teardown
+
 # ================================================================ finish
 setup "finish: nothing to do"
 run finish
@@ -719,7 +870,7 @@ teardown
 # ================================================================ misc
 setup "root only"
 echo 1000 > "$CTL/uid"
-for c in enroll enroll-key finish rebind remove; do
+for c in preinstall enroll enroll-key finish rebind remove; do
     run "$c"
     check '[ $rc = 1 ] && [ ! -s "$CALLS" ]' "$c refused for a user"
 done
@@ -757,7 +908,7 @@ if command -v xmllint >/dev/null 2>&1; then
 fi
 teardown
 
-# ======================================================= V1: Ubuntu's kernel goes
+# =========================================================== Ubuntu's kernel
 ubuntu_installed() {
     printf 'ii  linux-generic-hwe-26.04\nii  linux-image-%s\nii  linux-modules-%s\nii  linux-headers-generic-hwe-26.04\n' \
         "$ubuntu" "$ubuntu" > "$CTL/dpkg-installed"
@@ -766,7 +917,7 @@ raye_is_a_package() {
     mkdir -p "$R/var/lib/dpkg/info"; : > "$R/var/lib/dpkg/info/linux-image-$raye.list"
 }
 
-setup "finish: kept, Ubuntu's kernel removed"
+setup "finish: kept, Ubuntu's kernel stays as the way back"
 kernel_installed; raye_is_a_package; ubuntu_installed
 : > "$CTL/enrolled"
 echo "$raye" > "$CTL/uname"
@@ -774,34 +925,11 @@ mkdir -p "$R/var/lib/raye-kernel"; : > "$(state trial)"
 add_tpm_disk vda3 yes
 run finish
 check '[ $rc = 0 ] && out_is "Raye kernel kept"' "kept, one line"
-check 'called "apt-get purge -y -q linux-generic-hwe-26.04 linux-image-$ubuntu linux-modules-$ubuntu linux-headers-generic-hwe-26.04"' "Ubuntu's kernel packages purged"
-check '! called "raye-tpm bind-next --kernel ubuntu"' "no binding kept for a kernel that is gone"
+check '! called "apt-get"' "no package removed, now or at the next start"
 check 'called "grub-set-default 0"' "the newest Raye kernel is the default"
-check 'quiet_output' "quiet"
-teardown
-
-# Secure Boot off when the Raye kernel was kept, and the key not in the MOK: turning
-# Secure Boot on later would end in "bad shim lock signature" with no signed kernel
-# left to start. Ubuntu's kernel stays until the key is in.
-setup "finish: kept with Secure Boot off and the key not enrolled, Ubuntu's kernel stays"
-kernel_installed; raye_is_a_package; ubuntu_installed
-rm -f "$CTL/sb"
-echo "$raye" > "$CTL/uname"
-mkdir -p "$R/var/lib/raye-kernel"; : > "$(state trial)"
+check 'called "raye-tpm bind-next --kernel ubuntu"' "Ubuntu's kernel opens the disk too"
 run finish
-check '[ $rc = 0 ] && grep -q "Raye kernel kept" "$T/out"' "still kept"
-check '! called "apt-get purge"' "Ubuntu's kernel is not removed while its key could be missing"
-check 'called "raye-tpm bind-next --kernel ubuntu"' "Ubuntu's kernel keeps its binding as the fallback"
-teardown
-
-setup "finish: kept, but Ubuntu's kernel cannot be removed"
-kernel_installed; raye_is_a_package; ubuntu_installed
-echo "$raye" > "$CTL/uname"
-mkdir -p "$R/var/lib/raye-kernel"; : > "$(state trial)"
-: > "$CTL/apt-fails"
-run finish
-check '[ $rc = 0 ] && grep -q "Raye kernel kept" "$T/out"' "still kept"
-check 'called "raye-tpm bind-next --kernel ubuntu"' "Ubuntu's kernel stays the fallback, with its binding"
+check '! called "apt-get"' "not at the next start either"
 teardown
 
 setup "finish: the trial failed, Ubuntu's kernel stays"
@@ -1007,33 +1135,6 @@ run enroll
 check '[ $rc = 0 ] && [ -e "$(state trial)" ]' "trial set"
 check 'called "grub-set-default gnulinux-advanced-$uuid>gnulinux-$old-advanced-$uuid"' "the running kernel stays the default"
 check 'called "grub-reboot gnulinux-advanced-$uuid>gnulinux-$raye-advanced-$uuid"' "one trial boot of the new one"
-teardown
-
-setup "finish: Ubuntu's own extra kernel modules go with it"
-# measured in VM 130 (Beta 2 install): apt also removes
-# linux-main-modules-zfs-7.0.0-44-generic and the v4l2loopback one. They
-# are pieces of Ubuntu's kernel, not something else: the purge goes on.
-kernel_installed; raye_is_a_package; ubuntu_installed
-: > "$CTL/enrolled"
-echo "$raye" > "$CTL/uname"
-mkdir -p "$R/var/lib/raye-kernel"; : > "$(state trial)"
-echo linux-main-modules-zfs-$ubuntu > "$CTL/sim-extra"
-run finish
-check 'grep -q "^apt-get purge -y -q " "$CALLS"' "Ubuntu's kernel purged"
-check '! called "raye-tpm bind-next --kernel ubuntu"' "no binding kept for a kernel that is gone"
-teardown
-
-setup "finish: Ubuntu's kernel stays when removing it would take more"
-kernel_installed; raye_is_a_package; ubuntu_installed
-: > "$CTL/enrolled"
-echo "$raye" > "$CTL/uname"
-mkdir -p "$R/var/lib/raye-kernel"; : > "$(state trial)"
-echo nvidia-driver-580-open > "$CTL/sim-extra"
-run finish
-check '[ $rc = 0 ] && grep -q "Raye kernel kept" "$T/out"' "still kept"
-check '! grep -q "^apt-get purge -y" "$CALLS"' "nothing purged when apt would also remove the NVIDIA driver"
-check 'grep -q "nvidia-driver-580-open" "$(logfile)"' "the log names what would have gone"
-check 'called "raye-tpm bind-next --kernel ubuntu"' "Ubuntu's kernel stays the fallback"
 teardown
 
 setup "finish offline: the Beta's older kernel next to the V1 one is left out"

@@ -78,8 +78,11 @@ def main():
             push(args, "raye-memstat")
             wait_idle(args)
             report = guest(args, f"python3 -I {GUEST}/raye-memstat\n", timeout=300)
+            data = json.loads(report)
+            if "nomodeset" in data["cmdline"].split():
+                raise SystemExit("the VM started in safe graphics: reset the boot menu first")
             (args.out / f"idle-{ram}-{run}.json").write_text(report)
-            print(ram, run, json.loads(report)["summary"], flush=True)
+            print(ram, run, data["summary"], flush=True)
         if args.apps:
             push(args, "raye-memapps")
             report = guest(args, f"python3 -I {GUEST}/raye-memapps\n", timeout=1800)

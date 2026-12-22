@@ -160,6 +160,7 @@ def main():
     procs = processes()
     report = {
         "kernel": os.uname().release,
+        "cmdline": read("/proc/cmdline").strip(),
         "uptime_s": int(float(read("/proc/uptime").split()[0])),
         "summary": summary(meminfo, procs),
         "meminfo_kb": meminfo,

@@ -8,6 +8,7 @@ raye-wine-gpu, and the --space forms Start entries and Settings use.
 import os
 import pathlib
 import shutil
+import socket
 import subprocess
 import tempfile
 import time
@@ -578,6 +579,84 @@ class RunWindows(unittest.TestCase):
         tool.mkdir(exist_ok=True)
         self.script(tool / "xdg-mime", "#!/bin/sh\necho \"$*\" >> %s\n" % (self.tmp / "mime.log"))
         return "%s:%s:/usr/bin:/bin" % (tool, self.system)
+
+    def desktop(self, windows):
+        """a screen whose window list is the file, and notices kept in a log"""
+        self.notices = self.tmp / "notices.log"
+        self.notices.touch()
+        self.windows = self.tmp / "windows"
+        self.windows.write_text(windows)
+        # 0x8*: a helper window the window manager does not show
+        self.script(self.system / "xwininfo", """#!/bin/sh
+for w in $(cat '%s'); do
+    case $w in 0x9*) c=rayewinshare.exe ;; *) c=other.exe ;; esac
+    echo "     $w \\"Title\\": (\\"$c\\" \\"$c\\")  640x480+0+0  +0+0"
+done
+""" % self.windows)
+        self.script(self.system / "xprop", """#!/bin/sh
+case $2 in 0x8*) echo 'WM_STATE:  not found.' ;; *) echo '		window state: Normal' ;; esac
+""")
+        self.script(self.system / "notify-send",
+                    "#!/bin/sh\nfor a; do :; done\necho \"show $a\" >> '%s'\necho 7\n" % self.notices)
+        self.script(self.system / "busctl",
+                    "#!/bin/sh\nfor a; do :; done\necho \"close $a\" >> '%s'\n" % self.notices)
+        self.env.update(DISPLAY=":77", RAYE_WINDOWS_OPENING_AFTER="0.1")
+
+    def slow_wine(self, body):
+        self.script(self.raye / "bin" / "wine",
+                    FAKE_WINE.replace("exit 0\n", "case $1 in *Tool*) %s ;; esac\nexit 0\n" % body))
+
+    def until_closed(self):
+        for _ in range(60):
+            if "close" in self.notices.read_text().partition("Opening")[2]:
+                break
+            time.sleep(0.1)
+        return self.notices.read_text().splitlines()
+
+    def test_a_slow_program_says_it_is_opening_until_its_window_comes(self):
+        self.desktop("0x1")
+        self.slow_wine("sleep 1.5; echo 0x1 0x2 > '%s'; sleep 2" % self.windows)
+        self.run_it(str(self.exe))
+        lines = self.until_closed()
+        self.assertIn("show Opening Some Tool…", lines)
+        self.assertEqual(lines[-1], "close 7")
+
+    def test_hidden_windows_and_the_companions_do_not_end_the_notice(self):
+        self.desktop("0x1")
+        self.slow_wine("echo 0x1 0x8 0x9 > '%s'; sleep 1.5" % self.windows)
+        self.run_it(str(self.exe))
+        self.assertIn("show Opening Some Tool…", self.until_closed())
+
+    def test_a_launcher_that_ends_keeps_the_notice_while_wine_runs(self):
+        self.desktop("0x1")
+        self.run_it(str(self.exe))
+        space = self.home / ".local/share/raye/windows/some-tool"
+        st = space.stat()
+        server = pathlib.Path("/tmp/.wine-%d/server-%x-%x" % (os.getuid(), st.st_dev, st.st_ino))
+        server.mkdir(parents=True)
+        self.addCleanup(shutil.rmtree, server, ignore_errors=True)
+        self.until_closed()
+        self.notices.write_text("")
+        with socket.socket(socket.AF_UNIX) as wine:
+            wine.bind(str(server / "socket"))
+            self.run_it(str(self.exe))
+            time.sleep(1.5)
+            self.assertEqual(self.notices.read_text().splitlines()[-1], "show Opening Some Tool…")
+            self.windows.write_text("0x1 0x2")
+            self.assertEqual(self.until_closed()[-1], "close 7")
+
+    def test_a_fast_program_shows_no_notice(self):
+        self.desktop("0x1")
+        self.env["RAYE_WINDOWS_OPENING_AFTER"] = "1.5"
+        self.slow_wine("echo 0x1 0x2 > '%s'; sleep 2" % self.windows)
+        self.run_it(str(self.exe))
+        time.sleep(0.5)
+        self.assertNotIn("Opening", self.notices.read_text())
+
+    def test_the_opening_notice_speaks_every_language(self):
+        text = RUN.read_text()
+        for code in ("en", "fr", "es", "de", "pt", "it", "hu", "ru", "uk"):
+            self.assertIn("        %s.opening) echo" % code, text)
 
     def test_browser_sign_in_comes_back_to_the_program(self):
         path = self.opener()

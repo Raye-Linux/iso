@@ -165,6 +165,15 @@ msg() {
         hu.preparing) echo "%s előkészítése…" ;;
         ru.preparing) echo "Подготовка %s…" ;;
         uk.preparing) echo "Підготовка %s…" ;;
+        en.opening) echo "Opening %s…" ;;
+        fr.opening) echo "Ouverture de %s…" ;;
+        es.opening) echo "Abriendo %s…" ;;
+        de.opening) echo "%s wird geöffnet…" ;;
+        pt.opening) echo "Abrindo %s…" ;;
+        it.opening) echo "Apertura di %s…" ;;
+        hu.opening) echo "%s megnyitása…" ;;
+        ru.opening) echo "Открывается %s…" ;;
+        uk.opening) echo "Відкривається %s…" ;;
         en.plugin_moved) echo "“%s” installed an audio plugin in a space of its own, where %s can't see it. Install it again into %s's space?" ;;
         fr.plugin_moved) echo "« %s » a installé un plugin audio dans un espace à part, où %s ne le voit pas. L'installer de nouveau dans l'espace de %s ?" ;;
         es.plugin_moved) echo "«%s» instaló un plugin de audio en un espacio aparte, donde %s no lo ve. ¿Volver a instalarlo en el espacio de %s?" ;;
@@ -653,6 +662,56 @@ else
     slug=$(printf '%s' "${lname%.*}" | tr -cs 'a-z0-9' '-' | sed 's/^-*//; s/-*$//')
 fi
 [ -n "$slug" ] || slug=program
+
+# Some programs show nothing for ten seconds or more, and people click
+# again. With no new window after a moment, a notice says the program is on
+# its way; it goes with the first new window, when Wine ends, or
+# after half a minute. The companion's windows are not the program's.
+open_windows() {
+    # the window manager gives WM_STATE to the windows it shows; the
+    # helper windows programs keep out of sight have none
+    for w in $(xwininfo -root -tree 2>/dev/null | grep -v rayewinshare |
+               sed -n 's/^ *\(0x[0-9a-f]*\) .*: ("[^"].*/\1/p'); do
+        case $(xprop -id "$w" WM_STATE 2>/dev/null) in *Normal*) printf '%s ' "$w" ;; esac
+    done
+}
+# the program starts others and ends, as launchers do: Wine still runs then
+still_opening() {
+    kill -0 $$ 2>/dev/null && return 0
+    [ -S "/tmp/.wine-$(id -u)/server-$(stat -c %D "$WINEPREFIX")-$(printf %x "$(stat -c %i "$WINEPREFIX")")/socket" ]
+}
+new_window() {
+    for w in $(open_windows); do
+        case " $before " in *" $w "*) ;; *) return 0 ;; esac
+    done
+    return 1
+}
+opening=""
+say_opening() {
+    [ -z "$only_prepare$uninstall" ] && [ -n "${DISPLAY:-}" ] || return 0
+    command -v notify-send >/dev/null && command -v xwininfo >/dev/null || return 0
+    (
+        stop=""
+        trap 'stop=1' TERM
+        # without a screen to look at nothing says when to close the notice
+        xwininfo -root || exit 0
+        before=$(open_windows)
+        sleep "${RAYE_WINDOWS_OPENING_AFTER:-0.3}"
+        [ -z "$stop" ] && ! new_window || exit 0
+        n=${name##*[\\/]}
+        text=$(printf "$(msg opening)" "${pname:-${n%.*}}")
+        id=$(timeout 5 notify-send --app-name=Raye --icon=raye-eye --transient --expire-time=0 --print-id "$text")
+        case $id in ''|*[!0-9]*) exit 0 ;; esac
+        turns=60
+        while [ -z "$stop" ] && [ "$turns" -gt 0 ] && still_opening && ! new_window; do
+            sleep 0.5
+            turns=$((turns - 1))
+        done
+        busctl --user call org.freedesktop.Notifications /org/freedesktop/Notifications \
+            org.freedesktop.Notifications CloseNotification u "$id"
+    ) </dev/null >/dev/null 2>&1 &
+    opening=$!
+}
 # two makers' setup.exe are two programs: a space named after a file
 # remembers who made it, and another maker's file gets the next one
 maker=""
@@ -666,6 +725,7 @@ if [ -z "$space" ] && [ -z "$profile" ] && [ -n "$file" ] && [ -x "$plugin_kind"
     done
 fi
 export WINEPREFIX="${XDG_DATA_HOME:-$HOME/.local/share}/raye/windows/$slug"
+say_opening
 if [ -n "$space" ] && [ ! -d "$WINEPREFIX/drive_c" ]; then
     echo "raye-run-windows: there is no space $space" >&2
     exit 3
@@ -780,6 +840,7 @@ notice() {
     [ -z "$only_prepare" ] || return 0
     { [ -n "${DISPLAY:-}" ] || [ -n "${WAYLAND_DISPLAY:-}" ]; } || return 0
     command -v notify-send >/dev/null || return 0
+    [ -z "$opening" ] || kill "$opening" 2>/dev/null
     label=${pname:-${name%.*}}
     text=$(printf "$(msg preparing)" "$label")
     notice_id=$(timeout 5 notify-send --app-name=Raye --icon=raye-eye --expire-time=0 --print-id "$text" 2>/dev/null)
@@ -926,6 +987,7 @@ fi
 # kept every Start entry of the space from opening
 [ -n "${settle:-}" ] && [ -n "${WINESERVER:-}" ] && "$WINESERVER" -w
 end_notice
+[ -z "$noticed" ] || say_opening
 [ -z "$only_prepare" ] || exit "$needs_rc"
 
 # what Game Mode's watcher reads from the program's processes: the space,

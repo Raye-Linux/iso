@@ -296,7 +296,9 @@ def test_install_refuses_to_follow_a_link_out_of_the_package(tmp_path):
 
 def test_the_real_list_matches_the_tree():
     result = rr.plan(TOP, strict=False)
-    assert result.errors == []
+    # a checkout has no compiled helper; the package build has one, always
+    built = (TOP / "helpers/target/release").is_dir()
+    assert [e for e in result.errors if built or not e.startswith("helpers/target/")] == []
     # every optional line is a file a later package writes under release/
     for entry in rr.parse((TOP / "debian/raye-release-paths").read_text()):
         if entry.optional:

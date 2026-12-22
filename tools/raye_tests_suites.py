@@ -660,7 +660,9 @@ suite("iso/raye-base-python", RB,
        "debian/test_raye_release.py", "release/apt/tests", "release/grub/tests",
        "release/updates/tests", "release/recovery/tests",
        "release/netwatch/tests"],
-      "debian/rules: override_dh_auto_test", count="pytest", timeout=600)
+      "debian/rules: override_dh_auto_test",
+      fuller=["file:packages/raye-base/helpers/target/release/raye-helper"],
+      count="pytest", timeout=600)
 suite("iso/raye-base-tpm", RB,
       ["python3", "-I", "-B", "-m", "unittest", "discover", "-s", "release/tpm/tests"],
       "debian/rules: python3 -B -m unittest discover -s release/tpm/tests",
@@ -681,7 +683,9 @@ suite("iso/raye-base-crash", RB,
       "release/crash/tests/test_crash_notice.py docstring", count="unittest", timeout=600)
 suite("iso/raye-base-power", RB,
       ["python3", "-I", "-B", "-m", "unittest", "discover", "-s", "release/power/tests"],
-      "release/power/tests/test_power_tune.py docstring", count="unittest", timeout=600)
+      "release/power/tests/test_power_tune.py docstring",
+      fuller=["file:packages/raye-base/helpers/target/release/raye-helper"],
+      count="unittest", timeout=600)
 suite("iso/raye-base-skel", RB,
       ["python3", "-m", "pytest", "-q", "-p", "no:cacheprovider", "release/skel/tests"],
       "release/skel/tests/test_first_desktop.py docstring", count="pytest", timeout=600)

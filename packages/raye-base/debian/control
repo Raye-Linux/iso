@@ -3,6 +3,7 @@ Section: misc
 Priority: optional
 Maintainer: techoraye <190692880+techoraye@users.noreply.github.com>
 Build-Depends: debhelper-compat (= 13),
+               cargo, rustc,
                python3:any,
                python3-pytest <!nocheck>,
                keyd <!nocheck>,
@@ -55,7 +56,7 @@ Depends: raye-release,
          unattended-upgrades, snapper,
          tpm2-tools,
          keyd,
-         ${misc:Depends}
+         ${shlibs:Depends}, ${misc:Depends}
 Description: Raye Linux base system
  Kernel, firmware, boot chain and the core services every Raye Linux
  machine runs. Uses the signed kernel, so Secure Boot keeps working.
@@ -147,7 +148,7 @@ Description: Raye Linux desktop
 
 Package: raye-gaming
 Architecture: all
-Depends: raye-windows-apps, winetricks, cabextract,
+Depends: raye-system (>= ${source:Version}), raye-windows-apps, winetricks, cabextract,
          gamemode, mangohud, gamescope, vulkan-tools,
          steam-devices | steam-launcher, libgdk-pixbuf-2.0-0,
          raye-scx,

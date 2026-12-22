@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Raye's background helpers in one program, each under its own name in
+//! /usr/libexec (a link to this file): the name it is started by, or the
+//! first word after "raye-helper", says which one runs.
+mod light_mode;
+
+use std::ffi::OsString;
+use std::path::Path;
+use std::process::ExitCode;
+
+fn main() -> ExitCode {
+    let mut args: Vec<OsString> = std::env::args_os().collect();
+    let base = |arg: &OsString| {
+        Path::new(arg)
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    };
+    let mut name = args.first().map(base).unwrap_or_default();
+    if name == "raye-helper" {
+        args.remove(0);
+        name = args.first().map(base).unwrap_or_default();
+    }
+    match name.as_str() {
+        "raye-light-mode" => light_mode::main(Path::new(&args[0]), &args[1..]),
+        _ => {
+            eprintln!("raye-helper: unknown helper '{name}'");
+            ExitCode::from(2)
+        }
+    }
+}

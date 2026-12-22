@@ -189,7 +189,7 @@ prefer_published() {
 # account: raye-desktop depends on raye-account (Raye account, since 0.5.4)
 # raye-scx (game mode's scheduler) needs packages/raye-scx/upstream, which
 # fetch-scx.sh fills once; the build itself does not touch the network.
-compiled_sources() { echo "$src/installer $src/settings $src/store $src/theme $src/archive $src/files $src/apps $src/account $src/community $here/packages/raye-scx"; }
+compiled_sources() { echo "$here/packages/raye-base $src/installer $src/settings $src/store $src/theme $src/archive $src/files $src/apps $src/account $src/community $here/packages/raye-scx"; }
 
 make_devroot() {
     [ -x "$devroot/usr/bin/dpkg-buildpackage" ] && return
@@ -280,7 +280,7 @@ build_packages() {
     # earned the right to be noisy.
     local name buildlog
     # raye-firmware needs its upstream/, which fetch-firmware.sh fills once
-    for dir in "$here/packages/raye-base" "$here/packages/raye-firmware" "$here/packages/raye-firmware-pc" "$src/update"; do
+    for dir in "$here/packages/raye-firmware" "$here/packages/raye-firmware-pc" "$src/update"; do
         cp -a "$dir" "$pkgsrc/"
         name=$(basename "$dir")
         buildlog=$WORK/$name.build.log

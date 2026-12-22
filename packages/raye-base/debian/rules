@@ -10,11 +10,23 @@ export PYTHONDONTWRITEBYTECODE = 1
 
 RELEASE = python3 debian/raye_release.py
 
+# the background helpers: no dependency, so nothing to download
+CARGO = cd helpers && CARGO_HOME=$(CURDIR)/helpers/target/home cargo
+
 %:
 	dh $@
 
+override_dh_auto_build:
+	dh_auto_build
+	$(CARGO) build --release --offline --locked
+
+override_dh_auto_clean:
+	dh_auto_clean
+	rm -rf helpers/target
+
 override_dh_auto_test:
 ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
+	$(CARGO) test --offline --locked
 	python3 -m pytest -q -p no:cacheprovider debian/test_raye_release.py debian/test_root_terms.py debian/test_more_languages.py release/apt/tests release/grub/tests release/boot/tests release/updates/tests release/recovery/tests release/skel/tests release/tuning/tests release/kconf_update/tests release/gaming/tests release/drivers/tests release/proton/tests
 	python3 -B -m unittest discover -s release/power/tests
 	sh tests/test_tuning.sh

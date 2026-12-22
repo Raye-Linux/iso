@@ -112,6 +112,9 @@ def test_keyring_package_installs_source_mirrors_and_key(tmp_path):
     root = tmp_path / "raye-base"
     for part in ("debian", "keyring", "release"):
         shutil.copytree(TOP / part, root / part, symlinks=True)
+    # compiled by the build, of no matter here
+    (root / "helpers/target/release").mkdir(parents=True)
+    (root / "helpers/target/release/raye-helper").touch(0o755)
     result = rr.plan(root, strict=False)
     assert result.errors == []
     rr.install(result, root)

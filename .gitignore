@@ -12,3 +12,4 @@ packages/*/debian/files
 packages/*/debian/*.substvars
 __pycache__/
 tools/release.local.conf
+packages/raye-base/helpers/target/

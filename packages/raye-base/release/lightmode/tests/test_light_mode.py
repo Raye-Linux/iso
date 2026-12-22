@@ -21,6 +21,33 @@ lm = importlib.util.module_from_spec(spec)
 loader.exec_module(lm)
 
 GIB_KIB = 1024 * 1024
+HELPER = os.environ.get("RAYE_HELPER", str(HERE.parents[2] / "helpers/target/release/raye-helper"))
+DROPIN = "50-raye-light-mode.conf"
+FIREFOX_FILE = "firefox-low-memory.js"
+
+
+def generate(kind, normal_dir, kib, run_dir=None, tmpfiles_dir=None, meminfo=None):
+    """Starts the generator the way systemd does; returns the units it wrote for."""
+    with tempfile.TemporaryDirectory() as d:
+        folder = pathlib.Path(d, kind + "-generators")
+        folder.mkdir()
+        (folder / "raye-light-mode").symlink_to(HELPER)
+        mem = pathlib.Path(d, "meminfo")
+        mem.write_bytes(b"MemTotal: %d kB\nMemFree: 1 kB\n" % kib if meminfo is None else meminfo)
+        out = str(normal_dir)
+        r = subprocess.run([str(folder / "raye-light-mode"), out, out, out], capture_output=True, text=True,
+                           env={"RAYE_MEMINFO": str(mem), "RAYE_LIGHT_RUN": str(run_dir or d + "/run"),
+                                "RAYE_LIGHT_TMPFILES": str(tmpfiles_dir or d + "/tmpfiles.d")})
+        # a generator says nothing and never fails the start
+        assert (r.returncode, r.stdout, r.stderr) == (0, "", ""), r
+        return sorted(p.name[:-2] for p in pathlib.Path(out).glob("*.d") if (p / DROPIN).exists())
+
+
+def firefox_prefs(kib):
+    with tempfile.TemporaryDirectory() as d:
+        generate("system", d, kib, run_dir=pathlib.Path(d, "run"))
+        file = pathlib.Path(d, "run", FIREFOX_FILE)
+        return file.read_text() if file.exists() else ""
 
 # a config store the stand-in kreadconfig6/kwriteconfig6 share: one
 # "file|group|key=value" line per key, and every other tool logs its call
@@ -133,40 +160,36 @@ class Session(unittest.TestCase):
 class Generator(unittest.TestCase):
     def test_a_slow_pc_defers_the_store_at_boot(self):
         with tempfile.TemporaryDirectory() as d:
-            self.assertEqual(lm.generate("system", d, 2 * GIB_KIB), ["raye-store-catalog.timer"])
-            text = pathlib.Path(d, "raye-store-catalog.timer.d", lm.DROPIN).read_text()
+            self.assertEqual(generate("system", d, 2 * GIB_KIB), ["raye-store-catalog.timer"])
+            text = pathlib.Path(d, "raye-store-catalog.timer.d", DROPIN).read_text()
             # the stock 2 min is reset, not added to
             self.assertIn("OnBootSec=\nOnBootSec=20min", text)
 
     def test_a_slow_pc_defers_the_windows_space_after_sign_in(self):
         with tempfile.TemporaryDirectory() as d:
-            self.assertEqual(sorted(lm.generate("user", d, 2 * GIB_KIB)),
+            self.assertEqual(sorted(generate("user", d, 2 * GIB_KIB)),
                              ["raye-store-autoupdate.timer", "raye-windows-prepare.timer"])
-            text = pathlib.Path(d, "raye-windows-prepare.timer.d", lm.DROPIN).read_text()
+            text = pathlib.Path(d, "raye-windows-prepare.timer.d", DROPIN).read_text()
             self.assertIn("OnStartupSec=\nOnStartupSec=20min", text)
             # the Store's app updates are a user timer (store CMakeLists: store_user_units)
-            upd = pathlib.Path(d, "raye-store-autoupdate.timer.d", lm.DROPIN).read_text()
+            upd = pathlib.Path(d, "raye-store-autoupdate.timer.d", DROPIN).read_text()
             self.assertIn("Persistent=false", upd)
 
     def test_a_normal_pc_gets_no_drop_in(self):
         with tempfile.TemporaryDirectory() as d:
-            self.assertEqual(lm.generate("system", d, 16 * GIB_KIB), [])
+            self.assertEqual(generate("system", d, 16 * GIB_KIB), [])
             self.assertEqual(os.listdir(d), [])
 
-    def test_started_as_a_generator_it_writes_and_exits_0(self):
-        with tempfile.TemporaryDirectory() as d:
-            gen = pathlib.Path(d, "system-generators")
-            gen.mkdir()
-            (gen / "raye-light-mode").symlink_to(SCRIPT)
-            mem = pathlib.Path(d, "meminfo")
-            mem.write_text("MemTotal:        2000000 kB\nMemFree: 1 kB\n")
-            out = pathlib.Path(d, "out")
-            out.mkdir()
-            r = subprocess.run([sys.executable, str(gen / "raye-light-mode"), str(out), str(out), str(out)],
-                               env={"RAYE_MEMINFO": str(mem), "PATH": "/usr/bin:/bin"},
-                               capture_output=True, text=True)
-            self.assertEqual((r.returncode, r.stdout), (0, ""))
-            self.assertTrue((out / "raye-store-catalog.timer.d" / lm.DROPIN).exists())
+    def test_damaged_or_missing_input_never_fails_the_start(self):
+        for meminfo in (b"", b"MemTotal:", b"MemTotal: lots kB\n", b"\xff\xfe\x00MemTotal"):
+            with tempfile.TemporaryDirectory() as d:
+                self.assertEqual(generate("system", d, 0, meminfo=meminfo), [])
+        # folders that cannot be written: /proc takes no new folder
+        self.assertEqual(generate("system", "/proc/none", 2 * GIB_KIB, "/proc/none", "/proc/none"), [])
+
+    def test_no_python_at_every_start(self):
+        # Python cost 70 ms of processor at each start, sign-in and reload
+        self.assertNotIn(b"python", pathlib.Path(HELPER).read_bytes()[:64])
 
     def test_check_says_low_or_normal(self):
         with tempfile.TemporaryDirectory() as d:
@@ -195,7 +218,7 @@ class Firefox(unittest.TestCase):
         return found
 
     def test_a_low_memory_pc_gets_fewer_firefox_processes(self):
-        prefs = self.prefs(lm.firefox_prefs(2 * GIB_KIB))
+        prefs = self.prefs(firefox_prefs(2 * GIB_KIB))
         self.assertEqual(prefs["dom.ipc.processPrelaunch.enabled"], "false")
         self.assertEqual(prefs["browser.tabs.unloadOnLowMemory"], "true")
         self.assertLess(int(prefs["dom.ipc.processCount"]), 8)
@@ -203,26 +226,26 @@ class Firefox(unittest.TestCase):
         self.assertNotIn("fission.autostart", prefs)
 
     def test_a_normal_pc_keeps_firefox_defaults(self):
-        self.assertEqual(self.prefs(lm.firefox_prefs(16 * GIB_KIB)), {})
-        self.assertEqual(self.prefs(lm.firefox_prefs(0)), {})
+        self.assertEqual(self.prefs(firefox_prefs(16 * GIB_KIB)), {})
+        self.assertEqual(self.prefs(firefox_prefs(0)), {})
 
     def test_the_system_generator_writes_the_file_every_start(self):
         with tempfile.TemporaryDirectory() as d:
             run = pathlib.Path(d, "run")
-            lm.generate("system", d, 2 * GIB_KIB, run_dir=run)
-            self.assertIn("dom.ipc.processCount", (run / lm.FIREFOX_FILE).read_text())
-            lm.generate("system", d, 16 * GIB_KIB, run_dir=run)
-            self.assertNotIn("pref(", (run / lm.FIREFOX_FILE).read_text())
+            generate("system", d, 2 * GIB_KIB, run_dir=run)
+            self.assertIn("dom.ipc.processCount", (run / FIREFOX_FILE).read_text())
+            generate("system", d, 16 * GIB_KIB, run_dir=run)
+            self.assertNotIn("pref(", (run / FIREFOX_FILE).read_text())
 
     def test_the_user_generator_leaves_firefox_alone(self):
         with tempfile.TemporaryDirectory() as d:
             run = pathlib.Path(d, "run")
-            lm.generate("user", d, 2 * GIB_KIB, run_dir=run)
+            generate("user", d, 2 * GIB_KIB, run_dir=run)
             self.assertFalse(run.exists())
 
     def test_firefox_reads_it_through_a_link(self):
         links = (HERE.parents[2] / "debian/raye-desktop.links").read_text().split("\n")
-        self.assertIn("run/raye/%s etc/firefox/defaults/pref/raye-low-memory.js" % lm.FIREFOX_FILE, links)
+        self.assertIn("run/raye/%s etc/firefox/defaults/pref/raye-low-memory.js" % FIREFOX_FILE, links)
 
 
 class Thrashing(unittest.TestCase):
@@ -235,7 +258,7 @@ class Thrashing(unittest.TestCase):
     def test_a_1_or_2_gb_pc_turns_the_rule_off_for_this_start(self):
         with tempfile.TemporaryDirectory() as d:
             tmp = pathlib.Path(d, "tmpfiles.d")
-            lm.generate("system", d, 1 * GIB_KIB, run_dir=pathlib.Path(d, "run"), tmpfiles_dir=tmp)
+            generate("system", d, 1 * GIB_KIB, run_dir=pathlib.Path(d, "run"), tmpfiles_dir=tmp)
             text = (tmp / "raye-mglru.conf").read_text()
             self.assertIn("w /sys/kernel/mm/lru_gen/min_ttl_ms - - - - 0", text)
 
@@ -247,13 +270,13 @@ class Thrashing(unittest.TestCase):
         for gib in (3, 4, 16):
             with tempfile.TemporaryDirectory() as d:
                 tmp = pathlib.Path(d, "tmpfiles.d")
-                lm.generate("system", d, gib * GIB_KIB, run_dir=pathlib.Path(d, "run"), tmpfiles_dir=tmp)
+                generate("system", d, gib * GIB_KIB, run_dir=pathlib.Path(d, "run"), tmpfiles_dir=tmp)
                 self.assertFalse((tmp / "raye-mglru.conf").exists(), gib)
 
     def test_the_user_generator_does_not_touch_it(self):
         with tempfile.TemporaryDirectory() as d:
             tmp = pathlib.Path(d, "tmpfiles.d")
-            lm.generate("user", d, 1 * GIB_KIB, run_dir=pathlib.Path(d, "run"), tmpfiles_dir=tmp)
+            generate("user", d, 1 * GIB_KIB, run_dir=pathlib.Path(d, "run"), tmpfiles_dir=tmp)
             self.assertFalse(tmp.exists())
 
 
@@ -280,7 +303,7 @@ class Packaging(unittest.TestCase):
                                 r"usr/lib/systemd/user/raye-light-mode.service\n")
         links = (self.ROOT / "debian/raye-desktop.links").read_text().split("\n")
         for kind in ("system", "user"):
-            self.assertIn("usr/libexec/raye-light-mode usr/lib/systemd/%s-generators/raye-light-mode" % kind, links)
+            self.assertIn("usr/libexec/raye-helper usr/lib/systemd/%s-generators/raye-light-mode" % kind, links)
 
     def test_the_build_runs_these_tests(self):
         self.assertIn("unittest discover -s release/lightmode/tests", (self.ROOT / "debian/rules").read_text())

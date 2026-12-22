@@ -3,6 +3,9 @@ Description=Point a Chromebook owner to the sound fix
 Documentation=https://github.com/Raye-Linux/handbook/blob/main/en/11-chromebooks.md#sound
 PartOf=graphical-session.target
 After=graphical-session.target plasma-plasmashell.service wireplumber.service
+# Google's firmware; raye-chromebook looks closer
+ConditionFirmware=|smbios-field(sys_vendor $= "[Gg][Oo][Oo][Gg][Ll][Ee]*")
+ConditionFirmware=|smbios-field(product_family $= "[Gg][Oo][Oo][Gg][Ll][Ee]*")
 
 [Service]
 Type=exec

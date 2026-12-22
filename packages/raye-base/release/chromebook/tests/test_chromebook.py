@@ -299,6 +299,18 @@ class Units(unittest.TestCase):
         self.assertIn("Before=keyd.service", unit)
         self.assertIn("ExecStart=/usr/libexec/raye-chromebook keys", unit)
 
+    def test_only_started_on_googles_firmware(self):
+        for unit in ("raye-chromebook-keys.service", "raye-chromebook-sound-tip.service"):
+            text = (HERE / unit).read_text()
+            for field in ("sys_vendor", "product_family"):
+                pattern = re.search(r'(?m)^ConditionFirmware=\|smbios-field\(%s \$= "(.+)"\)$' % field, text).group(1)
+                for maker in ("Google", "GOOGLE", "google", "Google_Eve"):
+                    self.assertTrue(fnmatch.fnmatchcase(maker, pattern), maker)
+                self.assertFalse(fnmatch.fnmatchcase("Dell Inc.", pattern))
+        # the mapping of a disk that moved is still taken back
+        self.assertIn("\nConditionPathExists=|/%s\n" % str(cb.CONF).lstrip("/"),
+                      (HERE / "raye-chromebook-keys.service").read_text())
+
     def test_keyd_waits_for_a_config(self):
         drop = (HERE / "keyd.service.d/raye.conf").read_text()
         self.assertIn("ConditionPathExistsGlob=/etc/keyd/*.conf", drop)

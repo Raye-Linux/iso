@@ -3,6 +3,10 @@ Description=Map the top row of a Chromebook keyboard
 Documentation=https://github.com/Raye-Linux/handbook/blob/main/en/11-chromebooks.md#keyboard
 Before=keyd.service
 ConditionPathIsReadWrite=/etc
+# Google's firmware, or a mapping left by a disk that comes from a Chromebook
+ConditionFirmware=|smbios-field(sys_vendor $= "[Gg][Oo][Oo][Gg][Ll][Ee]*")
+ConditionFirmware=|smbios-field(product_family $= "[Gg][Oo][Oo][Gg][Ll][Ee]*")
+ConditionPathExists=|/etc/keyd/raye-chromebook.conf
 
 [Service]
 Type=oneshot

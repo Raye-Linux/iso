@@ -6,7 +6,8 @@
 #   raye-proton-fetch --needed   exit 0 when there is something to install
 #   raye-proton-fetch            installs it; 75 = not now, tried again later
 #
-# Only once: a person who removes Raye Proton afterwards does not get it back.
+# Only once: a person who removes Raye Proton afterwards does not get it back,
+# however it came (raye-gaming.postinst does the same for older installs).
 set -u
 R=${RAYE_ROOT:-}
 tool=$R/usr/share/steam/compatibilitytools.d/raye-proton/version
@@ -22,6 +23,11 @@ launcher() {
     return 1
 }
 
+remember() { mkdir -p "${done_once%/*}" && : > "$done_once"; }
+[ -e "$tool" ] && [ ! -e "$done_once" ] && remember
+
+metered() { nmcli -t -f GENERAL.METERED device show 2>/dev/null | grep -q ':yes'; }
+
 needed() { [ ! -e "$tool" ] && [ ! -e "$done_once" ] && launcher; }
 
 if [ "${1:-}" = --needed ]; then
@@ -29,14 +35,19 @@ if [ "${1:-}" = --needed ]; then
     exit
 fi
 needed || exit 0
+metered && exit 75
 
 export DEBIAN_FRONTEND=noninteractive
 # a new install has no package lists until its first update check
 apt-cache policy raye-proton 2>/dev/null | grep -q 'Candidate: [0-9]' ||
     apt-get -q -o DPkg::Lock::Timeout=600 update || exit 75
-apt-get -q -y -o DPkg::Lock::Timeout=600 --no-remove --no-install-recommends \
+timeout 2h apt-get -q -y -o DPkg::Lock::Timeout=600 --no-remove --no-install-recommends \
+    --download-only install raye-proton || exit 75
+# a shutdown may stop the download, never the install: the PC waits for it
+trap '' TERM
+apt-get -q -y -o DPkg::Lock::Timeout=600 --no-remove --no-install-recommends --no-download \
     -o APT::Keep-Downloaded-Packages=false install raye-proton || exit 75
-mkdir -p "${done_once%/*}" && : > "$done_once"
+remember
 
 # whoever is signed in gets it now; the others at their next sign-in
 for dir in "$R"/run/user/[0-9]*; do

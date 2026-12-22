@@ -1,0 +1,13 @@
+#!/bin/sh
+set -e
+
+R=${RAYE_ROOT:-}
+
+# Raye Proton is on this PC already: if the person removes it one day,
+# raye-proton-fetch must not bring it back
+if [ "$1" = configure ] && [ -e "$R/usr/share/steam/compatibilitytools.d/raye-proton/version" ]; then
+    mkdir -p "$R/var/lib/raye"
+    : > "$R/var/lib/raye/proton-fetched"
+fi
+
+#DEBHELPER#

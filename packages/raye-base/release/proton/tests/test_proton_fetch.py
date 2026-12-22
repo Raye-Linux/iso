@@ -21,11 +21,12 @@ def pc(tmp_path):
     bin_.mkdir()
     (bin_ / "apt-get").write_text(
         '#!/bin/sh\necho "apt-get $*" >> "$LOG"\n'
-        'case "$*" in *install*) [ -z "$APT_FAIL" ] || exit 100\n'
+        'case "$*" in *download-only*) [ -z "$APT_FAIL" ] || exit 100;; *install*) [ -z "$APT_FAIL" ] || exit 100\n'
         ' mkdir -p "$RAYE_ROOT/%s"; echo 1 > "$RAYE_ROOT/%s";; esac\n' % (os.path.dirname(TOOL), TOOL))
     (bin_ / "apt-cache").write_text(
         '#!/bin/sh\n[ -n "$NO_LISTS" ] || printf "raye-proton:\\n  Candidate: 1\\n"\n')
     (bin_ / "systemctl").write_text('#!/bin/sh\necho "systemctl $*" >> "$LOG"\n')
+    (bin_ / "nmcli").write_text('#!/bin/sh\necho "GENERAL.METERED:${METERED:-no}"\n')
     for f in bin_.iterdir():
         f.chmod(0o755)
 
@@ -93,7 +94,7 @@ def test_a_new_install_without_package_lists_reads_them_first(pc):
 def test_it_never_removes_a_package_and_waits_for_apt(pc):
     pc.add(LAUNCHERS[0])
     _, log = pc.run()
-    line = next(l for l in log.splitlines() if "install" in l)
+    line = next(l for l in log.splitlines() if "install" in l and "--no-download" in l)
     assert "--no-remove" in line and "DPkg::Lock::Timeout" in line
     assert "Keep-Downloaded-Packages=false" in line
 
@@ -123,3 +124,44 @@ def test_the_units_are_shipped():
     paths = (BASE / "debian/raye-release-paths").read_text()
     for name in ("raye-proton-fetch", "raye-proton-fetch.service", "raye-proton-fetch.timer", "raye-proton-fetch.path"):
         assert re.search(r"^raye-proton-on-demand\s+release/proton/%s\s" % re.escape(name), paths, re.M), name
+
+
+def test_a_metered_connection_waits(pc):
+    pc.add(LAUNCHERS[0])
+    for answer in ("yes", "yes (guessed)"):
+        code, log = pc.run(METERED=answer)
+        assert code == 75 and "install" not in log
+    assert pc.run(METERED="no (guessed)")[0] == 0
+
+
+def test_removing_one_that_came_another_way_is_final_too(pc):
+    pc.add(LAUNCHERS[0])
+    pc.add(os.path.dirname(TOOL))
+    (pc.root / TOOL).write_text("1")
+    pc.run("--needed")
+    (pc.root / TOOL).unlink()
+    assert pc.run("--needed")[0] == 1
+
+
+def test_a_pc_that_had_it_before_this_change_keeps_its_choice(pc):
+    postinst = BASE / "debian/raye-gaming.postinst"
+
+    def configure():
+        subprocess.run(["sh", str(postinst), "configure", "1.0.47"], check=True,
+                       env={"PATH": "/usr/bin:/bin", "RAYE_ROOT": str(pc.root)})
+    stamp = pc.root / "var/lib/raye/proton-fetched"
+    configure()
+    assert not stamp.exists()
+    pc.add(os.path.dirname(TOOL))
+    (pc.root / TOOL).write_text("1")
+    configure()
+    assert stamp.exists()
+
+
+def test_a_shutdown_never_cuts_the_install(pc):
+    unit = (HERE / "raye-proton-fetch.service").read_text()
+    assert "KillMode=process" in unit and "TimeoutStopSec=900" in unit
+    assert "TimeoutStartSec=infinity" in unit and "IOSchedulingClass=idle" not in unit
+    script = FETCH.read_text()
+    assert "timeout 2h apt-get" in script
+    assert script.index("--download-only") < script.index("trap '' TERM") < script.index("--no-download")

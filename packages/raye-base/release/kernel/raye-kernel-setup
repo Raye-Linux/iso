@@ -18,6 +18,10 @@
 #                               /run/raye-kernel/tpm-status, which is
 #                               what a user reads (polkit lets the
 #                               active user run it as root, no password)
+#   raye-kernel-setup preinstall
+#                               in Setup: put the kernel on the disk and
+#                               keep starting Ubuntu's, so that enroll and
+#                               finish have nothing left to install
 #   raye-kernel-setup enroll    queue the Raye key for MokManager, print
 #                               the one-time code to type at the restart
 #   raye-kernel-setup finish    at boot: once the key is in, install the
@@ -46,7 +50,7 @@
 # kernel's own NVIDIA modules for that driver exist; otherwise nothing
 # changes and the status says nvidia.
 #
-# The kernel is installed only after the key is enrolled, and becomes the
+# Outside Setup the kernel is installed only after the key is enrolled. It becomes the
 # default only after it has really started once: GRUB tries it for one
 # boot (grub-reboot) and Ubuntu's signed kernel stays the default until
 # then, so a kernel the firmware refuses never leaves the computer
@@ -67,6 +71,7 @@ key_pending=$state/key-pending
 trial=$state/trial
 failed=$state/failed
 retire=$state/retire               # Ubuntu's kernel is still to be removed
+ready=$state/ready         # preinstall put the kernel in
 keep_dir=$state/keys
 grubcfg=$R/etc/default/grub.d/60-raye-kernel.cfg
 grub_menu=$R/boot/grub/grub.cfg
@@ -227,6 +232,43 @@ install_kernel() {
 
 # ----------------------------------------------------------------- GRUB
 # menu ids: the "Advanced options" submenu, and one kernel in it
+# the archive's packages, or the copy shipped on the disk when it does not
+# answer ($1: what kernel_packages or boot_packages said)
+install_or_shipped() {
+    install_kernel "$1" && return 0
+    disk=$(shipped_debs)
+    [ -n "$disk" ] && [ "$disk" != "$1" ] || return 1
+    note "the archive did not answer, the Raye kernel comes from the disk"
+    install_kernel "$disk"
+}
+
+# what Setup installs: the copy on the disk, which needs no network, unless
+# this PC's NVIDIA driver has its modules only in the archive
+setup_packages() {
+    pkgs=$(shipped_debs)
+    for x in $(nvidia_branches); do
+        [ -n "$(raye_nvidia_debs "$x")" ] || pkgs=
+    done
+    [ -n "$pkgs" ] || pkgs=$(kernel_packages)
+    echo "$pkgs"
+}
+
+stay_on_ubuntu() {
+    old=$(entry_id "$(newest generic)")
+    sub=$(submenu_id)
+    [ -n "$sub" ] && [ -n "$old" ] && quietly grub-set-default "$sub>$old"
+}
+
+# Ubuntu's kernel only, as before preinstall
+take_back_out() {
+    rm -f "$grubcfg" "$ready"
+    # by name: apt refuses the whole line for one package it does not know
+    in=$(ls "$R"/var/lib/dpkg/info/linux-*raye.list 2>/dev/null | sed 's|.*/||; s|\.list$||')
+    # shellcheck disable=SC2086  # one package per word
+    [ -z "$in" ] || quietly env DEBIAN_FRONTEND=noninteractive apt-get purge -y -q $in
+    quietly update-grub
+}
+
 submenu_id() { grep -o "gnulinux-advanced-[0-9a-f-]*" "$grub_menu" 2>/dev/null | head -n 1; }
 entry_id() {
     [ -n "$1" ] || return 0
@@ -577,6 +619,22 @@ switch-due)
     echo "$due"
     [ "$due" = yes ]
     ;;
+preinstall)
+    root_only preinstall
+    nvidia_blocks && exit 1
+    mkdir -p "$state" "$(dirname "$grubcfg")"
+    # before the packages too: cut off halfway, the menu must not open on a
+    # kernel the firmware does not know yet
+    printf 'GRUB_DEFAULT=saved\n' > "$grubcfg"
+    if quietly update-grub && stay_on_ubuntu &&
+        install_kernel "$(setup_packages)" && quietly update-grub && stay_on_ubuntu; then
+        : > "$ready"
+        exit 0
+    fi
+    warn "the Raye kernel is not ready yet: this computer starts on Ubuntu's"
+    take_back_out
+    exit 1
+    ;;
 enroll)
     root_only enroll
     if nvidia_blocks; then
@@ -587,7 +645,11 @@ enroll)
     rm -f "$failed"            # trying again
     if ! secure_boot || enrolled; then
         # nothing to ask the firmware: install now
-        install_kernel "$(kernel_packages)" && try_once
+        if [ ! -e "$ready" ]; then
+            install_or_shipped "$(kernel_packages)" || exit 1
+        fi
+        rm -f "$ready"
+        try_once
         exit $?
     fi
     queue_key "$pending"
@@ -675,16 +737,12 @@ finish)
     if enrolled || ! secure_boot; then
         # no package reachable yet (offline): try again at the next boot,
         # without leaving a failed unit behind
-        pkgs=$(boot_packages)
-        [ -n "$pkgs" ] || { say "Raye kernel not reachable yet, next boot"; exit 0; }
-        if ! install_kernel "$pkgs"; then
-            # the archive did not answer: the copy shipped on the disk
-            disk=$(shipped_debs)
-            [ -n "$disk" ] && [ "$disk" != "$pkgs" ] || exit 1
-            note "the archive did not answer, the Raye kernel comes from the disk"
-            install_kernel "$disk" || exit 1
+        if [ ! -e "$ready" ]; then
+            pkgs=$(boot_packages)
+            [ -n "$pkgs" ] || { say "Raye kernel not reachable yet, next boot"; exit 0; }
+            install_or_shipped "$pkgs" || exit 1
         fi
-        try_once && rm -f "$pending"
+        try_once && rm -f "$pending" "$ready"
     elif ! mokutil --list-new 2>/dev/null | grep -q .; then
         # the key was turned down at the blue screen: start over later
         note "key turned down at the restart"
@@ -715,7 +773,7 @@ remove)
     *-raye) tpm bind-next --kernel ubuntu ;;
     esac
     forget_tpm_keys
-    rm -f "$pending" "$trial" "$failed" "$retire" "$grubcfg"
+    rm -f "$pending" "$trial" "$failed" "$retire" "$ready" "$grubcfg"
     if ! quietly env DEBIAN_FRONTEND=noninteractive \
         apt-get purge -y -q 'linux-image-*-raye' 'linux-headers-*-raye'; then
         warn "could not remove the Raye kernel"
@@ -724,7 +782,7 @@ remove)
     quietly update-grub
     ;;
 *)
-    echo "usage: raye-kernel-setup status|tpm-status|switch-due|enroll|enroll-key|finish|retire|rebind|remove" >&2
+    echo "usage: raye-kernel-setup status|tpm-status|switch-due|preinstall|enroll|enroll-key|finish|retire|rebind|remove" >&2
     exit 2
     ;;
 esac

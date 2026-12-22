@@ -502,6 +502,93 @@ check '[ $rc != 0 ] && [ ! -e "$(state trial)" ]' "nothing tried"
 check '[ -n "$(cat "$T/err")" ] && quiet_output' "one Raye line on stderr, no apt line"
 teardown
 
+setup "enroll: the archive does not answer, the copy on the disk goes in"
+rm "$CTL/sb"
+: > "$CTL/archive"; : > "$CTL/archive-down"
+add_local_debs
+kernel_installed
+run enroll
+check '[ $rc = 0 ] && [ -e "$(state trial)" ]' "installed from the disk and tried"
+check 'called "linux-image-${raye}_7.0.0-42.1_amd64.deb"' "the shipped package"
+teardown
+
+# ============================================================ preinstall
+# Setup puts the kernel on the disk while its progress bar is up; the first
+# start then has nothing to install in front of the sign-in screen.
+apt_installs_the_kernel() {
+    cat > "$T/bin/apt-get" <<STUB
+#!/bin/sh
+echo "apt-get \$*" >> "\$CALLS"
+case "\$*" in *purge*linux-image-$raye*) rm -f "$R/boot/vmlinuz-$raye"; exit 0 ;; esac
+mkdir -p "$R/var/lib/dpkg/info"
+: > "$R/var/lib/dpkg/info/linux-image-$raye.list"
+: > "$R/boot/vmlinuz-$raye"
+STUB
+}
+setup "preinstall: Secure Boot, the start stays on Ubuntu's kernel"
+: > "$CTL/archive"; : > "$CTL/need-download"
+add_local_debs
+apt_installs_the_kernel
+run preinstall
+check '[ $rc = 0 ] && [ -e "$(state ready)" ]' "in place"
+check 'called "linux-image-${raye}_7.0.0-42.1_amd64.deb" && ! called "install -y -q linux-raye"' "from the disk, no download in Setup"
+check 'called "grub-set-default gnulinux-advanced-$uuid>gnulinux-$ubuntu-advanced-$uuid"' "Ubuntu's kernel starts"
+check '! called "grub-reboot" && ! called "mokutil --import"' "no trial and no key yet"
+check '[ "$(grep -n grub-set-default "$CALLS" | head -n 1 | cut -d: -f1)" -lt "$(grep -n "apt-get install" "$CALLS" | head -n 1 | cut -d: -f1)" ]' "and that is settled before the packages go in"
+check 'grep -qx "GRUB_DEFAULT=saved" "$R/etc/default/grub.d/60-raye-kernel.cfg"' "the menu does not open on the newest kernel"
+# the first start, with the key in
+: > "$CTL/enrolled"; : > "$(state pending)"; : > "$CALLS"
+run finish
+check '[ $rc = 0 ] && [ -e "$(state trial)" ] && [ ! -e "$(state pending)" ]' "the next start is the trial"
+check '! called "apt-get" && ! called "nm-online"' "nothing installed, no wait for the network"
+check '[ ! -e "$(state ready)" ]' "used once"
+teardown
+
+setup "preinstall then enroll without Secure Boot: the first start is the trial"
+rm "$CTL/sb"
+: > "$CTL/archive"; : > "$CTL/need-download"
+add_local_debs
+apt_installs_the_kernel
+run preinstall
+: > "$CALLS"
+run enroll
+check '[ $rc = 0 ] && [ -e "$(state trial)" ] && ! called "apt-get"' "tried, not installed again"
+teardown
+
+for broken in update-grub grub-set-default; do
+    setup "preinstall: $broken fails, only Ubuntu's kernel is left"
+    add_local_debs
+    apt_installs_the_kernel
+    printf '#!/bin/sh\necho "%s $*" >> "$CALLS"\nexit 1\n' "$broken" > "$T/bin/$broken"
+    run preinstall
+    check '[ $rc != 0 ] && [ ! -e "$(state ready)" ]' "said"
+    check '[ ! -e "$R/boot/vmlinuz-$raye" ] && [ ! -e "$R/etc/default/grub.d/60-raye-kernel.cfg" ]' "taken back out"
+    teardown
+done
+
+setup "preinstall: the packages do not go in"
+add_local_debs
+mkdir -p "$R/var/lib/dpkg/info"; : > "$R/var/lib/dpkg/info/linux-headers-$raye.list"
+: > "$CTL/apt-fails"
+run preinstall
+check '[ $rc != 0 ] && [ ! -e "$(state ready)" ]' "said"
+check 'called "purge -y -q linux-headers-$raye" && [ ! -e "$R/etc/default/grub.d/60-raye-kernel.cfg" ]' "no half installed kernel stays"
+teardown
+
+setup "preinstall: NVIDIA driver without modules for the Raye kernel"
+add_local_debs
+mkdir -p "$R/var/lib/dpkg/info"; : > "$R/var/lib/dpkg/info/linux-modules-nvidia-580-open-generic.list"
+run preinstall
+check '[ $rc != 0 ] && ! called "apt-get"' "nothing changed"
+teardown
+
+setup "preinstall: no copy on the disk"
+: > "$CTL/archive"; : > "$CTL/online"
+apt_installs_the_kernel
+run preinstall
+check '[ $rc = 0 ] && called "install -y -q linux-raye"' "from the archive"
+teardown
+
 # ================================================================ finish
 setup "finish: nothing to do"
 run finish
@@ -719,7 +806,7 @@ teardown
 # ================================================================ misc
 setup "root only"
 echo 1000 > "$CTL/uid"
-for c in enroll enroll-key finish rebind remove; do
+for c in preinstall enroll enroll-key finish rebind remove; do
     run "$c"
     check '[ $rc = 1 ] && [ ! -s "$CALLS" ]' "$c refused for a user"
 done

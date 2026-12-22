@@ -87,7 +87,8 @@ by_hand() {
     [ -d "$firmware/b43" ] || [ -d "$firmware/b43legacy" ] && return 0
     for p in firmware-b43-installer firmware-b43legacy-installer firmware-b43-lpphy-installer \
              broadcom-sta-dkms bcmwl-kernel-source; do
-        installed "$p" && return 0
+        # also one whose own build failed (iF)
+        dpkg-query -W -f='${db:Status-Abbrev}\n' "$p" 2>/dev/null | grep -q '^i' && return 0
     done
     return 1
 }

@@ -105,6 +105,10 @@ def test_a_driver_set_up_by_hand_is_left_alone(tmp_path):
     for name in ("firmware-b43-installer", "firmware-b43legacy-installer", "broadcom-sta-dkms", "bcmwl-kernel-source"):
         (tmp_path / name).mkdir()
         assert left_alone(PC(tmp_path / name, devices=(BCM4322,), installed=f"{name}\n")), name
+    (tmp_path / "half").mkdir()   # its own build failed: dpkg says iF
+    pc = PC(tmp_path / "half", devices=(BCM4322,))
+    pc.stub("dpkg-query", '#!/bin/sh\nfor p; do :; done; [ "$p" = broadcom-sta-dkms ] && echo "iF " || exit 1\n')
+    assert left_alone(pc)
     (tmp_path / "files").mkdir()
     pc = PC(tmp_path / "files", devices=(BCM4322,))
     (tmp_path / "files/firmware/b43").mkdir(parents=True)

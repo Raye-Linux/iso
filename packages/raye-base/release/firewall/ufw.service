@@ -9,6 +9,8 @@ DefaultDependencies=no
 Before=network-pre.target
 Wants=network-pre.target
 After=systemd-remount-fs.service systemd-modules-load.service
+# its folders, on a PC where one of them has a partition of its own
+RequiresMountsFor=/etc/ufw /etc/default /usr/lib/ufw /usr/libexec
 
 [Service]
 Type=oneshot

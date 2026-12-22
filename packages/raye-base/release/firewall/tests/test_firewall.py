@@ -248,6 +248,9 @@ class Dispatcher(unittest.TestCase):
         self.assertEqual(unit["DefaultDependencies"], ["no"])
         self.assertNotIn("local-fs.target", unit["After"] + unit["Wants"])
         self.assertIn("systemd-remount-fs.service", unit["After"])
+        # a PC partitioned by hand: never before a folder it reads is there
+        self.assertLessEqual({"/etc/ufw", "/etc/default", "/usr/lib/ufw", "/usr/libexec"},
+                             set(unit.get("RequiresMountsFor", [])))
         self.assertEqual(unit["ExecStart"], ["/usr/lib/ufw/ufw-init", "start", "quiet"])
         self.assertEqual(unit["ExecStop"], ["/usr/lib/ufw/ufw-init", "stop"])
 

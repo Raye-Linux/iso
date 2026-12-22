@@ -4,6 +4,7 @@ import importlib.machinery
 import importlib.util
 import pathlib
 import sys
+import types
 
 import pytest
 
@@ -58,7 +59,48 @@ def test_every_language_has_all_the_words(get):
 
 def test_accessibility_is_only_downloaded_when_asked_for(get, monkeypatch):
     monkeypatch.setattr(get, "HERE", str(PACKAGE / "share"))
-    assert get.lists("window") == ["live-common.list", "live-window.list"]
-    asked = get.lists("window", "large,reader,osk")
+    assert get.wanted_lists("window") == ["live-common.list", "live-window.list"]
+    asked = get.wanted_lists("window", "large,reader,osk")
     assert {"orca", "plasma-keyboard"} <= {name for file in asked for name in get.names(file)}
-    assert get.lists("text", "reader") == ["live-common.list"]
+    assert get.wanted_lists("text", "reader") == ["live-common.list"]
+
+
+@pytest.fixture
+def fetched(get, monkeypatch, tmp_path):
+    """Every step of the download, with nothing really downloaded."""
+    said = types.SimpleNamespace(ran=[], unpacked=[])
+    monkeypatch.setattr(get, "HERE", str(PACKAGE / "share"))
+    monkeypatch.setattr(get, "WORK", str(tmp_path / "work"))
+    monkeypatch.setattr(get, "LOG", str(tmp_path / "log"))
+    monkeypatch.setattr(get, "LiveServers", lambda fetch: types.SimpleNamespace(order=lambda: None))
+    monkeypatch.setattr(get, "apt_parts", lambda folder: None)
+    monkeypatch.setattr(get, "unpack", lambda folder, names, root="/": said.unpacked.extend(names))
+    monkeypatch.setattr(get, "wake_sound", lambda: None)
+    monkeypatch.setattr(get.sequence, "rewrite", lambda: None)
+    monkeypatch.setattr(get.subprocess, "run", lambda *a, **k: types.SimpleNamespace(stdout="", returncode=0))
+    monkeypatch.setattr(get.answers, "started", lambda: {"lang": "en", "locale": "en_US.UTF-8", "access": "reader"})
+    monkeypatch.chdir(tmp_path)
+    said.fetch = types.SimpleNamespace(write=lambda *a: None, patiently=lambda *a, **k: None,
+                                       once=lambda argv, span=None: said.ran.append(argv))
+    return said
+
+
+@pytest.mark.parametrize("way, reader, window", [("window", True, True), ("text", False, False)])
+def test_the_whole_download_runs_for_both_ways(get, fetched, way, reader, window):
+    get.get(fetched.fetch, get.Bar(get.WORDS["en"]), way)
+    assert ("orca" in fetched.ran[0]) is reader
+    assert set(get.names("unpack-common.list")) <= set(fetched.unpacked)
+    assert set(get.names("unpack-window.list")) <= set(fetched.unpacked) or not window
+
+
+def test_an_error_nobody_expected_is_shown_and_kept(get, fetched, monkeypatch, capsys):
+    def broken(fetch, bar, way):
+        raise TypeError("'str' object is not callable")
+    monkeypatch.setattr(get, "get", broken)
+    monkeypatch.setattr(get, "starter_fits", lambda: True)
+    monkeypatch.setattr(get.sys, "argv", ["raye-netinstall", "text"])
+    monkeypatch.setattr("builtins.input", lambda text="": "")
+    monkeypatch.setitem(sys.modules, "main", types.SimpleNamespace(Stopped=type("Stopped", (Exception,), {})))
+    assert get.main() == 1
+    assert "not callable" in capsys.readouterr().out
+    assert "Traceback" in open(get.LOG, encoding="utf-8").read()

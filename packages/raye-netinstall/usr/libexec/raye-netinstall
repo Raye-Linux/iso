@@ -12,6 +12,7 @@ import re
 import shutil
 import subprocess
 import sys
+import traceback
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, "/usr/lib/raye-textsetup")
@@ -74,7 +75,7 @@ LOADING, READY, TOO_OLD, MEMORY, FAILED, GO_ON = range(6)
 EXTRA = {"reader": "live-reader.list", "osk": "live-keyboard.list", "large": "live-large.list"}
 
 
-def lists(way, access=""):
+def wanted_lists(way, access=""):
     """The package lists of this start."""
     if way != "window":
         return ["live-common.list"]
@@ -217,7 +218,7 @@ def get(fetch, bar, way):
     servers.order()
     fetch.patiently(update, lists, servers=servers)
     access = answers.started()["access"]
-    wanted = [name for file in lists(way, access) for name in names(file)]
+    wanted = [name for file in wanted_lists(way, access) for name in names(file)]
     whole = names("unpack-common.list") + (names("unpack-window.list") if way == "window" else [])
     install = [*APT, "install", *wanted]
     download(fetch, bar, install, servers, ARCHIVES)
@@ -275,6 +276,11 @@ def main():
         print("  " + "\n  ".join(line[:150] for line in why.lines if line.startswith("E:"))[:600])
         input("\n  " + words[GO_ON])
         return 10
+    except Exception as why:    # noqa: BLE001 - nothing may end this without a word
+        bar.say(traceback.format_exc())
+        print(f"\n\n  {words[FAILED]} (SETUP-ERROR)\n  {type(why).__name__}: {str(why)[:300]}\n  {LOG}")
+        input("\n  " + words[GO_ON])
+        return 1
     if way == "window":
         return open_window()
     return subprocess.run(["/usr/libexec/raye-setup-text-session"]).returncode

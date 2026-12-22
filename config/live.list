@@ -1,6 +1,11 @@
 # Installed on top of raye-desktop in the live image. The installer
 # removes the live-only ones (casper, calamares) from the new system.
 raye-desktop
+# New installs leave out what a PC does not use (build.sh, LEFT_OUT): these
+# take its place. PCs that already have the real packages keep them.
+raye-firmware-pc
+raye-proton-on-demand
+linux-image-generic-hwe-26.04
 calamares-settings-raye
 casper
 language-pack-en

@@ -1,0 +1,71 @@
+#!/usr/bin/env python3
+"""image-size: a release does not grow by more than 2 % without a written reason.
+
+  tools/image-size FILE.iso                 needs xorriso
+  tools/image-size --iso-bytes N --installed-bytes N
+  options: --release NAME (default: RELEASE in tools/release.conf), --budget FILE
+
+Compares the ISO and the system it installs (casper/filesystem.size) with the
+last published release in tools/image-size.json. Exit 1 when one of them grew
+more than the limit. If the growth is wanted, write why under "reasons", for
+that release:  "reasons": {"4.0": "the Raye kernel for Broadcom Wi-Fi, 170 MB"}
+After publishing, put the new sizes and name in and empty "reasons".
+"""
+import argparse
+import json
+import pathlib
+import subprocess
+import sys
+import tempfile
+
+LIMIT = 2  # percent
+HERE = pathlib.Path(__file__).resolve().parent
+
+
+def installed_size(iso):
+    with tempfile.TemporaryDirectory() as tmp:
+        out = pathlib.Path(tmp) / "size"
+        subprocess.run(["xorriso", "-osirrox", "on", "-indev", iso, "-extract",
+                        "/casper/filesystem.size", str(out)], check=True, capture_output=True)
+        return int(out.read_text())
+
+
+def release_name():
+    for line in (HERE / "release.conf").read_text().splitlines():
+        if line.startswith("RELEASE="):
+            return line.split("=", 1)[1].strip()
+    raise SystemExit("no RELEASE in tools/release.conf")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("iso", nargs="?")
+    ap.add_argument("--iso-bytes", type=int)
+    ap.add_argument("--installed-bytes", type=int)
+    ap.add_argument("--release")
+    ap.add_argument("--budget", type=pathlib.Path, default=HERE / "image-size.json")
+    a = ap.parse_args()
+    if a.iso is None and (a.iso_bytes is None or a.installed_bytes is None):
+        ap.error("an ISO, or both sizes")
+    iso = a.iso_bytes if a.iso_bytes is not None else pathlib.Path(a.iso).stat().st_size
+    installed = a.installed_bytes if a.installed_bytes is not None else installed_size(a.iso)
+    budget = json.loads(a.budget.read_text())
+    release = a.release or release_name()
+    reason = budget["reasons"].get(release, "").strip()
+    grown = False
+    for name, now, before in (("ISO", iso, budget["iso"]), ("installed system", installed, budget["installed"])):
+        change = now / before - 1
+        too_big = now * 100 > before * (100 + LIMIT)
+        grown |= too_big
+        print(f"{'!!' if too_big else 'ok'} {name}: {now:,} bytes, {change:+.1%} against {budget['release']}")
+    if not grown:
+        return 0
+    if reason:
+        print(f"accepted for {release}: {reason}")
+        return 0
+    print(f"grew more than {LIMIT} %: make it smaller, or write the reason for {release} in {a.budget.name}")
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

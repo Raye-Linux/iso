@@ -578,6 +578,11 @@ pin_raye_rebuilds() {
     echo "ok: installable with the build pin ($HOLD_PIN, removed from the image)"
 }
 
+# Not in new installs. The firmware is for phone and ARM chips and network
+# switches, Raye Proton comes when Steam does, and nothing Raye ships builds
+# modules against Ubuntu's kernel. config/live.list has what stands in for them.
+LEFT_OUT="linux-firmware-qualcomm-misc linux-firmware-qualcomm-graphics linux-firmware-marvell-prestera linux-firmware-mellanox-spectrum raye-proton linux-generic-hwe-26.04 linux-headers-generic-hwe-26.04"
+
 install_system() {
     say "Installing Raye"
     mount_chroot
@@ -644,6 +649,11 @@ check_image() {
     grep -q '^ID=raye$' "$root/usr/lib/os-release" || { echo "!! os-release is not Raye's"; bad=1; }
     in_root dpkg-query -W -f='${Version}\n' firefox | grep -qv snap ||
         { echo "!! firefox is the snap wrapper"; bad=1; }
+    for p in $LEFT_OUT; do
+        if in_root dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q 'ok installed'; then
+            echo "!! $p is installed: a new install has no use for it (LEFT_OUT)"; bad=1
+        fi
+    done
     for p in rsync netplan.io; do
         in_root dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q 'ok installed' ||
             { echo "!! $p is missing"; bad=1; }
@@ -770,12 +780,12 @@ make_iso() {
     local kver
     kver=$(find "$root/boot" -maxdepth 1 -name 'vmlinuz-*' -printf '%f\n' | sed 's/^vmlinuz-//' | sort -V | tail -1)
     cp "$root/boot/vmlinuz-$kver" "$iso/casper/vmlinuz"
-    cp "$root/boot/initrd.img-$kver" "$iso/casper/initrd"
+    "$here/tools/initrd-repack" "$root/boot/initrd.img-$kver" "$iso/casper/initrd"
 
     in_root dpkg-query -W --showformat='${Package} ${Version}\n' > "$iso/casper/filesystem.manifest"
     grep -E '^(casper|calamares|calamares-settings-raye|libcalamares[^ ]*|calamares-data) ' \
         "$iso/casper/filesystem.manifest" | cut -d' ' -f1 > "$iso/casper/filesystem.manifest-remove"
-    du -sx --block-size=1 "$root" | cut -f1 > "$iso/casper/filesystem.size"
+    du -sx --block-size=1 --exclude='initrd.img-*' "$root" | cut -f1 > "$iso/casper/filesystem.size"
 
     if [ -f "$WORK/desktops/Packages" ]; then
         mkdir -p "$iso/raye"
@@ -783,13 +793,16 @@ make_iso() {
     fi
 
     say "Packing the squashfs (this is the slow part)"
+    # The start file stays out: casper/initrd is the same one, and Setup makes
+    # a new one on the installed system (raye_initrd, then initramfs).
     # SQUASHFS_COMP: zstd 22 by default; xz is 5 % smaller but the live
     # system reads it so slowly that it takes minutes to reach the desktop
     # SQUASHFS_PROCS: the thread count stays a setting
     # shellcheck disable=SC2086
     mksquashfs "$root" "$iso/casper/filesystem.squashfs" \
         ${SQUASHFS_COMP:--comp zstd -Xcompression-level 22 -b 1M} \
-        -noappend -quiet -mem 1G -processors "${SQUASHFS_PROCS:-3}"
+        -noappend -quiet -mem 1G -processors "${SQUASHFS_PROCS:-3}" \
+        -wildcards -e 'boot/initrd.img-*'
 
     echo "Raye Linux $version - amd64 ($stamp)" > "$iso/.disk/info"
     touch "$iso/.disk/base_installable"
@@ -871,6 +884,8 @@ make_iso() {
         echo "no archive key here: $name.iso.sha256 is not signed (tools/release-files signs the release)"
     fi
     ls -lh "$OUT/$name.iso"
+    "$here/tools/image-size" "$OUT/$name.iso" ||
+        die "the image grew (tools/image-size.json)"
 }
 
 # -------------------------------------------------------------------- main

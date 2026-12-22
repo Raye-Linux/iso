@@ -92,6 +92,9 @@ class Build(unittest.TestCase):
         for p in ("raye-proton", "linux-firmware-qualcomm-misc", "linux-headers-generic-hwe-26.04"):
             self.assertRegex(BUILD, r"(?m)^LEFT_OUT=.*\b%s\b" % re.escape(p))
 
+    def test_the_firmware_stand_in_is_built_with_the_image(self):
+        self.assertRegex(BUILD, r'for dir in [^\n]*"\$here/packages/raye-firmware-pc"')
+
     def test_the_start_file_is_on_the_iso_once(self):
         self.assertIn("-wildcards -e 'boot/initrd.img-*'", BUILD)
         self.assertIn("--exclude='initrd.img-*'", BUILD)

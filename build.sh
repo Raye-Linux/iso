@@ -131,9 +131,11 @@ add_wine_debs() {
     echo "raye-wine added"
 }
 
-# raye-gaming depends on raye-proton, built from GE-Proton in its own
-# container (packages/raye-proton, hours and ~80 GB): like raye-wine, it is
-# made apart and dropped in PROTON_DEBS; the image refuses to go on without it.
+# raye-proton is built from GE-Proton in its own container
+# (packages/raye-proton, hours and ~80 GB): like raye-wine, it is made apart
+# and dropped in PROTON_DEBS. The image does not install it (LEFT_OUT), but
+# this folder is also what gets published: without it here, new installs
+# could not fetch it and the PCs that have it would lose its updates.
 add_proton_debs() {
     local debs=$1 deb found=0
     for deb in "$PROTON_DEBS"/raye-proton_*.deb; do
@@ -141,7 +143,7 @@ add_proton_debs() {
         cp "$deb" "$debs/"
         found=$((found + 1))
     done
-    [ "$found" -gt 0 ] || die "raye-proton is missing: raye-gaming needs it. Build it (packages/raye-proton) and pass the folder in PROTON_DEBS"
+    [ "$found" -gt 0 ] || die "raye-proton is missing: the archive needs it. Build it (packages/raye-proton) and pass the folder in PROTON_DEBS"
     echo "raye-proton added"
 }
 
@@ -272,12 +274,12 @@ build_packages() {
     # reproductions of the same command then passed, which left no way at all
     # to tell what had failed.
     #
-    # The output still must not pour into the build log: these two builds are
+    # The output still must not pour into the build log: these builds are
     # ~1500 lines of dh chatter that buried the ISO steps. So each goes to its
     # own file, and a FAILURE prints the tail of it -- a build that dies has
     # earned the right to be noisy.
     local name buildlog
-    for dir in "$here/packages/raye-base" "$src/update"; do
+    for dir in "$here/packages/raye-base" "$here/packages/raye-firmware-pc" "$src/update"; do
         cp -a "$dir" "$pkgsrc/"
         name=$(basename "$dir")
         buildlog=$WORK/$name.build.log

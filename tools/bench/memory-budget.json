@@ -2,20 +2,20 @@
   "version": "3.0.1",
   "ram": {
     "6144": {
-      "used_mib": 1141,
-      "held_mib": 610
+      "used_mib": 1123,
+      "held_mib": 593
     },
     "1024": {
-      "used_mib": 568,
-      "held_mib": 332
+      "used_mib": 586,
+      "held_mib": 348
     },
     "2048": {
-      "used_mib": 862,
-      "held_mib": 591
+      "used_mib": 877,
+      "held_mib": 596
     },
     "4096": {
-      "used_mib": 1040,
-      "held_mib": 610
+      "used_mib": 1009,
+      "held_mib": 590
     }
   }
 }

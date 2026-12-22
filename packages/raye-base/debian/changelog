@@ -1,4 +1,4 @@
-raye-base (1.0.49) resolute; urgency=medium
+raye-base (1.1.0~dev1) resolute; urgency=medium
 
   * Raye 4.0: raye-firmware, thermald, ModemManager (only with a modem),
     usbmuxd and the libcamera cameras are installed by default.
@@ -8,8 +8,14 @@ raye-base (1.0.49) resolute; urgency=medium
     window appears.
   * Notices, scripts, menu entries and admin prompts in the missing
     languages; the reason a game is refused follows the user's language.
+  * Raye Proton comes when Steam, Lutris or Heroic is installed, and stays
+    away once it is removed (raye-proton-on-demand).
+  * The start no longer waits a second for the graphics card on some PCs,
+    and waits less for the firewall.
+  * The drive watcher and the work area helper stay out of memory until
+    there is a network drive or an X11 program.
 
- -- techoraye <techoraye@users.noreply.github.com>  Tue, 22 Dec 2026 00:40:00 +0000
+ -- techoraye <techoraye@users.noreply.github.com>  Tue, 22 Dec 2026 12:50:00 +0000
 
 raye-base (1.0.48.1) resolute; urgency=medium
 

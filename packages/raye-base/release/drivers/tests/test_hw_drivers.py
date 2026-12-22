@@ -54,6 +54,16 @@ class PC:
         return [l for l in self.calls("apt-get") if " install " in l]
 
 
+def test_a_card_with_a_working_free_driver_is_left_alone(tmp_path):
+    """BCM4313 runs with brcmsmac: the closed driver is not installed for it"""
+    for n, dev in enumerate(("4313", "4727")):
+        (tmp_path / str(n)).mkdir()
+        pc = PC(tmp_path / str(n), devices=(f"pci:v000014E4d0000{dev}sv00001028sd00000010bc02sc80i00",))
+        assert pc.run("--needed").returncode == 1
+        assert pc.run().returncode == 0
+        assert pc.apt_installs() == []
+
+
 def test_script_is_valid_sh():
     assert subprocess.run(["sh", "-n", str(SCRIPT)]).returncode == 0
 

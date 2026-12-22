@@ -242,6 +242,8 @@ def started_units(result: Plan, package: str) -> list[str]:
     """System units of PACKAGE that debhelper may start as usual."""
     return sorted(os.path.basename(d) for _, d, p, o in result.copies
                   if p == package and "no-start" not in o
+                  # its own package looks after the unit ours replaces
+                  and "divert" not in o
                   and os.path.dirname(d) + "/" == SYSTEM_UNITS and d.endswith(UNIT_SUFFIXES))
 
 

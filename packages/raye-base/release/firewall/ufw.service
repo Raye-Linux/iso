@@ -1,0 +1,20 @@
+# ufw's own unit, started earlier: it waited for every disk of the PC to be
+# mounted, and the network and the sign-in screen waited for it. Its rules
+# are on the root file system, so it loads them while the disks come up.
+# The network still waits for it.
+[Unit]
+Description=Uncomplicated firewall
+Documentation=man:ufw(8)
+DefaultDependencies=no
+Before=network-pre.target
+Wants=network-pre.target
+After=systemd-remount-fs.service systemd-modules-load.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/ufw/ufw-init start quiet
+ExecStop=/usr/lib/ufw/ufw-init stop
+
+[Install]
+WantedBy=multi-user.target

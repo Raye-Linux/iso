@@ -229,6 +229,7 @@ raye-system  release/encryption/org.raye.encryption.policy  usr/share/polkit-1/a
 raye-system  release/firewall/raye-network-profile     usr/libexec/raye-network-profile
 raye-system  release/firewall/raye-firewall-setup      usr/libexec/raye-firewall-setup
 raye-system  release/firewall/before.init              usr/share/raye/firewall/before.init
+raye-system  release/firewall/ufw.service              usr/lib/systemd/system/ufw.service  divert
 raye-system  release/firewall/50-raye-network-profile  usr/lib/NetworkManager/dispatcher.d/50-raye-network-profile
 raye-system  release/network/90-raye-network.conf       usr/lib/sysctl.d/90-raye-network.conf
 raye-system  release/network/60-raye-wifi-privacy.conf  usr/lib/NetworkManager/conf.d/60-raye-wifi-privacy.conf

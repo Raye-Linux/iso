@@ -244,6 +244,17 @@ def test_started_units_are_the_other_system_units(tmp_path):
     assert rr.started_units(result, "two") == ["d.timer"]
 
 
+def test_a_unit_in_place_of_another_package_s_is_left_to_it(tmp_path):
+    # else an update of ours would restart that package's service
+    root = tree(tmp_path, "one release/ufw.service usr/lib/systemd/system/ufw.service divert\n")
+    write(root / "release/ufw.service")
+    result = make_plan(root)
+    assert result.errors == []
+    assert rr.diversions(result, "one") == ["/usr/lib/systemd/system/ufw.service"]
+    assert rr.started_units(result, "one") == []
+    assert rr.no_start(result, "one") == []
+
+
 def test_command_line_queries(tmp_path, capsys):
     root = tree(tmp_path, "one release/a usr/sbin/a divert\n")
     write(root / "release/a", mode=0o755)

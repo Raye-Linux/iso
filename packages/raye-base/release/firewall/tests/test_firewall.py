@@ -13,6 +13,7 @@ PROFILE = HERE / "raye-network-profile"
 SETUP = HERE / "raye-firewall-setup"
 HOOK = HERE / "before.init"
 DISPATCH = HERE / "50-raye-network-profile"
+UNIT = HERE / "ufw.service"
 
 # What nmcli answers, by its arguments. Each active connection is
 # "uuid:type:device" plus its fields and the addresses of its device.
@@ -235,6 +236,20 @@ class Dispatcher(unittest.TestCase):
             self.assertIn(action, text)
         self.assertNotIn("connectivity-change", text)
         self.assertTrue(os.access(DISPATCH, os.X_OK))
+
+    def test_firewall_is_up_before_the_network_and_waits_for_no_disk(self):
+        unit = {}
+        for line in UNIT.read_text().splitlines():
+            if "=" in line and not line.startswith("#"):
+                key, value = line.split("=", 1)
+                unit.setdefault(key, []).extend(value.split())
+        self.assertIn("network-pre.target", unit["Before"])
+        self.assertIn("network-pre.target", unit["Wants"])
+        self.assertEqual(unit["DefaultDependencies"], ["no"])
+        self.assertNotIn("local-fs.target", unit["After"] + unit["Wants"])
+        self.assertIn("systemd-remount-fs.service", unit["After"])
+        self.assertEqual(unit["ExecStart"], ["/usr/lib/ufw/ufw-init", "start", "quiet"])
+        self.assertEqual(unit["ExecStop"], ["/usr/lib/ufw/ufw-init", "stop"])
 
     def test_hook_never_fails_ufw(self):
         result = subprocess.run(["/bin/sh", str(HOOK), "start"], capture_output=True,

@@ -601,6 +601,12 @@ suite("iso/signing-env", "iso", ["bash", "tests/test_signing_env.sh"],
       "tests/test_signing_env.sh header: everything", count="shell", timeout=300)
 suite("iso/raye-kernel-in-image", "iso", ["bash", "tests/test_raye_kernel_in_image.sh"],
       "tests/test_raye_kernel_in_image.sh header: everything", count="shell", timeout=60)
+suite("iso/image-size", "iso", ["python3", "-B", "-m", "unittest", "-v", "tests.test_image_size"],
+      "tools/image-size: with an ISO, fails when the ISO or the installed "
+      "system grew more than 2 % without a reason in tools/image-size.json",
+      count="unittest", timeout=60)
+suite("iso/image-size-release", "iso", ["python3", "tools/image-size", "{iso}"],
+      "tools/image-size header: FILE.iso", needs=["iso"], timeout=60)
 suite("iso/kernel-pin", "iso", ["bash", "tests/test_kernel_pin.sh"],
       "tests/test_kernel_pin.sh header: --root DIR also checks the image",
       fuller=["image"], plus=[("image", ["--root", "{image}"], [])],

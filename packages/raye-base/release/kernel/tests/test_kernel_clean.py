@@ -225,6 +225,14 @@ class Case(unittest.TestCase):
         self.mod.main([])
         self.assertEqual(self.left(), sorted([K8, K9, K10, K11]))
 
+    def test_a_graphics_note_of_the_start_menu_keeps_nothing(self):
+        for rel in ("7.0.0-42-generic", "7.0.0-43-generic", K10, K11):
+            self.kernel(rel)
+        self.follow(K11)
+        self.grubenv = "raye_gfx_tried=7.0.0-42-generic\nsaved_entry=0\n"
+        self.mod.main([])
+        self.assertNotIn("7.0.0-42-generic", self.left())
+
     def test_nothing_goes_when_the_history_cannot_be_read(self):
         self.four()
         (self.root / "var/log/apt/history.log.1.gz").write_text("not gzip")

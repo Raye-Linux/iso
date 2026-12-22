@@ -163,7 +163,7 @@ def kept(installed, running, chosen, found):
             keep.update(r for r in installed if re.search(r"(^|[\s,|])linux-image-%s($|[\s,|(])" % re.escape(r), depends))
     keep.update(r for r in installed for n, (state, _) in found.items()
                 if state[:1] == "h" and n.endswith("-" + r))
-    menu = run(["grub-editenv", "list"])[1]
+    menu = "".join(re.findall(r"^(?:saved|prev_saved|next)_entry=.*$", run(["grub-editenv", "list"])[1], re.M))
     try:
         with open(path("/etc/default/grub"), encoding="utf-8", errors="replace") as f:
             menu += "".join(re.findall(r"^GRUB_DEFAULT=.*$", f.read(), re.M))

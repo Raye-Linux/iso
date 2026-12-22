@@ -14,6 +14,8 @@ raye-base (1.1.0~dev1) resolute; urgency=medium
     and waits less for the firewall.
   * The drive watcher and the work area helper stay out of memory until
     there is a network drive or an X11 program.
+  * Game watcher, energy saver and notices sleep until something happens;
+    low-memory check in Rust.
 
  -- techoraye <techoraye@users.noreply.github.com>  Tue, 22 Dec 2026 12:50:00 +0000
 

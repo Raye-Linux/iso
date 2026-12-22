@@ -32,6 +32,7 @@ sys.path.insert(0, libcalamares.job.working_path)
 sys.dont_write_bytecode = True
 
 import disk
+import lent
 import mirrors
 import rayefetch_core as core
 
@@ -423,6 +424,9 @@ def run():
     # without the mount the download would fill the live system's memory
     if not root or not os.path.ismount(root):
         return refusal(core.UNKNOWN, [f"not mounted: {root}"], system, "/")
+    if (libcalamares.job.configuration or {}).get("end"):
+        lent.take_back(root)
+        return None
     if disk.media_is_bad():
         return refusal(core.STICK, ["checksum"], system, root)
     # a second try finds the room already used by the first
@@ -432,6 +436,7 @@ def run():
     kernel = disk.KernelLog()
     try:
         fetch(root, system)
+        note("lent: " + " ".join(lent.lend(root, lent.programs())))
         written(root, kernel, names)
     except Stopped as why:
         for line in why.lines[-60:]:

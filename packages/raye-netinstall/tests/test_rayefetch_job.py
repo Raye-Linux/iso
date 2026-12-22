@@ -15,7 +15,7 @@ def job(monkeypatch, tmp_path):
     quiet = types.SimpleNamespace(debug=lambda t: None, warning=lambda t: None)
     fake = types.SimpleNamespace(
         utils=quiet, globalstorage=types.SimpleNamespace(value=lambda key: str(tmp_path)),
-        job=types.SimpleNamespace(working_path=str(HERE), setprogress=lambda share: None))
+        job=types.SimpleNamespace(working_path=str(HERE), configuration={}, setprogress=lambda share: None))
     monkeypatch.setitem(sys.modules, "libcalamares", fake)
     spec = importlib.util.spec_from_file_location("rayefetch_main", HERE / "main.py")
     made = importlib.util.module_from_spec(spec)
@@ -28,6 +28,9 @@ def job(monkeypatch, tmp_path):
     monkeypatch.setattr(made.disk, "target_names", lambda root: {"sda2", "sda"})
     monkeypatch.setattr(made.disk, "flush", lambda root: [])
     monkeypatch.setattr(made, "fetch", lambda root, system: None)
+    monkeypatch.setattr(made.lent, "KEPT", str(tmp_path / "lent"))
+    monkeypatch.setattr(made.lent, "programs", lambda: [])
+    monkeypatch.setattr(made.lent, "lend", lambda root, names: [])
     return made
 
 

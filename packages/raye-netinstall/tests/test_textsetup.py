@@ -52,7 +52,7 @@ def lib(tmp_path):
 def test_only_the_copy_and_the_placeholder_differ_from_the_normal_install(settings, copy):
     steps, _ = sequence.read(settings(copy))
     net = sequence.for_net(steps)
-    assert net == ["rayedisk", "mount", "rayefetch", "machineid", "shellprocess@a", "umount"]
+    assert net == ["rayedisk", "mount", "rayefetch", "machineid", "shellprocess@a", sequence.END, "umount"]
 
 
 def test_the_window_gets_the_same_steps_and_keeps_its_pages(settings):
@@ -70,6 +70,14 @@ def test_only_the_languages_are_left_in_the_package_step(settings):
     path.write_text("backend: apt\noperations:\n  - remove: [casper]\n  - try_install: [hunspell-fr]\n")
     sequence.rewrite(folder)
     assert yaml.safe_load(path.read_text()) == {"backend": "apt", "operations": [{"try_install": ["hunspell-fr"]}]}
+
+
+def test_the_last_own_step_comes_before_the_packages_and_knows_it_is_the_end(settings):
+    assert sequence.for_net(["unpackfs", "packages", "umount"]) == ["rayefetch", sequence.END, "packages", "umount"]
+    folder = settings()
+    sequence.rewrite(folder)
+    _, files = sequence.read(folder)
+    assert sequence.settings_of(sequence.END, files, folder) == {"end": True}
 
 
 def test_a_setup_without_a_copy_step_is_refused(settings):

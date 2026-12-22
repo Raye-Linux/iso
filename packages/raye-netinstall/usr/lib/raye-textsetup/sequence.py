@@ -16,12 +16,19 @@ FETCHED = {"rayecopy": "rayefetch", "unpackfs": "rayefetch"}
 DROPPED = ("shellprocess@raye_initrd",)
 # steps that set up a desktop which is not there
 DESKTOP_ONLY = ("displaymanager", "rayedesktop", "shellprocess@raye_drivers")
+# takes Setup's own programs off the new disk, where the normal install
+# removes the live packages
+END = "rayefetch@raye_net_end"
 SETTINGS = "/etc/calamares"
 FOLDERS = ("/usr/lib/calamares/modules", "/usr/lib/x86_64-linux-gnu/calamares/modules")
 
 
 def for_net(steps):
-    return [FETCHED.get(step, step) for step in steps if step not in DROPPED]
+    made = [FETCHED.get(step, step) for step in steps if step not in DROPPED + (END,)]
+    if not made:
+        return made
+    at = made.index("packages") if "packages" in made else len(made) - (made[-1] == "umount")
+    return made[:at] + [END] + made[at:]
 
 
 def _load(path):
@@ -46,8 +53,12 @@ def rewrite(settings=SETTINGS):
             part["exec"] = for_net(part["exec"])
     if not any("rayefetch" in part.get("exec", []) for part in whole["sequence"]):
         raise ValueError("this Setup has no copy step to replace")
-    with open(path, "w", encoding="utf-8") as f:
-        yaml.safe_dump(whole, f, sort_keys=False)
+    name, tag = END.split("@")
+    whole["instances"] = [i for i in whole.get("instances", []) if i["id"] != tag] + [
+        {"id": tag, "module": name, "config": tag + ".conf"}]
+    for to, what in ((path, whole), (os.path.join(settings, "modules", tag + ".conf"), {"end": True})):
+        with open(to, "w", encoding="utf-8") as f:
+            yaml.safe_dump(what, f, sort_keys=False)
     keep_nothing_to_remove(settings)
 
 

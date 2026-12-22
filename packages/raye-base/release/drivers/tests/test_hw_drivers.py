@@ -167,6 +167,32 @@ def test_an_archive_that_fails_falls_back_to_the_files(tmp_path):
     assert not (pc.state / "hw-drivers-tried").exists()
 
 
+def test_a_busy_package_manager_is_waited_for(tmp_path):
+    """raye-drivers or apt's daily run can hold the lock at the same start"""
+    pc = PC(tmp_path)
+    assert pc.run().returncode == 0
+    assert "DPkg::Lock::Timeout=600" in pc.apt_installs()[0]
+    (tmp_path / "off").mkdir()
+    pc = PC(tmp_path / "off")
+    offline(pc)
+    assert pc.run().returncode == 0
+    assert "DPkg::Lock::Timeout=600" in pc.apt_installs()[0]
+
+
+def test_the_v3_kernel_gets_its_own_build_too(tmp_path):
+    v3 = "7.3.8-r1v3-raye"
+    pc = PC(tmp_path)
+    assert pc.run(release=v3).returncode == 0
+    assert [i.rsplit(" ", 1)[1] for i in pc.apt_installs()] == [
+        "linux-modules-broadcom-wl-raye", "raye-kernel-v3-modules-broadcom-wl"]
+    assert pc.calls("modprobe") == ["modprobe wl"] * 2
+    # the driver of the other kernel alone is not enough
+    (tmp_path / "half").mkdir()
+    pc = PC(tmp_path / "half", installed="linux-modules-broadcom-wl-raye\n")
+    assert pc.run("--needed", release=v3).returncode == 0
+    assert pc.run("--needed").returncode == 1
+
+
 def test_files_for_another_kernel_wait_for_the_network(tmp_path):
     pc = PC(tmp_path)
     offline(pc, release="7.3.10-r1-raye")

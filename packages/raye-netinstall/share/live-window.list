@@ -10,9 +10,9 @@ libgl1-mesa-dri
 libkf6config-bin
 fonts-inter
 dbus-user-session
-kde-style-breeze
-kf6-breeze-icon-theme
-breeze-cursor-theme
+raye-style
+qml6-module-org-kde-desktop
+raye-cursor-theme
 at-spi2-core
 # lets the window keep the PC awake
 polkitd

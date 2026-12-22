@@ -3,3 +3,5 @@ plasma-nm
 x11-xserver-utils
 # kwin doesn't start without it; its package brings 40 MB of wallpapers
 plasma-integration
+# Raye's colours, for the same lists and buttons as on the normal ISO
+raye-theme

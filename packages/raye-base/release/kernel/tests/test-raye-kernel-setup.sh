@@ -67,7 +67,6 @@ echo "apt-get $*" >> "$CALLS"
 for a in "$@"; do
     if [ "$a" = -s ]; then
         for b in "$@"; do case $b in -*|purge|install) ;; *) echo "Purg $b [1]" ;; esac; done
-        [ -e "$CTL/sim-extra" ] && echo "Remv $(cat "$CTL/sim-extra") [1]"
         exit 0
     fi
     if [ "$a" = --print-uris ]; then
@@ -909,7 +908,7 @@ if command -v xmllint >/dev/null 2>&1; then
 fi
 teardown
 
-# ======================================================= V1: Ubuntu's kernel goes
+# =========================================================== Ubuntu's kernel
 ubuntu_installed() {
     printf 'ii  linux-generic-hwe-26.04\nii  linux-image-%s\nii  linux-modules-%s\nii  linux-headers-generic-hwe-26.04\n' \
         "$ubuntu" "$ubuntu" > "$CTL/dpkg-installed"
@@ -918,61 +917,19 @@ raye_is_a_package() {
     mkdir -p "$R/var/lib/dpkg/info"; : > "$R/var/lib/dpkg/info/linux-image-$raye.list"
 }
 
-setup "finish: kept, Ubuntu's kernel removed"
+setup "finish: kept, Ubuntu's kernel stays as the way back"
 kernel_installed; raye_is_a_package; ubuntu_installed
 : > "$CTL/enrolled"
 echo "$raye" > "$CTL/uname"
 mkdir -p "$R/var/lib/raye-kernel"; : > "$(state trial)"
 add_tpm_disk vda3 yes
 run finish
-check '! called "apt-get purge"' "the start does not wait for the removal"
 check '[ $rc = 0 ] && out_is "Raye kernel kept"' "kept, one line"
-check 'called "raye-tpm bind-next --kernel ubuntu"' "Ubuntu's kernel is the fallback until then"
-: > "$CALLS"; run retire
-check 'called "apt-get purge -y -q linux-generic-hwe-26.04 linux-image-$ubuntu linux-modules-$ubuntu linux-headers-generic-hwe-26.04"' "Ubuntu's kernel packages purged"
-check '! called "raye-tpm bind-next --kernel ubuntu"' "no binding kept for a kernel that is gone"
+check '! called "apt-get"' "no package removed, now or at the next start"
 check 'called "grub-set-default 0"' "the newest Raye kernel is the default"
-check 'quiet_output' "quiet"
-run retire
-check '[ "$(grep -c "apt-get purge" "$CALLS")" = 1 ]' "done once"
-teardown
-
-# Secure Boot off when the Raye kernel was kept, and the key not in the MOK: turning
-# Secure Boot on later would end in "bad shim lock signature" with no signed kernel
-# left to start. Ubuntu's kernel stays until the key is in.
-setup "finish: kept with Secure Boot off and the key not enrolled, Ubuntu's kernel stays"
-kernel_installed; raye_is_a_package; ubuntu_installed
-rm -f "$CTL/sb"
-echo "$raye" > "$CTL/uname"
-mkdir -p "$R/var/lib/raye-kernel"; : > "$(state trial)"
+check 'called "raye-tpm bind-next --kernel ubuntu"' "Ubuntu's kernel opens the disk too"
 run finish
-check '[ $rc = 0 ] && grep -q "Raye kernel kept" "$T/out"' "still kept"
-run retire
-: > "$CTL/enrolled"; run retire
-check '! called "apt-get purge"' "Ubuntu's kernel is not removed while its key could be missing"
-check 'called "raye-tpm bind-next --kernel ubuntu"' "Ubuntu's kernel keeps its binding as the fallback"
-teardown
-
-setup "finish: kept, but Ubuntu's kernel cannot be removed"
-kernel_installed; raye_is_a_package; ubuntu_installed
-: > "$CTL/enrolled"
-echo "$raye" > "$CTL/uname"
-mkdir -p "$R/var/lib/raye-kernel"; : > "$(state trial)"
-: > "$CTL/apt-fails"
-run finish
-check '[ $rc = 0 ] && grep -q "Raye kernel kept" "$T/out"' "still kept"
-check 'called "raye-tpm bind-next --kernel ubuntu"' "Ubuntu's kernel stays the fallback, with its binding"
-run retire
-rm "$CTL/apt-fails"; : > "$CALLS"; run retire
-check 'called "apt-get purge"' "tried again at the next start"
-teardown
-
-setup "retire: nothing without a finished trial"
-kernel_installed; raye_is_a_package; ubuntu_installed
-: > "$CTL/enrolled"
-echo "$raye" > "$CTL/uname"
-run retire
-check '[ $rc = 0 ] && ! called "apt-get purge"' "an Ubuntu kernel put back later is a person's own"
+check '! called "apt-get"' "not at the next start either"
 teardown
 
 setup "finish: the trial failed, Ubuntu's kernel stays"
@@ -1178,35 +1135,6 @@ run enroll
 check '[ $rc = 0 ] && [ -e "$(state trial)" ]' "trial set"
 check 'called "grub-set-default gnulinux-advanced-$uuid>gnulinux-$old-advanced-$uuid"' "the running kernel stays the default"
 check 'called "grub-reboot gnulinux-advanced-$uuid>gnulinux-$raye-advanced-$uuid"' "one trial boot of the new one"
-teardown
-
-setup "finish: Ubuntu's own extra kernel modules go with it"
-# measured in VM 130 (Beta 2 install): apt also removes
-# linux-main-modules-zfs-7.0.0-44-generic and the v4l2loopback one. They
-# are pieces of Ubuntu's kernel, not something else: the purge goes on.
-kernel_installed; raye_is_a_package; ubuntu_installed
-: > "$CTL/enrolled"
-echo "$raye" > "$CTL/uname"
-mkdir -p "$R/var/lib/raye-kernel"; : > "$(state trial)"
-echo linux-main-modules-zfs-$ubuntu > "$CTL/sim-extra"
-run finish
-: > "$CALLS"; run retire
-check 'grep -q "^apt-get purge -y -q " "$CALLS"' "Ubuntu's kernel purged"
-check '! called "raye-tpm bind-next --kernel ubuntu"' "no binding kept for a kernel that is gone"
-teardown
-
-setup "finish: Ubuntu's kernel stays when removing it would take more"
-kernel_installed; raye_is_a_package; ubuntu_installed
-: > "$CTL/enrolled"
-echo "$raye" > "$CTL/uname"
-mkdir -p "$R/var/lib/raye-kernel"; : > "$(state trial)"
-echo nvidia-driver-580-open > "$CTL/sim-extra"
-run finish
-check '[ $rc = 0 ] && grep -q "Raye kernel kept" "$T/out"' "still kept"
-run retire
-check '! grep -q "^apt-get purge -y" "$CALLS"' "nothing purged when apt would also remove the NVIDIA driver"
-check 'grep -q "nvidia-driver-580-open" "$(logfile)"' "the log names what would have gone"
-check 'called "raye-tpm bind-next --kernel ubuntu"' "Ubuntu's kernel stays the fallback"
 teardown
 
 setup "finish offline: the Beta's older kernel next to the V1 one is left out"

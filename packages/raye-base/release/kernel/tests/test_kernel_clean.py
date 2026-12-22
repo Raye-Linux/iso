@@ -64,7 +64,7 @@ class Case(unittest.TestCase):
             return (0 if key(cmd[2]) > key(cmd[4]) else 1), ""
         if cmd[0] == "grub-editenv":
             return 0, self.grubenv
-        if cmd[0] == "apt-mark" or cmd[-1] == "retire":
+        if cmd[0] == "apt-mark":
             return 0, ""
         names = cmd[cmd.index("purge") + 1:]
         gone = set(names) | {d for n in names for d in self.drags.get(n, ())}
@@ -350,21 +350,6 @@ class Case(unittest.TestCase):
         (self.root / "run/user/1000").rename(self.root / "run/user/119")
         self.assertEqual(self.mod.main([]), self.mod.LATER)
         self.assertEqual((self.root / "var/lib/raye-kernel/started").read_text().split(), [K10])
-
-    def test_ubuntus_kernel_goes_after_a_good_start_only(self):
-        retire = [str(self.root) + "/usr/libexec/raye-kernel-setup", "retire"]
-        self.four()
-        self.mod.main([])
-        self.assertNotIn(retire, self.calls)
-        (self.root / "var/lib/raye-kernel/retire").write_text("")
-        self.mod.main(["--before-install"])
-        self.assertNotIn(retire, self.calls)
-        (self.root / "run/user/1000").rename(self.root / "run/user/119")
-        self.mod.main([])
-        self.assertNotIn(retire, self.calls)
-        (self.root / "run/user/119").rename(self.root / "run/user/1000")
-        self.mod.main([])
-        self.assertIn(retire, self.calls)
 
     def test_before_an_install_nothing_is_written_down(self):
         self.four()

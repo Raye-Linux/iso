@@ -28,12 +28,10 @@
 #                               kernel and try it for one boot; after
 #                               that boot, keep it or fall back
 #                               (raye-kernel-finish.service)
-#   raye-kernel-setup retire    once the kept Raye kernel had a good start:
-#                               remove Ubuntu's (raye-kernel-clean)
 #   raye-kernel-setup rebind    disk password on stdin: let the TPM open
 #                               the disk again with the running kernel
 #   raye-kernel-setup remove    back to Ubuntu's kernel only (installs it
-#                               again first if it was retired)
+#                               again first if it is missing)
 #   raye-kernel-setup switch-due
 #                               yes (exit 0) when this computer has not
 #                               switched to the current Raye kernel yet
@@ -43,12 +41,11 @@
 #                               boot is the next one. Raye Update and the
 #                               installer ask it before running enroll
 #
-# Once the kept Raye kernel has had a good start, Ubuntu's kernel is
-# removed in the background (V1: Raye runs its own kernel only). Every Raye kernel build has
-# a release of its own, so apt keeps the previous Raye kernel to fall
-# back to. On a PC with NVIDIA's driver this happens only when the Raye
-# kernel's own NVIDIA modules for that driver exist; otherwise nothing
-# changes and the status says nvidia.
+# Ubuntu's newest kernel always stays as the way back; raye-kernel-clean
+# removes its older versions and old Raye kernels. On a PC with NVIDIA's
+# driver the switch happens only when the Raye kernel's own NVIDIA modules
+# for that driver exist; otherwise nothing changes and the status says
+# nvidia.
 #
 # Outside Setup the kernel is installed only after the key is enrolled. It becomes the
 # default only after it has really started once: GRUB tries it for one
@@ -70,7 +67,6 @@ pending=$state/pending
 key_pending=$state/key-pending
 trial=$state/trial
 failed=$state/failed
-retire=$state/retire               # Ubuntu's kernel is still to be removed
 ready=$state/ready         # preinstall put the kernel in
 halfway=$state/preinstalling   # preinstall started and has not ended
 keep_dir=$state/keys
@@ -459,58 +455,7 @@ tpm_needs_password() {
 }
 
 # ------------------------------------------------------ Ubuntu's kernel
-# Ubuntu's kernel packages installed here: the metapackages, every
-# version's image, modules and headers, and the NVIDIA modules Ubuntu
-# built for them
-ubuntu_kernel_pkgs() {
-    dpkg-query -W -f='${db:Status-Abbrev} ${Package}\n' 'linux-generic*' \
-        'linux-image-*generic*' 'linux-headers-*generic*' 'linux-modules-*generic*' \
-        'linux-tools-*generic*' 'linux-objects-nvidia-*generic*' \
-        'linux-signatures-nvidia-*generic*' 2>/dev/null |
-        awk '$1 ~ /^[ih]i/ { print $2 }'
-}
-
-# after the Raye kernel was kept: Ubuntu's kernel goes. Only from the Raye
-# kernel, and only when that kernel's own package is installed (it is
-# what boots next); a failure leaves everything as it was. 1: it stays;
-# 2: apt could not, try again.
-retire_ubuntu() {
-    case "$(uname -r)" in *-raye) ;; *) return 1 ;; esac
-    # without the key in the MOK, Secure Boot turned on later would refuse
-    # the Raye kernel ("bad shim lock signature"): Ubuntu's signed kernel
-    # stays as the one that still starts
-    enrolled || {
-        note "the Raye key is not enrolled: Ubuntu's kernel stays"
-        return 1
-    }
-    [ -e "$R/var/lib/dpkg/info/linux-image-$(uname -r).list" ] || {
-        note "the running kernel is not a package: Ubuntu's kernel stays"
-        return 1
-    }
-    pkgs=$(ubuntu_kernel_pkgs)
-    [ -n "$pkgs" ] || return 0
-    # only these: a purge that would take anything else along (NVIDIA's
-    # driver, when nothing else stands in for Ubuntu's modules) is not done
-    # shellcheck disable=SC2086  # one package per word
-    # (pieces of Ubuntu's kernel itself, like linux-main-modules-zfs-*-generic,
-    # are not "anything else")
-    more=$(apt-get -s purge $pkgs 2>&3 | awk '/^(Purg|Remv) / { print $2 }' |
-        grep -vxF "$(printf '%s\n' $pkgs)" | grep -v '^linux-.*generic')
-    if [ -n "$more" ]; then
-        note "removing Ubuntu's kernel would also remove: $(echo $more)"
-        warn "Ubuntu's kernel stays: removing it would take other packages along"
-        return 1
-    fi
-    # shellcheck disable=SC2086  # one package per word
-    if quietly env DEBIAN_FRONTEND=noninteractive apt-get purge -y -q $pkgs; then
-        note "Ubuntu's kernel removed: $(echo $pkgs)"
-        return 0
-    fi
-    warn "could not remove Ubuntu's kernel: it stays as the fallback"
-    return 2
-}
-
-# remove: Ubuntu's kernel back first, when it was retired
+# remove: Ubuntu's kernel back first, on a PC where Raye 3.0 or older removed it
 ubuntu_kernel_back() {
     [ -n "$(ls "$R"/boot/vmlinuz-*-generic 2>/dev/null)" ] && return 0
     quietly env DEBIAN_FRONTEND=noninteractive apt-get install -y -q linux-generic-hwe-26.04
@@ -741,12 +686,11 @@ finish)
             # the menu opens on it rather than inside "Advanced options"
             default_to_running
             rebind_tpm
-            # Ubuntu's kernel is the fallback until this one had a good
-            # start; the bindings no kernel uses any more go, it keeps one
+            # the bindings no kernel uses any more go; Ubuntu's kernel is
+            # the fallback and keeps one
             # (raye-tpm does nothing when it already has it)
             tpm prune
             tpm bind-next --kernel ubuntu
-            : > "$retire"
             say "Raye kernel kept"
             ;;
         *)
@@ -778,18 +722,6 @@ finish)
         rm -f "$pending"
     fi
     ;;
-retire)
-    root_only retire
-    [ -e "$retire" ] || exit 0
-    retire_ubuntu
-    case $? in
-    0) # only Raye kernels left (GRUB is rewritten by the purge)
-       default_to_running
-       tpm prune ;;
-    2) exit 1 ;;
-    esac
-    rm -f "$retire"
-    ;;
 remove)
     root_only remove
     # never remove the last kernel: Ubuntu's comes back first
@@ -802,7 +734,7 @@ remove)
     *-raye) tpm bind-next --kernel ubuntu ;;
     esac
     forget_tpm_keys
-    rm -f "$pending" "$trial" "$failed" "$retire" "$ready" "$halfway" "$grubcfg"
+    rm -f "$pending" "$trial" "$failed" "$ready" "$halfway" "$grubcfg"
     if ! quietly env DEBIAN_FRONTEND=noninteractive \
         apt-get purge -y -q 'linux-image-*-raye' 'linux-headers-*-raye'; then
         warn "could not remove the Raye kernel"
@@ -811,7 +743,7 @@ remove)
     quietly update-grub
     ;;
 *)
-    echo "usage: raye-kernel-setup status|tpm-status|switch-due|preinstall|enroll|enroll-key|finish|retire|rebind|remove" >&2
+    echo "usage: raye-kernel-setup status|tpm-status|switch-due|preinstall|enroll|enroll-key|finish|rebind|remove" >&2
     exit 2
     ;;
 esac

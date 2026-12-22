@@ -1,0 +1,8 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: raye-dotnet-desktop
+Source: https://github.com/Raye-Linux/iso
+
+Files: *
+Copyright: Raye Linux contributors
+License: GPL-3.0-or-later
+ On Debian systems, the full text is in /usr/share/common-licenses/GPL-3.

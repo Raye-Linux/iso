@@ -1,0 +1,15 @@
+# What the install steps use, for both ways
+mmdebstrap
+rsync
+cryptsetup
+keyutils
+btrfs-progs
+dosfstools
+e2fsprogs
+exfatprogs
+fdisk
+ntfs-3g
+os-prober
+efibootmgr
+mokutil
+python3-yaml

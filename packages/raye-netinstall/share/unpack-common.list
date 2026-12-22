@@ -1,0 +1,4 @@
+# Only the files of these: their packages would bring the whole desktop.
+# calamares-settings-raye is Raye Setup itself: pages, steps, pictures.
+calamares-settings-raye
+calamares

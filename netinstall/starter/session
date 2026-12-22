@@ -1,0 +1,13 @@
+#!/bin/bash
+# The first console: the starter in the way chosen in the start menu. The
+# other consoles (Alt+F2...) have a shell.
+cd /root || exit 1
+export HOME=/root TERM=linux LANG=C.UTF-8
+setterm --blank 0 --powersave off 2>/dev/null
+dmesg -n 1
+# systemd stops writing its own lines here
+kill -s RTMIN+21 1
+printf '\033c'
+way=window
+grep -qw raye.text /proc/cmdline && way=text
+exec /usr/share/raye/net-start/main.py "$way"

@@ -1,0 +1,29 @@
+# The smallest system that shows Raye Setup's window
+calamares
+qml6-module-org-raye-setup
+qml6-module-qtquick
+qml6-module-qtquick-effects
+qml6-module-qtquick-shapes
+kwin-wayland
+xwayland
+libgl1-mesa-dri
+libkf6config-bin
+fonts-inter
+dbus-user-session
+kde-style-breeze
+kf6-breeze-icon-theme
+breeze-cursor-theme
+at-spi2-core
+# lets the window keep the PC awake
+polkitd
+# the language chosen, as programs know it
+locales
+# for the parts of plasma-nm, plasma-integration and x11-xserver-utils in unpack-window.list
+libkf6statusnotifieritem6
+libxcursor1
+libkf6networkmanagerqt6
+libkf6modemmanagerqt6
+libqcoro6dbus0t64
+libqca-qt6-2
+libnm0
+libxmuu1

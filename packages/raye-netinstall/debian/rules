@@ -1,0 +1,28 @@
+#!/usr/bin/make -f
+#
+# The package list is the normal ISO's own: config/live.list and build.sh of
+# the tree this is built in. Build it from the branch whose ISO is on Stable
+# (ISO_TREE names another tree).
+export PYTHONDONTWRITEBYTECODE = 1
+ISO_TREE ?= $(CURDIR)/../..
+ROOT = debian/raye-netinstall
+SHARE = $(ROOT)/usr/share/raye/netinstall
+
+%:
+	dh $@
+
+override_dh_auto_test:
+ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
+	python3 -m pytest -q -p no:cacheprovider tests
+endif
+
+override_dh_auto_install:
+	install -d $(SHARE)
+	cp -a usr $(ROOT)/
+	find $(ROOT) -name __pycache__ -prune -exec rm -r {} +
+	install -m 0644 share/* $(SHARE)/
+	python3 debian/lists.py $(ISO_TREE) $(SHARE)
+	install -m 0644 $(ISO_TREE)/config/ubuntu.sources $(SHARE)/
+
+# started by the net install itself, never by the package
+override_dh_installsystemd:

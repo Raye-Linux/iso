@@ -1,0 +1,14 @@
+#!/bin/bash
+# The command line way: asks and installs; after a stop it leaves a shell to
+# look around, and "exit" goes back to the first screens.
+/usr/sbin/raye-setup-text
+case $? in
+0) read -r _; systemctl reboot; sleep 60 ;;
+*)
+    echo
+    echo "raye-setup-text   start again      cat /root/.cache/calamares/session.log   what happened"
+    echo "systemctl reboot  restart the PC"
+    /bin/bash -l
+    exit 1
+    ;;
+esac

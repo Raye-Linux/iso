@@ -1,0 +1,20 @@
+# Used while the ISO is made, not in it
+xorriso
+mtools
+dosfstools
+squashfs-tools
+zstd
+kmod
+python3
+initramfs-tools-core
+grub-common
+grub-pc-bin
+grub-efi-amd64-signed
+shim-signed
+linux-firmware-intel-wireless
+linux-firmware-qualcomm-wireless
+linux-firmware-mediatek
+linux-firmware-broadcom-wireless
+linux-firmware-marvell-wireless
+linux-firmware-realtek
+linux-firmware-misc

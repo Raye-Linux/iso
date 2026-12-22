@@ -1,0 +1,16 @@
+Source: raye-netinstall
+Section: admin
+Priority: optional
+Maintainer: techoraye <190692880+techoraye@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13), python3, python3-pytest, python3-yaml
+Standards-Version: 4.7.0
+Rules-Requires-Root: no
+Vcs-Git: https://github.com/Raye-Linux/iso.git
+
+Package: raye-netinstall
+Architecture: all
+Depends: ${misc:Depends}, python3, python3-yaml, curl, whiptail
+Description: Raye Linux Net Install
+ Installed in memory by the Net Install ISO, never on a PC: it downloads
+ the newest Raye Setup, opens it, and installs Raye from the Internet with
+ the package list of the normal ISO.

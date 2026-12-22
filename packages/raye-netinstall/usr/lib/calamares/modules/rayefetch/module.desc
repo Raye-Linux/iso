@@ -1,0 +1,7 @@
+---
+type:       "job"
+name:       "rayefetch"
+interface:  "python"
+script:     "main.py"
+requiredModules: [ mount ]
+weight:     60

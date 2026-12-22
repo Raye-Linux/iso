@@ -1,0 +1,255 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""raye-netinstall window|text: started by the net install's first screens.
+
+Fetches the newest signed Raye Setup and what it needs into the live system's
+memory, then opens it. No disk of the PC is written here. Exit 0: installed;
+10: back to the network screen; anything else: start over."""
+import json
+import os
+import pathlib
+import re
+import shutil
+import subprocess
+import sys
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, "/usr/lib/raye-textsetup")
+sys.path.insert(0, "/usr/lib/calamares/modules/rayefetch")
+
+import answers  # noqa: E402
+import sequence  # noqa: E402
+import standin  # noqa: E402
+
+# the first screens this package works with (/usr/share/raye/net-start/number)
+STARTERS = (1,)
+STARTER = "/usr/share/raye/net-start/number"
+HERE = "/usr/share/raye/netinstall"
+LOG = "/var/log/raye-netinstall.log"
+WORK = "/run/raye-net"
+ARCHIVES = "/var/cache/apt/archives"
+# apt's own part of these packages: sources, mirrors, keys, pins
+APT_FROM = ("raye-archive-keyring", "raye-release", "raye-system")
+APT_PARTS = re.compile(r"\./(etc/apt/(sources\.list\.d/(raye|mozilla)\.sources|mirrors/.+|preferences\.d/raye-pins\.pref)"
+                       r"|usr/share/keyrings/.+|usr/libexec/raye-ubuntu-mirrors)$")
+APT = ("apt-get", "-q", "-y", "-o", "APT::Install-Recommends=false", "-o", "Acquire::Languages=none",
+       "-o", "Acquire::GzipIndexes=true", "-o", "Acquire::Retries=3", "-o", "Acquire::http::Timeout=20",
+       "-o", "Acquire::https::Timeout=20", "-o", "Dpkg::Options::=--force-confold",
+       "-o", "Dpkg::Options::=--force-unsafe-io")
+WORDS = {
+    "en": ("Downloading Raye Setup", "Getting Raye Setup ready", "This Net Install is too old for today's Raye. "
+           "Get the new one at rayelinux.com/download, then start from it.", "This PC needs more memory for Raye Setup: "
+           "choose the command line in the start menu.", "Raye Setup couldn't be downloaded", "Press Enter to go on"),
+    "fr": ("Téléchargement de Raye Setup", "Préparation de Raye Setup", "Ce Net Install est trop ancien pour le Raye "
+           "d'aujourd'hui. Prenez le nouveau sur rayelinux.com/download et démarrez avec lui.", "Ce PC n'a pas assez de "
+           "mémoire pour Raye Setup\u00a0: choisissez la ligne de commande au démarrage.",
+           "Raye Setup n'a pas pu être téléchargé", "Appuyez sur Entrée pour continuer"),
+    "es": ("Descargando Raye Setup", "Preparando Raye Setup", "Este Net Install es demasiado antiguo para el Raye de hoy. "
+           "Descargue el nuevo en rayelinux.com/download y arranque con él.", "Este PC necesita más memoria para Raye Setup: "
+           "elija la línea de comandos en el menú de inicio.", "No se pudo descargar Raye Setup", "Pulse Intro para seguir"),
+    "de": ("Raye Setup wird geladen", "Raye Setup wird vorbereitet", "Dieses Net Install ist zu alt für das heutige Raye. "
+           "Laden Sie das neue von rayelinux.com/download und starten Sie damit.", "Dieser PC braucht mehr Arbeitsspeicher "
+           "für Raye Setup: Wählen Sie im Startmenü die Befehlszeile.", "Raye Setup konnte nicht geladen werden",
+           "Weiter mit der Eingabetaste"),
+    "pt_BR": ("Baixando o Raye Setup", "Preparando o Raye Setup", "Este Net Install é antigo demais para o Raye de hoje. "
+              "Baixe o novo em rayelinux.com/download e inicie por ele.", "Este PC precisa de mais memória para o Raye Setup: "
+              "escolha a linha de comando no menu inicial.", "Não foi possível baixar o Raye Setup", "Pressione Enter para continuar"),
+    "it": ("Scaricamento di Raye Setup", "Preparazione di Raye Setup", "Questo Net Install è troppo vecchio per il Raye di oggi. "
+           "Scarica quello nuovo da rayelinux.com/download e avvialo.", "Questo PC ha bisogno di più memoria per Raye Setup: "
+           "scegli la riga di comando nel menu iniziale.", "Non è stato possibile scaricare Raye Setup", "Premi Invio per continuare"),
+    "hu": ("A Raye Setup letöltése", "A Raye Setup előkészítése", "Ez a Net Install túl régi a mai Raye-hez. "
+           "Töltse le az újat: rayelinux.com/download, és indítsa arról.", "Ennek a gépnek több memória kell a Raye Setuphoz: "
+           "válassza a parancssort az indítómenüben.", "A Raye Setup letöltése nem sikerült", "A folytatáshoz nyomjon Entert"),
+    "uk": ("Завантаження Raye Setup", "Підготовка Raye Setup", "Цей Net Install застарий для сьогоднішнього Raye. "
+           "Візьміть новий на rayelinux.com/download і запустіть з нього.", "Цьому ПК бракує пам'яті для Raye Setup: "
+           "виберіть командний рядок у меню запуску.", "Не вдалося завантажити Raye Setup", "Натисніть Enter, щоб продовжити"),
+    "ru": ("Загрузка Raye Setup", "Подготовка Raye Setup", "Этот Net Install слишком стар для сегодняшнего Raye. "
+           "Возьмите новый на rayelinux.com/download и запустите с него.", "Этому ПК не хватает памяти для Raye Setup: "
+           "выберите командную строку в меню запуска.", "Не удалось загрузить Raye Setup", "Нажмите Enter, чтобы продолжить"),
+}
+LOADING, READY, TOO_OLD, MEMORY, FAILED, GO_ON = range(6)
+
+
+class Bar:
+    """One line that moves: megabytes while it downloads, then percents."""
+
+    def __init__(self, words):
+        self.words, self.total, self.log = words, 0, open(LOG, "a", encoding="utf-8", buffering=1)
+        self.shown = ""
+
+    def say(self, text):
+        self.log.write(str(text) + "\n")
+
+    def __call__(self, share):
+        share = min(max(share, 0), 1)
+        filled = int(share * 40)
+        if self.total:
+            said = f"{share * self.total / 1e6:.0f} / {self.total / 1e6:.0f} MB"
+        else:
+            said = f"{share * 100:.0f} %"
+        text = f"\r  [{'#' * filled}{'.' * (40 - filled)}]  {said}   "
+        if text != self.shown:
+            self.shown = text
+            print(text, end="", flush=True)
+
+    def title(self, at, total=0):
+        self.total, self.shown = total, ""
+        print(f"\n\n  {self.words[at]}\n", flush=True)
+
+
+def names(file):
+    with open(os.path.join(HERE, file), encoding="utf-8") as f:
+        return [line.split("#")[0].strip() for line in f if line.split("#")[0].strip()]
+
+
+def starter_fits(path=STARTER):
+    try:
+        with open(path, encoding="ascii") as f:
+            return int(f.read()) in STARTERS
+    except (OSError, ValueError):
+        return False
+
+
+def memory():
+    with open("/proc/meminfo", encoding="ascii") as f:
+        return int(re.search(r"^MemTotal:\s+(\d+)", f.read(), re.M)[1]) * 1024
+
+
+def sizes(argv):
+    """Bytes that apt still has to download for this command."""
+    done = subprocess.run([*argv, "--print-uris"], capture_output=True, text=True, env=standin.ENVIRONMENT)
+    return sum(int(size) for size in re.findall(r"^'[^']+' \S+ (\d+)", done.stdout, re.M))
+
+
+def download(fetch, bar, argv, servers, folder):
+    """Everything in one go, with the megabytes on the screen."""
+    total = sizes(argv)
+    if total:
+        bar.title(LOADING, total)
+        fetch.patiently([*argv, "--download-only"] if "install" in argv else argv, folder, (0, 1), servers=servers)
+        bar(1)
+
+
+def unpack(folder, names_, root="/"):
+    for name in names_:
+        deb, = pathlib.Path(folder).glob(name + "_*.deb")
+        subprocess.run(["dpkg-deb", "-x", str(deb), root], check=True)
+
+
+def apt_parts(folder):
+    """Today's sources, mirrors and keys, for this system and the new one."""
+    whole, apt = os.path.join(folder, "whole"), os.path.join(HERE, "apt")
+    unpack(folder, APT_FROM, whole)
+    for top, _, files in os.walk(whole):
+        for file in files:
+            path = os.path.join(top, file)
+            rel = "./" + os.path.relpath(path, whole)
+            if APT_PARTS.match(rel):
+                for root in ("/", apt):
+                    os.makedirs(os.path.dirname(os.path.join(root, rel)), exist_ok=True)
+                    shutil.copy2(path, os.path.join(root, rel))
+    for root in ("/", apt):
+        shutil.copy2(os.path.join(HERE, "ubuntu.sources"), os.path.join(root, "etc/apt/sources.list.d/ubuntu.sources"))
+        for name in ("ubuntu", "ubuntu-security"):
+            shutil.copy2(os.path.join(apt, f"etc/apt/mirrors/{name}.list"), os.path.join(root, f"etc/apt/mirrors/{name}-nearby.list"))
+
+
+class LiveServers:
+    """The mirror lists of the live system, best first."""
+
+    def __init__(self, fetch):
+        self.fetch, self.best = fetch, 0
+
+    def order(self, bad=()):
+        mirrors = self.fetch.mirrors
+        with open(self.fetch.LIST, encoding="utf-8") as f:
+            urls, self.best = mirrors.measure(mirrors.servers(f.read()))
+        self.fetch.write(self.fetch.LIST, mirrors.written(mirrors.after(urls, bad)))
+        if os.path.exists(self.fetch.RANK):
+            speeds = "/" + self.fetch.SPEEDS
+            if os.path.exists(speeds):
+                os.unlink(speeds)
+            subprocess.run(["timeout", "60", self.fetch.RANK, "--refresh"], capture_output=True)
+
+
+def get(fetch, bar, way):
+    servers = LiveServers(fetch)
+    # memory is all there is: no manuals, no other languages of the programs
+    fetch.write("/etc/dpkg/dpkg.cfg.d/raye-net", "".join(
+        f"path-exclude=/usr/share/{name}/*\n" for name in ("man", "doc", "info", "help", "locale")))
+    first, parts = os.path.join(WORK, "apt"), os.path.join(WORK, "setup")
+    for folder in (first, parts):
+        shutil.rmtree(folder, ignore_errors=True)
+        os.makedirs(folder)
+    lists = "/var/lib/apt/lists"
+    update = [*APT, "-o", "APT::Update::Error-Mode=any", "update"]
+    servers.order()
+    fetch.patiently(update, lists, servers=servers)
+    os.chdir(first)
+    fetch.patiently([*APT, "download", *APT_FROM], first, servers=servers)
+    apt_parts(first)
+    servers.order()
+    fetch.patiently(update, lists, servers=servers)
+    wanted = names("live-common.list") + (names("live-window.list") if way == "window" else [])
+    whole = names("unpack-common.list") + (names("unpack-window.list") if way == "window" else [])
+    install = [*APT, "install", *wanted]
+    download(fetch, bar, install, servers, ARCHIVES)
+    os.chdir(parts)
+    download(fetch, bar, [*APT, "download", *whole], servers, parts)
+    os.chdir("/")
+    bar.title(READY)
+    fetch.once([*install, "--no-download"], (0, 0.95))
+    subprocess.run(["apt-get", "clean"], check=True)
+    unpack(parts, whole)
+    shutil.rmtree(parts)
+    subprocess.run(["ldconfig"], check=True)
+    if way == "window":
+        # a language that can't be made only costs its dates and numbers
+        name = answers.started()["locale"]
+        subprocess.run(["localedef", "-i", name.split(".")[0], "-f", "UTF-8", name], capture_output=True)
+    sequence.rewrite()
+    bar(1)
+    print()
+
+
+def open_window():
+    """Raye Setup's own session, on a screen of its own."""
+    subprocess.run(["systemctl", "daemon-reload"], check=True)
+    subprocess.run(["systemctl", "start", "--wait", "raye-net-window.service"])
+    subprocess.run(["chvt", "1"])
+    # the session only comes back when Setup couldn't start: it restarts the PC itself
+    return 1
+
+
+def main():
+    way = "text" if sys.argv[1:] == ["text"] else "window"
+    words = WORDS.get(answers.started()["lang"], WORDS["en"])
+    if not starter_fits():
+        print("\n  " + words[TOO_OLD])
+        input("\n  " + words[GO_ON])
+        return 3
+    if way == "window" and memory() < json.loads(pathlib.Path(HERE, "needs.json").read_text())["window"]:
+        print("\n  " + words[MEMORY])
+        input("\n  " + words[GO_ON])
+        way = "text"
+    bar = Bar(words)
+    lib = standin.build(standin.Storage(), bar.say, bar)
+    lib.job.working_path = "/usr/lib/calamares/modules/rayefetch"
+    standin.install(lib)
+    import main as fetch    # rayefetch's own, now that it finds libcalamares
+    try:
+        get(fetch, bar, way)
+    except fetch.Stopped as why:
+        for line in why.lines[-60:]:
+            bar.say(line)
+        print(f"\n\n  {words[FAILED]} ({why.code})")
+        print("  " + "\n  ".join(line[:150] for line in why.lines if line.startswith("E:"))[:600])
+        input("\n  " + words[GO_ON])
+        return 10
+    if way == "window":
+        return open_window()
+    return subprocess.run(["/usr/libexec/raye-setup-text-session"]).returncode
+
+
+if __name__ == "__main__":
+    sys.exit(main())

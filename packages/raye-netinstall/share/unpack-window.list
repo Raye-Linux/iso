@@ -1,0 +1,5 @@
+# The network page's part, and xhost
+plasma-nm
+x11-xserver-utils
+# kwin doesn't start without it; its package brings 40 MB of wallpapers
+plasma-integration

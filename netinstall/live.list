@@ -1,0 +1,35 @@
+# The system in the net install's ISO: it starts, connects, and installs
+# raye-netinstall in memory. Everything else comes with that package.
+linux-image-generic-hwe-26.04
+initramfs-tools
+casper
+systemd-sysv
+systemd-resolved
+systemd-timesyncd
+dbus
+udev
+kmod
+sudo
+console-setup
+kbd
+xkb-data
+network-manager
+network-manager-config-connectivity-ubuntu
+wpasupplicant
+iw
+rfkill
+wireless-regdb
+ca-certificates
+openssl-provider-legacy
+curl
+apt
+ubuntu-keyring
+python3
+python3-yaml
+whiptail
+tzdata
+less
+nano
+qemu-guest-agent
+# packs the start file
+zstd

@@ -25,6 +25,8 @@ set -u
 index=${RAYE_HW_INDEX:-/usr/share/raye/drivers/raye-modules.index}
 sys=${RAYE_SYS:-/sys}
 state=${RAYE_DRIVERS_STATE:-/var/lib/raye}
+# what the ISO carries for a PC whose only network card needs a driver
+debs=${RAYE_KERNEL_DEBS:-/usr/share/raye/kernel/debs}
 tried=$state/hw-drivers-tried
 release=${RAYE_UNAME_R:-$(uname -r)}
 
@@ -74,23 +76,39 @@ case ${1:-} in
     --again) again=yes ;;
 esac
 
+# the driver of package $1 is in: it takes effect at the next start (the
+# blacklist it ships too); loading now gives the device a driver at once
+# when nothing else holds it
+load() {
+    echo "raye-hw-drivers: installed $1" >&2
+    module=$(matches | awk -F '\t' -v p="$1" '$1 == p { print $2; exit }')
+    [ -n "$module" ] && modprobe "$module" 2>/dev/null
+}
+
+# package $1 and its modules for this kernel, from the ISO's files
+from_disk() {
+    set -- "$debs/$1"_*.deb "$debs/${1%-raye}-$release"_*.deb
+    [ -e "$1" ] && [ -e "$2" ] && [ $# = 2 ] || return 1
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends --no-download "$@"
+}
+
 pkgs=$(wanted)
 [ -n "$pkgs" ] || exit 0
-getent hosts archive.ubuntu.com >/dev/null 2>&1 || exit 75
+if ! getent hosts archive.ubuntu.com >/dev/null 2>&1; then
+    rc=0
+    for pkg in $pkgs; do
+        if from_disk "$pkg"; then load "$pkg"; else rc=75; fi
+    done
+    exit $rc
+fi
 apt-get update -q || exit 75
 mkdir -p "$state"
 rc=0
 for pkg in $pkgs; do
     # one at a time: a package Raye has not built yet for this kernel
     # must not keep the others out
-    # shellcheck disable=SC2086
     if DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends "$pkg"; then
-        echo "raye-hw-drivers: installed $pkg" >&2
-        module=$(matches | awk -F '\t' -v p="$pkg" '$1 == p { print $2; exit }')
-        # the blacklist of the tree's drivers it ships takes effect at the
-        # next start; loading now gives the device a driver at once when
-        # nothing else holds it
-        [ -n "$module" ] && modprobe "$module" 2>/dev/null
+        load "$pkg"
     else
         echo "raye-hw-drivers: $pkg could not be installed" >&2
         grep -qx "$pkg" "$tried" 2>/dev/null || echo "$pkg" >> "$tried"

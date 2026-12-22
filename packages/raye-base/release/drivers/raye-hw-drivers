@@ -29,6 +29,8 @@ state=${RAYE_DRIVERS_STATE:-/var/lib/raye}
 debs=${RAYE_KERNEL_DEBS:-/usr/share/raye/kernel/debs}
 tried=$state/hw-drivers-tried
 release=${RAYE_UNAME_R:-$(uname -r)}
+# raye-drivers or apt's daily run can hold the packages at the same start
+lock=DPkg::Lock::Timeout=600
 
 # the out-of-tree modules are built for the Raye kernel only
 case $release in *-raye) ;; *) [ "${1:-}" = --list ] || exit 1 ;; esac
@@ -64,9 +66,14 @@ wanted() {
     matches | cut -f 1 | sort -u | while read -r pkg; do
         case $pkg in linux-modules-*-raye) ;; *) continue ;; esac
         case $pkg in *dkms*) continue ;; esac
-        installed "$pkg" && continue
-        if [ "${again:-}" != yes ] && [ -e "$tried" ] && grep -qx "$pkg" "$tried"; then continue; fi
-        echo "$pkg"
+        name=${pkg#linux-modules-}
+        # the x86-64-v3 kernel has builds of its own, next to the usual kernel's
+        case $release in *v3-raye) v3=raye-kernel-v3-modules-${name%-raye} ;; *) v3= ;; esac
+        for p in $pkg $v3; do
+            installed "$p" && continue
+            if [ "${again:-}" != yes ] && [ -e "$tried" ] && grep -qx "$p" "$tried"; then continue; fi
+            echo "$p"
+        done
     done
 }
 
@@ -81,7 +88,9 @@ esac
 # when nothing else holds it
 load() {
     echo "raye-hw-drivers: installed $1" >&2
-    module=$(matches | awk -F '\t' -v p="$1" '$1 == p { print $2; exit }')
+    pkg_index=$1
+    case $1 in raye-kernel-v3-modules-*) pkg_index=linux-modules-${1#raye-kernel-v3-modules-}-raye ;; esac
+    module=$(matches | awk -F '\t' -v p="$pkg_index" '$1 == p { print $2; exit }')
     [ -n "$module" ] && modprobe "$module" 2>/dev/null
 }
 
@@ -97,7 +106,7 @@ from_disk() {
         # without the archive's lists: apt would try every mirror for a file
         # it already has here
         lists=$(mktemp -d) || return 1
-        DEBIAN_FRONTEND=noninteractive apt-get -o Dir::State::lists="$lists" -o Dir::Cache::pkgcache= \
+        DEBIAN_FRONTEND=noninteractive apt-get -o "$lock" -o Dir::State::lists="$lists" -o Dir::Cache::pkgcache= \
             -o Dir::Cache::srcpkgcache= install -y -q --no-install-recommends --no-remove "$meta" "$1"
         rc_disk=$?
         find "$lists" -delete
@@ -120,7 +129,7 @@ rc=0
 for pkg in $pkgs; do
     # one at a time: a package Raye has not built yet for this kernel
     # must not keep the others out
-    if DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends "$pkg" ||
+    if DEBIAN_FRONTEND=noninteractive apt-get -o "$lock" install -y -q --no-install-recommends "$pkg" ||
         from_disk "$pkg"; then
         load "$pkg"
     else

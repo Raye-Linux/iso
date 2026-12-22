@@ -16,6 +16,8 @@ raye-base (1.0.48) resolute; urgency=medium
   * Broadcom Wi-Fi cards: the driver that no PC could install is tried again,
     and comes from the installation files when there is no network.
   * BCM4313 Wi-Fi cards keep the free driver of the kernel.
+  * The Broadcom driver waits for a busy package manager, and the x86-64-v3
+    kernel gets its own build of it.
   * Two Windows programs whose installers have the same name no longer share
     a space.
   * An audio plugin's installer inside a downloaded folder goes into FL

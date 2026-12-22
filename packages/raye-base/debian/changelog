@@ -1,3 +1,18 @@
+raye-base (1.0.48) resolute; urgency=medium
+
+  * Raye 4.0: raye-firmware, thermald, ModemManager (only with a modem),
+    usbmuxd and the libcamera cameras are installed by default.
+  * A Windows program that is slow to start says it is opening until its
+    window appears.
+  * A program closed for lack of memory gets a notice that names it.
+  * Two makers' files of the same name get their own Windows spaces.
+  * A fresh install follows new Raye kernels even before its package lists
+    are read.
+  * Notices, scripts, menu entries and admin prompts in the missing
+    languages; the reason a game is refused follows the user's language.
+
+ -- techoraye <techoraye@users.noreply.github.com>  Tue, 22 Dec 2026 00:40:00 +0000
+
 raye-base (1.0.47) resolute; urgency=medium
 
   * Raye 3.0.1: a Windows program's profile can start a companion program

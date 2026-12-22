@@ -1,0 +1,16 @@
+[Unit]
+Description=Remove the old kernels of this computer
+ConditionKernelCommandLine=!boot=casper
+After=graphical.target
+# a shutdown waits for a removal that is under way, as for apt's daily run
+Wants=unattended-upgrades.service
+After=unattended-upgrades.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/raye-kernel-clean
+# in the background only: no one should notice it running
+Nice=19
+CPUSchedulingPolicy=idle
+IOSchedulingClass=idle
+TimeoutStartSec=30min

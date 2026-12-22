@@ -1,3 +1,13 @@
+raye-base (1.0.49) resolute; urgency=medium
+
+  * The daily security check takes seconds of processor time, not minutes.
+  * The first start is quicker: the Raye kernel no longer goes in before the
+    sign-in screen, and Ubuntu's newest kernel stays as the way back.
+  * Old kernels go away by themselves. The running one, the one before it,
+    Ubuntu's newest and any kernel you installed yourself stay.
+
+ -- techoraye <techoraye@users.noreply.github.com>  Tue, 22 Dec 2026 19:35:00 +0000
+
 raye-base (1.0.48.1) resolute; urgency=medium
 
   * The Broadcom Wi-Fi driver is only installed for a card that does not

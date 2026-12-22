@@ -1,0 +1,47 @@
+#!/bin/sh
+# Installs Raye Proton when a game launcher that uses it is on this PC.
+# New installs do not carry it (1.6 GB that only Steam, Lutris and Heroic
+# use, and those need the Internet to be installed anyway).
+#
+#   raye-proton-fetch --needed   exit 0 when there is something to install
+#   raye-proton-fetch            installs it; 75 = not now, tried again later
+#
+# Only once: a person who removes Raye Proton afterwards does not get it back.
+set -u
+R=${RAYE_ROOT:-}
+tool=$R/usr/share/steam/compatibilitytools.d/raye-proton/version
+done_once=$R/var/lib/raye/proton-fetched
+
+launcher() {
+    for p in "$R"/var/lib/flatpak/app/com.valvesoftware.Steam \
+        "$R"/home/*/.local/share/flatpak/app/com.valvesoftware.Steam \
+        "$R"/usr/games/steam "$R"/usr/bin/steam \
+        "$R"/usr/games/lutris "$R"/usr/bin/lutris "$R"/opt/Heroic; do
+        [ -e "$p" ] && return 0
+    done
+    return 1
+}
+
+needed() { [ ! -e "$tool" ] && [ ! -e "$done_once" ] && launcher; }
+
+if [ "${1:-}" = --needed ]; then
+    needed
+    exit
+fi
+needed || exit 0
+
+export DEBIAN_FRONTEND=noninteractive
+# a new install has no package lists until its first update check
+apt-cache policy raye-proton 2>/dev/null | grep -q 'Candidate: [0-9]' ||
+    apt-get -q -o DPkg::Lock::Timeout=600 update || exit 75
+apt-get -q -y -o DPkg::Lock::Timeout=600 --no-remove --no-install-recommends install raye-proton || exit 75
+mkdir -p "${done_once%/*}" && : > "$done_once"
+
+# whoever is signed in gets it now; the others at their next sign-in
+for dir in "$R"/run/user/[0-9]*; do
+    uid=${dir##*/}
+    [ -d "$dir" ] && [ "$uid" -ge 1000 ] || continue
+    systemctl --user --machine="$uid@.host" daemon-reload
+    systemctl --user --machine="$uid@.host" --no-block start raye-proton-setup.service
+done
+exit 0

@@ -1,0 +1,11 @@
+[Unit]
+Description=Install Raye Proton as soon as Steam, Lutris or Heroic is installed
+
+[Path]
+PathChanged=/var/lib/flatpak/app
+PathChanged=/usr/games
+PathChanged=/opt
+Unit=raye-proton-fetch.service
+
+[Install]
+WantedBy=paths.target

@@ -1,0 +1,14 @@
+[Unit]
+Description=Install Raye Proton for the game launcher on this PC
+After=NetworkManager.service
+
+[Service]
+Type=oneshot
+# nothing to install: skipped at once, without waiting for the network
+ExecCondition=/usr/libexec/raye-proton-fetch --needed
+ExecStartPre=-/usr/bin/nm-online -q -t 60
+ExecStart=/usr/libexec/raye-proton-fetch
+SuccessExitStatus=75
+TimeoutStartSec=2h
+Nice=10
+IOSchedulingClass=idle

@@ -1,0 +1,10 @@
+[Unit]
+Description=Look for a game launcher that needs Raye Proton
+
+[Timer]
+# also the retry after a download that failed or a PC that was offline
+OnCalendar=*:0/30
+RandomizedDelaySec=60
+
+[Install]
+WantedBy=timers.target

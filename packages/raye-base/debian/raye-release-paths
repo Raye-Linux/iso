@@ -309,6 +309,11 @@ raye-gaming  release/gaming/50-raye-game-scheduler.rules        usr/share/polkit
 # built by Raye), pulled in by raye-gaming; its benchmark stays here
 raye-gaming  release/proton/raye-proton-bench                  usr/bin/raye-proton-bench
 raye-gaming  release/proton/tools.tsv                          usr/share/raye/proton-bench/tools.tsv
+# new installs get Raye Proton itself when Steam, Lutris or Heroic comes
+raye-proton-on-demand  release/proton/raye-proton-fetch          usr/libexec/raye-proton-fetch
+raye-proton-on-demand  release/proton/raye-proton-fetch.service  usr/lib/systemd/system/raye-proton-fetch.service  no-start
+raye-proton-on-demand  release/proton/raye-proton-fetch.timer    usr/lib/systemd/system/raye-proton-fetch.timer
+raye-proton-on-demand  release/proton/raye-proton-fetch.path     usr/lib/systemd/system/raye-proton-fetch.path
 
 # ---------------------------------------------------------------- desktop
 # System notices in Raye words (GP-26). raye-restart-notice is the helper

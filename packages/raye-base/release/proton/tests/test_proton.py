@@ -16,7 +16,7 @@ def gaming_stanza():
 
 def test_raye_gaming_brings_raye_proton():
     depends = re.search(r"^Depends:(.*?)(?=^\S)", gaming_stanza(), re.S | re.M).group(1)
-    assert re.search(r"(^|[\s,])raye-proton\s*,", depends)
+    assert re.search(r"(^|[\s,])raye-proton \| raye-proton-on-demand\s*,", depends)
 
 
 def test_raye_gaming_no_longer_ships_the_launcher():

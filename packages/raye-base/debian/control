@@ -35,7 +35,7 @@ Description: Raye Linux release files
 Package: raye-system
 Architecture: amd64
 Depends: raye-release,
-         linux-generic-hwe-26.04 | raye-kernel-image,
+         linux-generic-hwe-26.04 | linux-image-generic-hwe-26.04 | raye-kernel-image,
          linux-firmware, firmware-sof-signed, alsa-ucm-conf,
          intel-microcode, amd64-microcode,
          shim-signed, grub-efi-amd64-signed, grub-efi-amd64-bin, grub-pc-bin, efibootmgr, os-prober,
@@ -151,7 +151,7 @@ Depends: raye-windows-apps, winetricks, cabextract,
          gamemode, mangohud, gamescope, vulkan-tools,
          steam-devices | steam-launcher, libgdk-pixbuf-2.0-0,
          raye-scx,
-         raye-proton,
+         raye-proton | raye-proton-on-demand,
          ${misc:Depends}
 # raye-proton: Steam's compatibility tool built by Raye from GE-Proton
 # (packages/raye-proton); it used to be a launcher shipped here.
@@ -197,3 +197,11 @@ Description: Switch to the Raye kernel safely
  that enroll it before the kernel is installed, so Secure Boot never
  meets a kernel it does not know. Ubuntu's signed kernel stays as the
  fallback.
+
+Package: raye-proton-on-demand
+Architecture: all
+Depends: raye-archive-keyring, network-manager, ${misc:Depends}
+Description: Install Raye Proton when a game launcher needs it
+ New installs of Raye Linux do not carry Raye Proton, 1.6 GB that only
+ Steam, Lutris and Heroic use. This package installs it by itself as soon
+ as one of them is on the PC. A PC that already has Raye Proton keeps it.

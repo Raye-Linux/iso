@@ -1,5 +1,6 @@
 raye-base (1.1.0~dev1) resolute; urgency=medium
 
+  * About and the system files call the Dev channel Raye Linux 4.0 Dev.
   * Raye 4.0: raye-firmware, thermald, ModemManager (only with a modem),
     usbmuxd and the libcamera cameras are installed by default.
   * When Wi-Fi, sound, graphics, Bluetooth or the touchpad has no driver,

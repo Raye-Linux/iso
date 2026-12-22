@@ -60,16 +60,17 @@ class TheTree(unittest.TestCase):
         drift = rn.run(ISO, stream=out)
         self.assertEqual(drift, [], out.getvalue())
 
-    def test_the_release_is_raye_linux_3_0_2(self):
-        """The release is "Raye Linux 3.0.2", without a name: none was
-        decided, and a stable release has no beta number for a name to
-        replace."""
-        version, name, full = rn.release()
-        self.assertEqual(version, "3.0.2")
-        self.assertEqual(name, "")
-        self.assertEqual(full, "3.0.2")
-        self.assertNotIn("Beta", full)
-        self.assertNotIn("Beta", (ISO / rn.RELEASE_DIR / "os-release").read_text())
+    def test_the_release_is_raye_linux_4_0_dev(self):
+        self.assertEqual(rn.release(), ("4.0 Dev", "", "4.0 Dev"))
+        text = (ISO / rn.RELEASE_DIR / "os-release").read_text()
+        self.assertIn('PRETTY_NAME="Raye Linux 4.0 Dev"\n', text)
+        # programs compare this one: a number, nothing else
+        self.assertIn('VERSION_ID="4.0"\n', text)
+        self.assertIn("DISTRIB_RELEASE=4.0\n", (ISO / rn.RELEASE_DIR / "lsb-release").read_text())
+
+    def test_the_public_release_is_not_a_dev_one(self):
+        # the publish tools write it in the index of every channel
+        self.assertNotIn("Dev", (ISO / "tools/release.conf").read_text())
 
     def test_no_name_is_left_to_give(self):
         self.assertNotIn("TODO-NAME", (ISO / "release-names").read_text())
@@ -116,6 +117,20 @@ class TheTool(unittest.TestCase):
             self.assertIn("    versionedName:       Raye Linux 1.0 Beta Matterhorn\n", text)
             self.assertIn("    shortVersion:        1.0 Beta Matterhorn\n", text)
             self.assertIn("    shortVersionedName:  Raye 1.0 Beta Matterhorn\n", text)
+
+    def test_a_dev_version_only_changes_the_system(self):
+        paths = ["../" + r + "/VERSION" for r in ("installer", "settings", "store", "handbook")]
+        keep = {p: (self.iso / p).read_text() for p in ["tools/release.conf", *paths] if (self.iso / p).is_file()}
+        (self.iso / "VERSION").write_text("4.0 Dev\n")
+        rn.run(self.iso, write=True, stream=io.StringIO())
+        for path, text in keep.items():
+            self.assertEqual((self.iso / path).read_text(), text, path)
+        self.assertEqual((self.iso / rn.RELEASE_DIR / "issue.net").read_text(), "Raye Linux 4.0 Dev\n")
+        # and the finished release takes the word away
+        (self.iso / "VERSION").write_text("4.0\n")
+        rn.run(self.iso, write=True, stream=io.StringIO())
+        self.assertEqual((self.iso / rn.RELEASE_DIR / "issue.net").read_text(), "Raye Linux 4.0\n")
+        self.assertIn("RELEASE=4.0\n", (self.iso / "tools/release.conf").read_text())
 
     def test_a_hand_edit_is_caught(self):
         osr = self.iso / rn.RELEASE_DIR / "os-release"

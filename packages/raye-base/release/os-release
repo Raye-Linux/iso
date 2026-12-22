@@ -1,7 +1,7 @@
-PRETTY_NAME="Raye Linux 3.0.2"
+PRETTY_NAME="Raye Linux 4.0 Dev"
 NAME="Raye Linux"
-VERSION_ID="3.0.2"
-VERSION="3.0.2"
+VERSION_ID="4.0"
+VERSION="4.0 Dev"
 VERSION_CODENAME=resolute
 ID=raye
 ID_LIKE="ubuntu debian"

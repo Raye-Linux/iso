@@ -68,6 +68,9 @@ class SettingsTests(unittest.TestCase):
         spec.loader.exec_module(rn)
         _v, _name, full = rn.release(TOOLS.parent)
         conf = rp.settings(env={})
+        self.assertNotIn("Dev", conf["RELEASE_TITLE"])
+        if version.endswith(" Dev"):
+            return      # the Dev channel's own name: the public release stays
         self.assertEqual(conf["RELEASE_TITLE"], f"Raye Linux {full}")
         # the series: every beta of 1.0 is published as 1.0-beta, so the
         # links people were given keep working (release_name.series)

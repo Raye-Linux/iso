@@ -28,6 +28,10 @@ is what derives it:
 --check and --write take the repositories beside this one (../installer,
 ../settings...); one that is not checked out is named and left alone.
 
+A Dev version ("4.0 Dev") is what the Dev channel calls itself: only the
+system's own files say it. release.conf and the other repositories keep the
+public release, which the publish tools write in the index of every channel.
+
 The image build refuses to start when --check fails, so a name filled in
 release-names cannot ship half-applied: fill it, run --write, commit.
 """
@@ -42,8 +46,8 @@ PRODUCT = "Raye Linux"
 SHORT_PRODUCT = "Raye"
 # a name is letters only: no accent, space, quote or digit
 NAME_RE = re.compile(r"[A-Za-z]+")
-# "0.5 Beta", "1.0 Beta 2", "1.0", "1.1 Beta"
-VERSION_RE = re.compile(r"\d+(?:\.\d+)+(?: Beta(?: \d+)?)?")
+# "0.5 Beta", "1.0 Beta 2", "1.0", "4.0 Dev"
+VERSION_RE = re.compile(r"\d+(?:\.\d+)+(?: Beta(?: \d+)?| Dev)?")
 
 
 class ReleaseError(Exception):
@@ -141,6 +145,10 @@ def derived(iso, version, full):
         # every paragraph of the template describes this system
         ("iso", rel / "python-apt" / "raye.info",
          lambda t: re.sub(r"^Description: Raye Linux.*$", lambda _m: f"Description: {pretty}", t, flags=re.M)),
+    ]
+    if version.endswith(" Dev"):
+        return out
+    out += [
         ("iso", iso / "tools" / "release.conf", lambda t: _set_lines(t, [
             (r"^RELEASE=.*$", f"RELEASE={series(version)}"),
             (r"^RELEASE_TITLE=.*$", f"RELEASE_TITLE={pretty}")])),

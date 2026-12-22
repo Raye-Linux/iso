@@ -94,8 +94,14 @@ from_disk() {
         dpkg-deb -f "$meta" Depends | grep -qF "$module_pkg " || continue
         set -- "$debs/$module_pkg"_*.deb
         [ -e "$1" ] || return 1
-        DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends --no-remove "$meta" "$1"
-        return
+        # without the archive's lists: apt would try every mirror for a file
+        # it already has here
+        lists=$(mktemp -d) || return 1
+        DEBIAN_FRONTEND=noninteractive apt-get -o Dir::State::lists="$lists" -o Dir::Cache::pkgcache= \
+            -o Dir::Cache::srcpkgcache= install -y -q --no-install-recommends --no-remove "$meta" "$1"
+        rc_disk=$?
+        find "$lists" -delete
+        return $rc_disk
     done
     return 1
 }

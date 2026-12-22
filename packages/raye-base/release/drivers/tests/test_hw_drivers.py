@@ -132,6 +132,7 @@ def test_without_a_network_the_driver_comes_from_the_installation_files(tmp_path
     [install] = pc.apt_installs()
     # apt refuses local files with --no-download ("Pathname to install is not absolute")
     assert "--no-download" not in install and "--no-remove" in install
+    assert "Dir::State::lists=" in install
     assert f"/debs/linux-modules-broadcom-sta-{RAYE}_6.30_amd64.deb" in install
     assert "/debs/linux-modules-broadcom-sta-raye_7.0" in install
     assert pc.calls("modprobe") == ["modprobe wl"]

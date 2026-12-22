@@ -4,8 +4,8 @@ raye-base (1.0.48) resolute; urgency=medium
     usbmuxd and the libcamera cameras are installed by default.
   * When Wi-Fi, sound, graphics, Bluetooth or the touchpad has no driver,
     one notice says so and prepares the details to send.
-  * A PC whose only network card is a Broadcom Wi-Fi card gets its driver
-    from the installation files, without a cable.
+  * Broadcom Wi-Fi cards: the driver that no PC could install is tried again,
+    and comes from the installation files when there is no network.
   * A Windows program that is slow to start says it is opening until its
     window appears.
   * A program closed for lack of memory gets a notice that names it.

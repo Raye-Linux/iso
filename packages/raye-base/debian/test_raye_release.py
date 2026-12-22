@@ -493,6 +493,17 @@ def test_system_postinst_drops_diversions_the_package_no_longer_needs(tmp_path):
     assert not any("--remove" in l and "update-grub" in l for l in log)
 
 
+@pytest.mark.parametrize("old,kept", [("1.0.47", False), ("1.0.48", True), ("", True)])
+def test_system_postinst_retries_the_driver_no_pc_could_install(tmp_path, old, kept):
+    mark = write(tmp_path / "root/var/lib/raye/hw-drivers-tried", "linux-modules-broadcom-sta-raye\n")
+    script, bin_dir = maintscript(tmp_path, "raye-system.postinst", {"RAYE_DIVERT": "", "RAYE_WINDOWS_ENTRY": ""})
+    for name in ("dpkg-divert", "dpkg-statoverride", "chmod"):
+        fake(bin_dir, name)
+    proc, _ = run(script, bin_dir, tmp_path, "configure", *([old] if old else []))
+    assert proc.returncode == 0, proc.stderr
+    assert mark.exists() == kept
+
+
 def test_system_postinst_turns_off_os_prober_once_the_windows_entry_ships(tmp_path):
     write(tmp_path / "root/etc/grub.d/30_os-prober", mode=0o755)
     script, bin_dir = maintscript(tmp_path, "raye-system.postinst",

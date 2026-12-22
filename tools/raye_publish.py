@@ -4,11 +4,13 @@ the guest agent path to the GitHub machine."""
 from __future__ import annotations
 
 import hashlib
+import html
 import json
 import os
 import pathlib
 import shlex
 import subprocess
+import urllib.parse
 
 import raye_pages
 
@@ -120,8 +122,9 @@ POOL_SUFFIXES = (".deb", ".dsc", ".tar.gz", ".tar.xz", ".tar.bz2", ".tar.zst",
 FILE_LIMIT = 2 * 1000 * 1000 * 1000   # no package file this big, on any mirror
 GITHUB_FILE_LIMIT = 100 * 1000 * 1000 # GitHub refuses a file this big: such a package stays on R2
 TREE_LIMIT = 1000 * 1000 * 1000       # the GitHub Pages copy stays under 1 GB
+TREE_WARN = 900 * 1000 * 1000         # from here a publish says that it is nearly full
 R2_ONLY_POOLS = ("raye-wine",)        # Raye WinLayer: its big packages stay on R2 only
-R2_ONLY_MIN = 10 * 1000 * 1000        # from this size, for the folders above
+R2_ONLY_MIN = 10 * 1000 * 1000        # from this size, for the folders above and for every source file
 R2_ONLY_FILES = ("linux-image-", "linux-headers-", "linux-modules-")   # with R2_ONLY_MARK in the name:
 R2_ONLY_MARK = "v3-raye_"                                              # the x86-64-v3 kernel and its modules
 SECRET_MARKERS = (b"PRIVATE KEY BLOCK-----", b"PRIVATE KEY-----",
@@ -187,14 +190,38 @@ def r2_only(tree):
 
 def stays_on_r2(rel, size):
     """True for a pool file the GitHub Pages copy leaves out: 100 MB or more,
-    one of Raye WinLayer's big packages (R2_ONLY_POOLS, R2_ONLY_MIN), or a big
-    package of the x86-64-v3 kernel (R2_ONLY_FILES, R2_ONLY_MARK)."""
+    one of Raye WinLayer's big packages (R2_ONLY_POOLS, R2_ONLY_MIN), a big
+    package of the x86-64-v3 kernel (R2_ONLY_FILES, R2_ONLY_MARK), or a big
+    source file (anything in the pool that is not a .deb)."""
     parts = rel.split("/")
     if parts[0] != "pool":
         return False
     v3_kernel = parts[-1].startswith(R2_ONLY_FILES) and R2_ONLY_MARK in parts[-1]
     return size >= GITHUB_FILE_LIMIT or (size >= R2_ONLY_MIN and (
-        v3_kernel or (len(parts) > 3 and parts[3] in R2_ONLY_POOLS)))
+        v3_kernel or not parts[-1].endswith(".deb") or (len(parts) > 3 and parts[3] in R2_ONLY_POOLS)))
+
+
+def moved_page(rels, base):
+    """The GitHub copy's "not found" page: where the files are that it leaves out."""
+    rows = "\n".join(f'<li><a href="{base}/{urllib.parse.quote(rel)}">{html.escape(rel.rsplit("/", 1)[-1])}</a></li>'
+                     for rel in rels)
+    body = ("<h1>Not in this copy</h1>\n"
+            f'<p>This is the second copy of the Raye package archive. The full one is <a href="{base}/">{base}</a>. '
+            "These big files are only there:</p>\n"
+            f"<ul>\n{rows}\n</ul>")
+    return raye_pages.page("Not in this copy", body)
+
+
+def github_room(tree, more=()):
+    """One line for whoever publishes: how full the GitHub copy is, with the
+    files of `more` [(file, its path in the tree)] added."""
+    tree = pathlib.Path(tree)
+    coming = {rel: pathlib.Path(src).stat().st_size for src, rel in more if not (tree / rel).is_file()}
+    size = github_size(tree) + sum(n for rel, n in coming.items() if not stays_on_r2(rel, n))
+    line = f"GitHub copy: {human(size)} of {human(TREE_LIMIT)}"
+    if size >= TREE_LIMIT:
+        return line + ", too full: this will be refused"
+    return line + (", nearly full" if size >= TREE_WARN else "")
 
 
 def _files(tree):

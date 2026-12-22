@@ -152,6 +152,10 @@ def root_page():
     return _page("Downloads", body, _eye())
 
 
+def page(title, body):
+    return _page(title, body, _eye())
+
+
 def is_folder_page(path):
     """True for an index.html these tools could have written."""
     path = pathlib.Path(path)

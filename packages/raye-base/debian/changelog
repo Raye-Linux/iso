@@ -13,8 +13,7 @@ raye-base (1.1.0~dev1) resolute; urgency=medium
     away once it is removed (raye-proton-on-demand).
   * The start no longer waits a second for the graphics card on some PCs,
     and waits less for the firewall.
-  * The drive watcher and the work area helper stay out of memory until
-    there is a network drive or an X11 program.
+  * The drive watcher stays out of memory until there is a network drive.
   * Game watcher, energy saver and notices sleep until something happens;
     low-memory check in Rust.
 

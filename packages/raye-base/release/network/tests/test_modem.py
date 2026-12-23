@@ -25,6 +25,16 @@ class Modem(unittest.TestCase):
         self.assertRegex(paths, r"(?m)^raye-system +release/network/org\.freedesktop\.ModemManager1\.service "
                                 r"+usr/share/dbus-1/system-services/org\.freedesktop\.ModemManager1\.service +divert$")
 
+    def test_the_same_for_bluetooth(self):
+        # udev starts Bluetooth where there is an adapter, also one plugged in later
+        lines = (NETWORK / "org.bluez.service").read_text().splitlines()
+        self.assertIn("Name=org.bluez", lines)
+        self.assertIn("Exec=/bin/false", lines)
+        self.assertFalse([l for l in lines if l.startswith("SystemdService=")])
+        paths = (NETWORK.parents[1] / "debian" / "raye-release-paths").read_text()
+        self.assertRegex(paths, r"(?m)^raye-system +release/network/org\.bluez\.service "
+                                r"+usr/share/dbus-1/system-services/org\.bluez\.service +divert$")
+
 
 if __name__ == "__main__":
     unittest.main()

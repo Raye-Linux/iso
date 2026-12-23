@@ -24,8 +24,7 @@ pub const READ_ONLY: Check =
     Check { code: "RAYE-DISK-02", see: turned_read_only, repair: None, restore_point: |_| false, quiet: false };
 
 fn turned_read_only(pc: &Pc) -> bool {
-    // of the first process: the unit of raye-care may see its own mounts
-    let mounts = pc.read("proc/1/mounts");
+    let mounts = pc.mounts();
     let fstab = pc.read("etc/fstab");
     ["/", "/home"].iter().any(|place| read_only(&mounts, place) && !read_only(&fstab, place))
 }

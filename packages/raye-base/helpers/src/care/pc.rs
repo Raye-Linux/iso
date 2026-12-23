@@ -53,6 +53,13 @@ impl Pc {
         fs::read_to_string(self.path(name)).unwrap_or_default()
     }
 
+    /// Of the first process: the unit of raye-care may see its own mounts.
+    /// Only root may ask for that; a person sees the same as it.
+    pub fn mounts(&self) -> String {
+        let first = self.read("proc/1/mounts");
+        if first.is_empty() { self.read("proc/self/mounts") } else { first }
+    }
+
     /// The person's own notes: history, tries and what was said.
     pub fn person(&self) -> PathBuf {
         let folder = |name: &str| env::var_os(name).filter(|v| !v.is_empty()).map(PathBuf::from);

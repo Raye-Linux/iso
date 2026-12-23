@@ -16,7 +16,7 @@ pub const FULL: Check = Check {
 };
 
 fn no_room(pc: &Pc) -> bool {
-    let mounts = pc.read("proc/1/mounts");
+    let mounts = pc.mounts();
     if !mounts.lines().any(|line| line.split(' ').nth(1) == Some("/boot")) {
         return false;
     }

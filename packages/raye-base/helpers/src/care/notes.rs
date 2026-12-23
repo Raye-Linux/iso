@@ -77,6 +77,12 @@ impl Notes {
         }
     }
 
+    /// Repaired: nothing is left to say about it.
+    pub fn close(&self, code: &str) {
+        let open = self.open();
+        self.set_open(&open.iter().map(String::as_str).filter(|c| *c != code).collect::<Vec<_>>());
+    }
+
     pub fn remember(&self, code: &str, end: &str) {
         let file = self.kept.join("history");
         let mut all = lines(&file);

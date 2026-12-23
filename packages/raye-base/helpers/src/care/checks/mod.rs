@@ -8,17 +8,15 @@ mod packages;
 mod printer;
 mod session;
 
-use super::Check;
+pub use super::Check;
 
-pub const PACKAGES: Check = packages::CUT;
-pub const SYSTEM: [Check; 8] = [
-    disk::READ_ONLY,
-    disk::NEARLY_FULL,
-    network::STOPPED,
-    network::NO_NAMES,
-    clock::WRONG,
-    packages::CUT,
-    boot::FULL,
-    printer::STUCK,
-];
-pub const SESSION: [Check; 2] = [session::TASKBAR, session::SOUND];
+pub use boot::FULL as BOOT;
+pub use clock::WRONG as CLOCK;
+pub use disk::{NEARLY_FULL, READ_ONLY};
+pub use network::{NO_NAMES as NAMES, STOPPED as NETWORK};
+pub use packages::CUT as PACKAGES;
+pub use printer::STUCK as PRINTER;
+pub use session::{SOUND, TASKBAR};
+
+pub const SYSTEM: [Check; 8] = [READ_ONLY, NEARLY_FULL, NETWORK, NAMES, CLOCK, PACKAGES, BOOT, PRINTER];
+pub const SESSION: [Check; 2] = [TASKBAR, SOUND];

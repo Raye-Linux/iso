@@ -6,6 +6,8 @@
 //!   raye-care look           the system's checks, as root
 //!   raye-care start-count | start-repair | started   starts that fail (start.rs)
 //!   raye-care look-session   the checks of the person's session
+//!   raye-care check          one line for each check, for "Check my PC" in Settings
+//!   raye-care fix NAME...    the repairs a person asked for there
 //!   raye-care tell           shows what is not repaired, once a day each
 //!   raye-care show CODE      one message, and what its button does
 //!   raye-care words          every message, for the translators and the tests
@@ -15,6 +17,7 @@
 //! look that says whether the repair worked.
 mod checks;
 mod notes;
+mod page;
 mod pc;
 mod start;
 mod tell;
@@ -135,12 +138,14 @@ pub fn main(args: &[OsString]) -> ExitCode {
                 tell::tell(&pc);
             }
         }
+        ["check"] => page::check(&Pc::system(root.clone()), &Pc::session(root)),
+        ["fix", names @ ..] if !names.is_empty() => page::fix(&Pc::system(root.clone()), &Pc::session(root), names),
         ["tell"] => tell::tell(&Pc::session(root)),
         ["show", code] => return tell::show(code, ""),
         ["show", code, when] => return tell::show(code, when),
         ["words"] => words::print(),
         _ => {
-            eprintln!("usage: raye-care look | start-count | start-repair | started | look-session | tell | show CODE | words");
+            eprintln!("usage: raye-care look | start-count | start-repair | started | look-session | check | fix NAME... | tell | show CODE | words");
             return ExitCode::from(2);
         }
     }

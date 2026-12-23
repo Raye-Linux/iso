@@ -56,6 +56,12 @@ def test_panic_restart_is_kept():
     assert "panic=30" in cmdline()
 
 
+def test_systemd_does_not_wait_for_the_console_to_tell_its_size():
+    words = cmdline()
+    assert "systemd.tty.rows.console=25" in words
+    assert "systemd.tty.columns.console=80" in words
+
+
 def test_nothing_turns_the_raye_screen_off():
     # plymouth-poweroff/reboot/halt.service run only with "splash" and
     # without these: one of them and shutdown is plain text again

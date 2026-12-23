@@ -1,4 +1,5 @@
 # A device plugged in while Raye runs (a USB Wi-Fi stick, say): look at
-# once whether it needs a driver Raye builds; the service's condition makes
-# this a quick no for every device it does not know.
-ACTION=="add", SUBSYSTEM=="pci|usb|sdio", ENV{MODALIAS}=="?*", TAG+="systemd", ENV{SYSTEMD_WANTS}+="raye-hw-drivers.service"
+# once whether it needs a driver Raye builds. Only the devices of
+# raye-modules.index: systemd keeps a unit for each device this rule matches,
+# once for the system and again in every session, and a PC has a hundred.
+ACTION=="add", SUBSYSTEM=="pci|usb|sdio", ENV{MODALIAS}=="pci:v000014E4d0000432A*|pci:v000014E4d0000432B*|pci:v000014E4d0000432D*|pci:v000014E4d00004358*|pci:v000014E4d00004359*|pci:v000014E4d00004365*|pci:v000014E4d000043A0*|pci:v000014E4d000043B1*", TAG+="systemd", ENV{SYSTEMD_WANTS}+="raye-hw-drivers.service"

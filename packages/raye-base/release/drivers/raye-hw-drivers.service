@@ -1,7 +1,9 @@
 [Unit]
 Description=Install the driver a device of this computer needs
 # raye-drivers.service's reasons: no network-online.target, it waits itself
-After=NetworkManager.service
+# and the sign-in screen comes first: looking for missing drivers took the
+# processors from it
+After=NetworkManager.service multi-user.target graphical.target
 
 [Service]
 Type=oneshot

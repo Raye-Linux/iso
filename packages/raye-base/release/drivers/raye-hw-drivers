@@ -55,12 +55,15 @@ devices() {
 
 # the index lines matching the devices of this PC: "package TAB module TAB device"
 matches() {
+    known=$(grep -v '^#' "$index")
     devices | while IFS='	' read -r alias dev; do
-        grep -v '^#' "$index" | while IFS='	' read -r pattern pkg module; do
+        while IFS='	' read -r pattern pkg module; do
             [ -n "$pattern" ] || continue
             # shellcheck disable=SC2254  # the pattern is a glob on purpose
             case $alias in $pattern) printf '%s\t%s\t%s\n' "$pkg" "$module" "${dev##*/}"; break ;; esac
-        done
+        done <<KNOWN
+$known
+KNOWN
     done
 }
 

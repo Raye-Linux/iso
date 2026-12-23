@@ -3,8 +3,12 @@
 by itself, from the index kernel/oot builds. Never DKMS, never on Ubuntu's
 kernel (the modules are built for the Raye kernel). Outside commands are
 stubs on PATH that log what they were asked."""
+import fnmatch
+import re
 import subprocess
 from pathlib import Path
+
+import pytest
 
 DRIVERS = Path(__file__).resolve().parents[1]
 SCRIPT = DRIVERS / "raye-hw-drivers"
@@ -25,7 +29,7 @@ class PC:
         self.sys = tmp / "sys"
         for i, alias in enumerate(devices):
             bus = alias.split(":", 1)[0]
-            d = self.sys / "bus" / bus / "devices" / f"0000:0{i + 1}:00.0"
+            d = self.sys / "bus" / bus / "devices" / f"0000:{i + 1:02}:00.0"
             d.mkdir(parents=True)
             (d / "modalias").write_text(alias + "\n")
         self.installed = tmp / "installed"
@@ -310,10 +314,32 @@ def test_list_names_the_device_for_settings(tmp_path):
 def test_plugged_in_devices_and_the_settings_check_run_it():
     rule = (DRIVERS / "70-raye-hw-drivers.rules").read_text()
     assert 'ENV{SYSTEMD_WANTS}+="raye-hw-drivers.service"' in rule
+    # the devices of the index and no others: systemd keeps a unit for each
+    # device the rule matches, in every session too
+    known = re.search(r'ENV\{MODALIAS\}=="([^"]*)"', rule)[1].split("|")
+    index = [l.split("\t")[0] for l in INDEX.read_text().splitlines() if l and l[0] != "#"]
+    assert index and [k for k in known if not any(i.startswith(k.rstrip("*")) for i in index)] == []
+    assert [i for i in index if not any(fnmatch.fnmatchcase(i, k) for k in known)] == []
     unit = (DRIVERS / "raye-hw-drivers.service").read_text()
     assert "ExecCondition=/usr/libexec/raye-hw-drivers --needed" in unit
     check = (DRIVERS / "raye-drivers-check.service").read_text()
     assert "ExecStart=-/usr/libexec/raye-hw-drivers --again" in check
+
+
+def test_the_index_is_read_once_whatever_the_number_of_devices(tmp_path):
+    # a PC has a hundred devices: one grep for each took longer than all of
+    # NetworkManager's start
+    pc = PC(tmp_path, devices=(INTEL_NIC,) * 30 + (BCM4360,))
+    pc.stub("grep", f'#!/bin/sh\necho x >> "{tmp_path}/greps"\nexec /usr/bin/grep "$@"\n')
+    r = pc.run("--list")
+    assert r.stdout.startswith("linux-modules-broadcom-wl-raye\twl\t")
+    assert (tmp_path / "greps").read_text().count("x") == 1
+
+
+@pytest.mark.parametrize("unit", ["raye-drivers.service", "raye-hw-drivers.service"])
+def test_the_sign_in_screen_comes_first(unit):
+    text = (DRIVERS / unit).read_text()
+    assert re.search(r"^After=.*\bmulti-user.target graphical.target$", text, re.M)
 
 
 def test_the_unit_is_never_started_by_the_package():

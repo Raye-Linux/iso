@@ -3,7 +3,9 @@ Description=Install the graphics driver this computer needs
 # No network-online.target here: wanted from multi-user.target it held
 # every start, up to a minute without a network, even once the driver
 # is in and this unit is skipped. It waits for the network itself.
-After=NetworkManager.service
+# and the sign-in screen comes first: looking for missing drivers took the
+# processors from it
+After=NetworkManager.service multi-user.target graphical.target
 
 [Service]
 Type=oneshot

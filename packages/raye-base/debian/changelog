@@ -1,3 +1,14 @@
+raye-base (1.1.0~dev6) resolute; urgency=medium
+
+  * Raye finds and repairs common problems by itself, and explains the ones it
+    cannot repair, with a short code to read out for help.
+  * Messages from Raye stay on screen for 30 seconds.
+  * The check that a PC wakes up well after sleep is asked only when there is
+    something to decide.
+  * raye-system asks for the package sources of its own version.
+
+ -- techoraye <techoraye@users.noreply.github.com>  Wed, 23 Dec 2026 08:50:09 +0000
+
 raye-base (1.1.0~dev5) resolute; urgency=medium
 
   * Win+Shift+S puts the picture in the clipboard as soon as you let go of the

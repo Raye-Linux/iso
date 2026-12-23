@@ -150,6 +150,7 @@ raye-system  release/cleanup/raye-cleanup          usr/libexec/raye-cleanup
 raye-system  release/cleanup/raye-cleanup.service  usr/lib/systemd/system/raye-cleanup.service  no-start
 raye-system  release/cleanup/raye-cleanup.timer    usr/lib/systemd/system/raye-cleanup.timer
 raye-system  release/cleanup/raye-cleanup.conf     usr/lib/tmpfiles.d/raye-cleanup.conf
+raye-system  release/boot/raye-installer-log.conf  usr/lib/tmpfiles.d/raye-installer-log.conf
 
 # Sleep that never wakes up (point 135): marked before each sleep, judged
 # at the next start, turned off after two failures or on a known model.

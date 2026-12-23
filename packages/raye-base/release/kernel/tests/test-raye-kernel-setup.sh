@@ -123,6 +123,12 @@ STUB
 exit 0
 STUB
     printf '#!/bin/sh\nexit 0\n' > "$bin/sleep"
+    # the kernels that started here, one "Linux version ..." line each
+    cat > "$bin/journalctl" <<'STUB'
+#!/bin/sh
+while [ $# -gt 0 ]; do [ "$1" = --grep ] && what=$2; shift; done
+grep -m 1 -- "$what" "$CTL/journal" 2>/dev/null
+STUB
     cat > "$bin/uname" <<'STUB'
 #!/bin/sh
 cat "$CTL/uname"
@@ -974,6 +980,43 @@ check 'called "grub-set-default 0"' "the newest Raye kernel is the default"
 check 'called "raye-tpm bind-next --kernel ubuntu"' "Ubuntu's kernel opens the disk too"
 run finish
 check '! called "apt-get"' "not at the next start either"
+teardown
+
+setup "a trial start that was lost is repeated once"
+rm "$CTL/sb"; add_local_debs; kernel_installed
+mkdir -p "$R/var/lib/raye-kernel"; echo other-boot > "$(state trial)"
+echo "Linux version $raye (build@host) #1" > "$CTL/journal"
+run finish
+check '[ -e "$(state failed)" ]' "Ubuntu's kernel runs: failed"
+run switch-due
+check '[ $rc = 0 ] && out_is yes' "the kernel ran here before: once more"
+run enroll
+check '[ $rc = 0 ] && [ -e "$(state trial)" ] && [ ! -e "$(state failed)" ]' "second trial set"
+echo other-boot > "$(state trial)"
+run finish
+run switch-due
+check '[ $rc = 1 ] && out_is no' "never a third one by itself"
+run enroll
+check '[ $rc = 0 ] && [ -e "$(state trial)" ]' "a person can always try again"
+echo other-boot > "$(state trial)"; echo "$raye" > "$CTL/uname"
+run finish
+check '[ -z "$(ls "$R/var/lib/raye-kernel")" ]' "it started: nothing left to remember"
+teardown
+
+setup "a Raye kernel that never started is not tried again"
+rm "$CTL/sb"; add_local_debs; kernel_installed
+mkdir -p "$R/var/lib/raye-kernel"; : > "$(state failed)"
+echo "Linux version $ubuntu (build@host) #1" > "$CTL/journal"
+run switch-due
+check '[ $rc = 1 ] && out_is no' "no second trial"
+teardown
+
+setup "enroll on the newest Raye kernel already running: no trial"
+rm "$CTL/sb"; add_local_debs; kernel_installed
+echo "$raye" > "$CTL/uname"
+run enroll
+check '[ $rc = 0 ] && [ ! -e "$(state trial)" ] && ! called "grub-reboot"' "nothing to try"
+check 'grep -qx "saved_entry=0" "$CTL/grubenv"' "the menu opens on it, its first line"
 teardown
 
 setup "finish: the trial failed, Ubuntu's kernel stays"

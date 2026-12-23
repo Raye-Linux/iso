@@ -67,6 +67,7 @@ pending=$state/pending
 key_pending=$state/key-pending
 trial=$state/trial
 failed=$state/failed
+retried=$state/retried        # a failed trial had its second one
 ready=$state/ready         # preinstall put the kernel in
 halfway=$state/preinstalling   # preinstall started and has not ended
 keep_dir=$state/keys
@@ -491,6 +492,13 @@ try_once() {
     # the way back is the kernel that runs now (Ubuntu's, or a Raye kernel
     # of the beta signed with the earlier key); Ubuntu's newest otherwise
     run=$(uname -r)
+    if [ "$run" = "$(newest raye)" ]; then
+        # it runs already: nothing to try, and Ubuntu's is no better start
+        default_to_running || return 1
+        rm -f "$retried"
+        rebind_tpm
+        return 0
+    fi
     old=
     if [ -e "$R/boot/vmlinuz-$run" ] && [ "$run" != "$(newest raye)" ]; then
         old=$(entry_id "$run")
@@ -516,6 +524,18 @@ try_once() {
     forget_tpm_keys
     warn "could not set the trial boot"
     return 1
+}
+
+# A trial start can be lost although the kernel is fine: an update that took
+# that start, a power cut. The journal knows the kernel ran here: one more
+# trial, and only one. A kernel that never got that far is not tried again.
+gave_up() {
+    [ -f "$failed" ] || return 1
+    [ ! -f "$retried" ] || return 0
+    v=$(newest raye)
+    [ -n "$v" ] && journalctl -q -n 1 -o cat --grep "^Linux version $v " _TRANSPORT=kernel 2>/dev/null |
+        grep -q . && return 1
+    return 0
 }
 
 root_only() {
@@ -583,7 +603,7 @@ switch-due)
         exit 2
     fi
     due=yes
-    if [ -f "$pending" ] || [ -f "$trial" ] || [ -f "$failed" ] ||
+    if [ -f "$pending" ] || [ -f "$trial" ] || gave_up ||
         tpm_needs_password || nvidia_blocks; then
         due=no
     else
@@ -631,7 +651,9 @@ enroll)
         exit 1
     fi
     mkdir -p "$state"
-    rm -f "$failed"            # trying again
+    if [ -f "$failed" ]; then  # trying again
+        mv "$failed" "$retried"
+    fi
     if ! secure_boot || enrolled; then
         # nothing to ask the firmware: install now
         if [ ! -e "$ready" ]; then
@@ -705,6 +727,7 @@ finish)
             # newest kernel: when that is this one, it is the default, so
             # the menu opens on it rather than inside "Advanced options"
             default_to_running
+            rm -f "$retried"
             rebind_tpm
             # the bindings no kernel uses any more go; Ubuntu's kernel is
             # the fallback and keeps one
@@ -754,7 +777,7 @@ remove)
     *-raye) tpm bind-next --kernel ubuntu ;;
     esac
     forget_tpm_keys
-    rm -f "$pending" "$trial" "$failed" "$ready" "$halfway" "$grubcfg"
+    rm -f "$pending" "$trial" "$failed" "$retried" "$ready" "$halfway" "$grubcfg"
     if ! quietly env DEBIAN_FRONTEND=noninteractive \
         apt-get purge -y -q 'linux-image-*-raye' 'linux-headers-*-raye'; then
         warn "could not remove the Raye kernel"

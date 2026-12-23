@@ -35,9 +35,9 @@ def keymap(options):
     return km
 
 
-def symbol(km, group):
+def symbol(km, group, level=0):
     syms = ctypes.POINTER(ctypes.c_uint32)()
-    n = xkb.xkb_keymap_key_get_syms_by_level(km, TLDE, group, 0, ctypes.byref(syms))
+    n = xkb.xkb_keymap_key_get_syms_by_level(km, TLDE, group, level, ctypes.byref(syms))
     assert n == 1
     buf = ctypes.create_string_buffer(64)
     xkb.xkb_keysym_get_name(syms[0], buf, 64)
@@ -48,8 +48,13 @@ class GraveToggle(unittest.TestCase):
     def test_the_second_layout_switches_back_on_grave(self):
         self.assertEqual(symbol(keymap("raye:grave_toggle"), 1), "ISO_Next_Group")
 
-    def test_the_first_layout_still_types_grave(self):
-        self.assertEqual(symbol(keymap("raye:grave_toggle"), 0), "grave")
+    def test_the_first_layout_switches_too(self):
+        self.assertEqual(symbol(keymap("raye:grave_toggle"), 0), "ISO_Next_Group")
+
+    def test_shift_still_types_what_is_on_the_key(self):
+        km = keymap("raye:grave_toggle")
+        self.assertEqual(symbol(km, 0, 1), "asciitilde")
+        self.assertEqual(symbol(km, 1, 1), "percent")
 
     def test_without_the_option_nothing_changes(self):
         km = keymap("")

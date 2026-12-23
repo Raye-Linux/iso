@@ -2,4 +2,4 @@
 ! include %S/evdev
 
 ! option = symbols
-  raye:grave_toggle = +raye(grave_toggle):2
+  raye:grave_toggle = +raye(grave_toggle):all

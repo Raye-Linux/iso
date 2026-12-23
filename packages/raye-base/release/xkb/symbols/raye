@@ -1,9 +1,9 @@
 // Raye's own keyboard options.
 
-// The accent grave key switches the layout, as on a Windows PC with Thai
-// as the second layout: pressing it in that layout goes back to the first.
-// Applied to the second layout only, so the first one still types ` and ~.
+// The accent grave key switches to the next keyboard layout, as many people
+// with a Thai keyboard know it from Windows. With Shift the key still types
+// what is on it (~ or %): only the first level is given here.
 partial alphanumeric_keys
 xkb_symbols "grave_toggle" {
-    key <TLDE> { type = "ONE_LEVEL", symbols[Group1] = [ ISO_Next_Group ] };
+    key <TLDE> { [ ISO_Next_Group ] };
 };

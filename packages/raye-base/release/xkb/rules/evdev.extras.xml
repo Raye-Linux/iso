@@ -10,7 +10,7 @@
       <option>
         <configItem>
           <name>raye:grave_toggle</name>
-          <description>Accent grave key switches the second layout back (Thai)</description>
+          <description>Accent grave key switches the keyboard layout (Thai)</description>
         </configItem>
       </option>
     </group>

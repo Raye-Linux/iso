@@ -152,11 +152,63 @@ class Start(Fixture):
         self.look("started")
         self.assertEqual(self.history(), [("RAYE-START-01", "repaired")])
 
+    # ------------------------------------------------------- a slow start
+
+    def times(self, seconds, before):
+        """A good start now, that took so many seconds, after others."""
+        self.starts(0)
+        self.put("sessions", "1 1000 me seat0 1 user tty1 no -\n")
+        self.put("var/log/raye/care/speed", "".join(f"{ms}\n" for ms in before))
+        self.put("units.txt", "Id=display-manager.service\nInactiveExitTimestampMonotonic=2000000\n"
+                 f"ActiveEnterTimestampMonotonic={seconds}000000\n")
+        os.utime(self.root / "var/lib/dpkg/status", (GOOD - 50,) * 2)
+        self.program("systemctl", 'case "$*" in *Userspace*) echo 1000 ;; *" *"*) cat "$ROOT/units.txt" ;; esac')
+        self.look("started")
+
+    def speed(self):
+        return [int(line[0]) for line in self.lines("var/log/raye/care/speed")]
+
+    def slow_said(self):
+        return [line[0] for line in self.lines("run/raye/care/started")]
+
+    def test_one_slow_start_is_only_written_down(self):
+        self.times(80, [10_000] * 6)
+        self.assertEqual((self.speed()[-1], self.history(), self.slow_said()), (79_999, [], []))
+
+    def test_two_slow_starts_in_a_row_are_said(self):
+        self.times(80, [10_000] * 6 + [80_000])
+        self.assertEqual((self.history(), self.slow_said()), ([("RAYE-START-03", "failed")], ["RAYE-START-03"]))
+
+    def test_a_lost_swap_drive_is_not_waited_for_any_more(self):
+        self.put("etc/fstab", "# mine\nUUID=1 / btrfs defaults 0 0\nUUID=gone none swap sw 0 0\n/swapfile none swap sw 0 0\n")
+        (self.root / "etc/fstab").chmod(0o644)
+        self.times(100, [10_000] * 6 + [100_000])
+        self.assertEqual((self.root / "etc/fstab").read_text(),
+                         "# mine\nUUID=1 / btrfs defaults 0 0\nUUID=gone none swap sw,nofail 0 0\n/swapfile none swap sw 0 0\n")
+        self.assertEqual((self.root / "etc/fstab").stat().st_mode & 0o777, 0o644)
+        self.assertEqual((self.history(), self.slow_said()), ([("RAYE-START-03", "repaired")], []))
+
+    def test_a_swap_drive_that_is_there_stays_as_it_is(self):
+        self.put("etc/fstab", "UUID=1 / btrfs defaults 0 0\nUUID=here none swap sw 0 0\n")
+        self.put("dev/disk/by-uuid/here", "")
+        self.times(100, [10_000] * 6 + [100_000])
+        self.assertIn("UUID=here none swap sw 0 0\n", (self.root / "etc/fstab").read_text())
+
+    def test_the_start_after_new_packages_does_not_count(self):
+        self.times(80, [10_000] * 6 + [80_000])
+        history = self.history()
+        self.starts(0)
+        os.utime(self.root / "var/lib/dpkg/status", (GOOD + 50,) * 2)
+        speed = self.speed()
+        self.look("started")
+        self.assertEqual((self.speed(), self.history()), (speed, history))
+
 
 for name in dir(Fixture):       # the fixture's own tests run in test_care
     if name.startswith("test_"):
         setattr(Start, name, None)
 del Fixture
+
 
 if __name__ == "__main__":
     unittest.main()

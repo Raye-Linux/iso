@@ -20,6 +20,7 @@ mod checks;
 mod notes;
 mod page;
 mod pc;
+mod slow;
 mod start;
 mod stuck;
 mod tell;

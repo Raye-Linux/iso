@@ -163,6 +163,11 @@ impl Pc {
         self.systemctl(&["restart", name], 90);
     }
 
+    /// What systemd knows, as text.
+    pub fn show(&self, what: &[&str]) -> String {
+        self.systemctl(&[&["show"], what].concat(), 60).unwrap_or_default()
+    }
+
     pub fn start_soon(&self, name: &str) {
         self.systemctl(&["start", "--no-block", name], 20);
     }

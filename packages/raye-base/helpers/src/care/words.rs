@@ -24,10 +24,10 @@ pub struct Message {
 
 /// Where the history is.
 pub const HISTORY_PAGE: &str = "system/troubleshoot";
+const UPDATE_PAGE: &str = "update/raye-update";
 const DAY: u64 = 24;
 const WEEK: u64 = 7 * DAY;
-
-const MESSAGES: [Message; 12] = [
+const MESSAGES: [Message; 13] = [
     Message {
         code: "RAYE-START-01",
         hours: DAY,
@@ -60,6 +60,23 @@ const MESSAGES: [Message; 12] = [
             title: "Raye a réparé votre PC",
             body: "Raye est revenu au {when}. Vos fichiers sont intacts, pas les ajouts faits depuis.",
             button: "Détails",
+        },
+    },
+    Message {
+        code: "RAYE-START-03",
+        hours: WEEK,
+        page: UPDATE_PAGE,
+        icon: "edit-undo",
+        window: false,
+        en: Text {
+            title: "Your PC starts slower than usual",
+            body: "One part of the start answers late. Installing the latest updates may help.",
+            button: "Open Raye Update",
+        },
+        fr: Text {
+            title: "Votre PC démarre plus lentement",
+            body: "Une partie du démarrage répond tard. Installer les dernières mises à jour peut aider.",
+            button: "Ouvrir Raye Update",
         },
     },
     Message {

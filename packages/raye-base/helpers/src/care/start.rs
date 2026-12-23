@@ -178,8 +178,11 @@ pub fn good(pc: &Pc) {
         notes.remember("RAYE-START-01", "repaired");
         notes.say_once("RAYE-START-01", "");
     }
+    // of a start after failed ones or after new packages, the time says nothing
+    let usual = failed == 0 && starts.good() > 0 && !changed_since(pc, starts.good());
     starts.all = vec![vec!["good".to_owned(), now().to_string()]];
     starts.save();
+    super::slow::look(pc, usual);
 }
 
 fn screen_is_up(pc: &Pc) -> bool {

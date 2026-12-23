@@ -3,12 +3,12 @@
 // (Wine above all) take the whole screen for the work area. This sends
 // KWin's own work area, per desktop and screen, to raye-xwayland-workarea,
 // which writes it where Wine and GTK read it. Sent again whenever screens,
-// desktops or a panel change, and when a window opens (Xwayland may have
-// just started); the helper skips what the root already says.
+// desktops or a panel change; while Xwayland is not running the helper keeps
+// it and Xwayland-session.d applies it.
 const SERVICE = "org.raye.XWaylandWorkArea";
 let last = "";
 
-function publish(force) {
+function publish() {
     const size = workspace.virtualScreenSize;
     const desktops = workspace.desktops.map(function (desktop) {
         return workspace.screens.map(function (screen) {
@@ -17,7 +17,7 @@ function publish(force) {
         });
     });
     const message = JSON.stringify({size: [size.width, size.height], desktops: desktops});
-    if (message === last && !force) {
+    if (message === last) {
         return;
     }
     last = message;
@@ -26,21 +26,21 @@ function publish(force) {
 
 function watch(window) {
     if (window.dock) {
-        window.frameGeometryChanged.connect(function () { publish(false); });
+        window.frameGeometryChanged.connect(function () { publish(); });
     }
 }
 
 workspace.windowList().forEach(watch);
 workspace.windowAdded.connect(function (window) {
     watch(window);
-    publish(true);
+    publish();
 });
 workspace.windowRemoved.connect(function (window) {
     if (window.dock) {
-        publish(false);
+        publish();
     }
 });
-workspace.screensChanged.connect(function () { publish(false); });
-workspace.virtualScreenSizeChanged.connect(function () { publish(false); });
-workspace.desktopsChanged.connect(function () { publish(false); });
-publish(true);
+workspace.screensChanged.connect(function () { publish(); });
+workspace.virtualScreenSizeChanged.connect(function () { publish(); });
+workspace.desktopsChanged.connect(function () { publish(); });
+publish();

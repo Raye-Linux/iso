@@ -94,10 +94,13 @@ class Apply(unittest.TestCase):
             % (self.log, self.tmp, self.tmp))
         (fake / "xwininfo").write_text(
             "#!/bin/sh\necho '  Width: 1280'\necho '  Height: 800'\n")
+        # Xwayland is running unless a test says it is not
+        (fake / "pgrep").write_text('#!/bin/sh\n[ ! -e "%s/no-x" ]\n' % self.tmp)
         for f in fake.iterdir():
             f.chmod(0o755)
         self.env = dict(os.environ, PATH="%s:%s" % (fake, os.environ["PATH"]),
-                        XDG_SESSION_TYPE="wayland", DISPLAY=":0")
+                        XDG_SESSION_TYPE="wayland", DISPLAY=":0",
+                        XDG_RUNTIME_DIR=str(self.tmp))
 
     def run_helper(self, *args, env=None):
         return subprocess.run([sys.executable, "-I", str(HELPER), *args], env=env or self.env,
@@ -137,6 +140,52 @@ class Apply(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0)
         self.assertEqual(self.calls(), [])
 
+    def test_x11_is_not_started_to_write_the_work_area(self):
+        # any connection to the display starts Xwayland, xwininfo's included
+        (self.tmp / "no-x").write_text("")
+        r = self.run_helper("--set", request())
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.calls(), [])
+
+    def test_the_work_area_is_written_when_x11_starts(self):
+        (self.tmp / "no-x").write_text("")
+        self.run_helper("--set", request())
+        (self.tmp / "no-x").unlink()
+        r = self.run_helper("--apply-saved")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("-root -f _GTK_WORKAREAS_D0 32c -set _GTK_WORKAREAS_D0 0, 48, 1280, 704",
+                      self.calls())
+
+    def test_applying_the_saved_area_does_not_write_it_back(self):
+        # a newer area may arrive between the read and a write
+        (self.tmp / "no-x").write_text("")
+        self.run_helper("--set", request())
+        (self.tmp / "no-x").unlink()
+        saved = next(self.tmp.rglob("raye-xwayland-workarea.json"))
+        before = saved.stat().st_ino
+        self.run_helper("--apply-saved")
+        self.assertEqual(saved.stat().st_ino, before)
+
+    def test_the_first_windows_program_finds_the_area_in_place(self):
+        # its launcher asks before Wine connects: this call may start X11
+        (self.tmp / "no-x").write_text("")
+        self.run_helper("--set", request())
+        r = self.run_helper("--apply-saved")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("-root -f _GTK_WORKAREAS_D0 32c -set _GTK_WORKAREAS_D0 0, 48, 1280, 704",
+                      self.calls())
+
+    def test_nothing_saved_is_not_an_error(self):
+        r = self.run_helper("--apply-saved")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.calls(), [])
+
+
+class XwaylandStart(unittest.TestCase):
+    def test_the_x11_start_hook_applies_the_saved_work_area(self):
+        hook = (BASE / "release/xdg/Xwayland-session.d/50-raye-x11-helpers").read_text()
+        self.assertIn("/usr/libexec/raye-xwayland-workarea --apply-saved", hook)
+
 
 class KWinScript(unittest.TestCase):
     def test_enabled_by_default(self):
@@ -155,6 +204,12 @@ class KWinScript(unittest.TestCase):
         for signal in ("screensChanged", "virtualScreenSizeChanged", "desktopsChanged",
                        "windowAdded", "windowRemoved", "frameGeometryChanged"):
             self.assertIn(signal, js)
+
+    def test_a_new_window_does_not_wake_the_helper_for_nothing(self):
+        js = (SCRIPT / "contents/code/main.js").read_text()
+        added = js.split("workspace.windowAdded.connect(", 1)[1].split("});", 1)[0]
+        self.assertIn("publish()", added)
+        self.assertNotIn("publish(true)", js)
 
     def test_helper_answers_the_name_the_script_calls(self):
         svc = SERVICE.read_text()

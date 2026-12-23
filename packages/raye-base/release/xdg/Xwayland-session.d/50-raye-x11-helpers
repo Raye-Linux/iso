@@ -5,5 +5,6 @@
 # The X resources (font DPI, colours, cursor) are written now too: at
 # sign-in the session leaves them out, as writing them would start X11.
 kcminit kcm_fonts_init kcm_style_init >/dev/null 2>&1 &
+[ -x /usr/libexec/raye-xwayland-workarea ] && /usr/libexec/raye-xwayland-workarea --apply-saved &
 exec systemctl --user --no-block start plasma-xembedsniproxy.service plasma-kaccess.service \
     plasma-gmenudbusmenuproxy.service

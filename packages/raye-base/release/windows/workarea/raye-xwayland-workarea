@@ -11,8 +11,14 @@ time it changes; this writes it on the root as _GTK_WORKAREAS_D<n> (one
 x, y, width, height per screen, for desktop n), the property Wine and GTK
 read before _NET_WORKAREA.
 
+Connecting to the display is what makes KWin start Xwayland, so while it is
+not running the request is only saved; Xwayland-session.d applies it.
+
   raye-xwayland-workarea            D-Bus service org.raye.XWaylandWorkArea
   raye-xwayland-workarea --set JSON  write once, for tests and by hand
+  raye-xwayland-workarea --apply-saved  write the last request, at X11 start
+                                        and before a Windows program: Wine
+                                        reads the area as it connects
 
 JSON: {"size": [w, h], "desktops": [[[x, y, w, h], ...], ...]} in KWin's
 logical pixels; "size" is KWin's whole screen, so a scaled Xwayland (root
@@ -96,10 +102,33 @@ def current(prop):
     return m.group(1).strip() if m else None
 
 
-def apply(text):
+def saved_path():
+    runtime = os.environ.get("XDG_RUNTIME_DIR")
+    return os.path.join(runtime, "raye-xwayland-workarea.json") if runtime else None
+
+
+def save(text):
+    areas(text, (1, 1))  # refuse a bad request before keeping it
+    path = saved_path()
+    if path:
+        with open(path + ".new", "w", encoding="utf-8") as f:
+            f.write(text)
+        os.replace(path + ".new", path)
+
+
+def xwayland_running():
+    return subprocess.run(["pgrep", "-x", "-u", str(os.getuid()), "Xwayland"],
+                          capture_output=True, timeout=10).returncode == 0
+
+
+def apply(text, remember=True):
     """Write the areas on the root; returns how many properties changed."""
     if os.environ.get("XDG_SESSION_TYPE") != "wayland" or not os.environ.get("DISPLAY"):
         return 0  # on X11, KWin sets the work area itself
+    if remember:
+        save(text)
+        if not xwayland_running():
+            return 0
     changed = 0
     for n, row in enumerate(areas(text, root_size())):
         prop = "_GTK_WORKAREAS_D%d" % n
@@ -148,10 +177,25 @@ def serve():
     return 0
 
 
+def saved():
+    path = saved_path()
+    try:
+        with open(path or "", encoding="utf-8") as f:
+            return f.read()
+    except OSError:
+        return None
+
+
 def main(argv):
+    remember = argv != ["--apply-saved"]
+    if not remember:
+        text = saved()
+        if not text:
+            return 0
+        argv = ["--set", text]
     if len(argv) == 2 and argv[0] == "--set":
         try:
-            apply(argv[1])
+            apply(argv[1], remember)
         except (ValueError, RuntimeError, OSError, subprocess.SubprocessError) as e:
             print("raye-xwayland-workarea: %s" % e, file=sys.stderr)
             return 1

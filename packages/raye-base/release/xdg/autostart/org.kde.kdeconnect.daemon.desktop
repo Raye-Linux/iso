@@ -1,6 +1,6 @@
-# Raye: the phone service starts at every sign-in. A phone finds this PC
-# by listening on port 1716, so a service that waited for a first pairing
-# could never get one.
+# Raye: the phone service starts at sign-in once a phone is paired. Until
+# then a socket waits on port 1716 and starts it when a phone looks for this
+# PC, so a first pairing works from the phone too.
 [Desktop Entry]
 Type=Application
 Exec=/usr/libexec/raye-start-if-needed kdeconnect

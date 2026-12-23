@@ -32,10 +32,26 @@ xwayland() {
 }
 xwayland down
 
-check "phone service: no phone paired yet (a phone can only pair with a running service)" started kdeconnect
+# no phone yet: nothing in memory but the wait for a call on port 1716
+printf '#!/bin/sh\necho "$*" >> "%s/systemctl.log"\n' "$work" > "$work/bin/systemctl"
+chmod +x "$work/bin/systemctl"
+asked() { # name, expected systemctl call ("" for none)
+    if [ "$(cat "$work/systemctl.log" 2>/dev/null)" = "$2" ]; then echo "ok   $1"
+    else echo "FAIL $1 ($(cat "$work/systemctl.log" 2>/dev/null))"; failures=$((failures + 1)); fi
+    rm -f "$work/systemctl.log"
+}
+check "phone service: no phone paired yet" skipped kdeconnect
+asked "phone service: this PC waits for a phone that looks for it" "--user --no-block start raye-phone.socket"
 mkdir -p "$cfg/kdeconnect"
+: > "$cfg/kdeconnect/trusted_devices"
+check "phone service: the last phone was unpaired" skipped kdeconnect
+asked "phone service: it waits again" "--user --no-block start raye-phone.socket"
 printf '[abc]\nname=Phone\n' > "$cfg/kdeconnect/trusted_devices"
 check "phone service: a phone is paired" started kdeconnect
+asked "phone service: nothing else listens beside it" ""
+rm "$cfg/kdeconnect/trusted_devices"
+check "phone service: a phone looks for this PC" started kdeconnect-call
+asked "phone service: the wait ends, a second call cannot start it twice" "--user --no-block stop raye-phone.socket"
 
 check "alarms: Clock never used" skipped kclockd
 printf '[Timers]\ntimers={"list":[]}\n' > "$cfg/kclockdrc"
@@ -99,6 +115,20 @@ for name in gmenudbusmenuproxy xembedsniproxy kaccess; do
         echo "FAIL $name unit starts through the check"; failures=$((failures + 1))
     fi
 done
+# the wait for a phone: KDE Connect's own port, only while a desktop is there
+units=$here/../user
+has() { grep -qx "$2" "$units/$1" 2>/dev/null; }
+if has raye-phone.socket 'ListenDatagram=1716' && has raye-phone.socket 'PartOf=graphical-session.target' &&
+        has raye-phone.service 'ExecStart=/usr/libexec/raye-start-if-needed kdeconnect-call' &&
+        has raye-phone.service 'PartOf=graphical-session.target' &&
+        for u in socket service; do
+            grep -qx "raye-desktop  release/tuning/user/raye-phone.$u  usr/lib/systemd/user/raye-phone.$u" \
+                "$here/../../../debian/raye-release-paths" || false
+        done; then
+    echo "ok   a phone's call starts the phone service"
+else
+    echo "FAIL a phone's call starts the phone service"; failures=$((failures + 1))
+fi
 # and X11 starting brings the two X11 helpers
 x11=$here/../../xdg/Xwayland-session.d/50-raye-x11-helpers
 if [ -x "$x11" ] && grep -q 'systemctl --user --no-block start' "$x11" &&

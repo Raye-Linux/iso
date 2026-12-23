@@ -433,6 +433,8 @@ raye-desktop  release/tuning/user/speech-dispatcher.service.d/raye-idle.conf  us
 raye-desktop  release/tuning/user/plasma-gmenudbusmenuproxy.service.d/raye-idle.conf  usr/lib/systemd/user/plasma-gmenudbusmenuproxy.service.d/raye-idle.conf
 raye-desktop  release/tuning/user/plasma-xembedsniproxy.service.d/raye-idle.conf  usr/lib/systemd/user/plasma-xembedsniproxy.service.d/raye-idle.conf
 raye-desktop  release/tuning/user/plasma-kaccess.service.d/raye-idle.conf  usr/lib/systemd/user/plasma-kaccess.service.d/raye-idle.conf
+raye-desktop  release/tuning/user/raye-phone.socket  usr/lib/systemd/user/raye-phone.socket
+raye-desktop  release/tuning/user/raye-phone.service  usr/lib/systemd/user/raye-phone.service
 raye-desktop  release/tuning/user/kde-baloo.service.d/raye-background.conf  usr/lib/systemd/user/kde-baloo.service.d/raye-background.conf
 # Ctrl+Win+Enter: the screen reader, with or without the accessibility
 # service running.

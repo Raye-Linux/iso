@@ -4,8 +4,9 @@
 # (D-Bus) the moment its app or its Settings page is opened, so nothing
 # is lost; it just does not sit in memory for nobody.
 #
-#   raye-start-if-needed kdeconnect   phone service, always: a phone can only
-#                                     pair with a service that is running
+#   raye-start-if-needed kdeconnect   phone service, once a phone is paired;
+#                                     until then raye-phone.socket waits for one
+#   raye-start-if-needed kdeconnect-call   a phone looks for this PC
 #   raye-start-if-needed kclockd      alarms of Clock, once one is set
 #   raye-start-if-needed xembedsniproxy   tray icons of X11 programs
 #   raye-start-if-needed gmenudbusmenuproxy   menus of GTK programs for a
@@ -30,7 +31,17 @@ x11_running() { "$pgrep" -x -u "$(id -u)" Xwayland >/dev/null 2>&1; }
 
 case ${1:-} in
 kdeconnect)
+    # one [group] per paired phone. A phone that looks for PCs calls on port
+    # 1716: until one does, systemd waits there and the service is not loaded.
+    grep -qs '^\[' "$cfg/kdeconnect/trusted_devices" ||
+        exec "$bin/systemctl" --user --no-block start raye-phone.socket
     exec "$bin/kdeconnectd"
+    ;;
+kdeconnect-call)
+    # the service listens itself from here on and announces this PC as it
+    # starts, which answers the call; the socket (3) is not for it to keep
+    "$bin/systemctl" --user --no-block stop raye-phone.socket
+    exec "$bin/kdeconnectd" 3<&-
     ;;
 kclockd)
     # an entry under [Alarms]; timers are never running at sign-in

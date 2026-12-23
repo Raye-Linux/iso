@@ -1,0 +1,9 @@
+# Waits for a phone that looks for this PC, so the phone service (KDE
+# Connect) is not in memory for someone who never paired one. Started at
+# sign-in by raye-start-if-needed; port 1716 is KDE Connect's own.
+[Unit]
+Description=Wait for a phone that looks for this PC
+PartOf=graphical-session.target
+
+[Socket]
+ListenDatagram=1716

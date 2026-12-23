@@ -1,0 +1,9 @@
+[Unit]
+Description=Phone service, started by a phone that looks for this PC
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=exec
+ExecStart=/usr/libexec/raye-start-if-needed kdeconnect-call
+Slice=background.slice

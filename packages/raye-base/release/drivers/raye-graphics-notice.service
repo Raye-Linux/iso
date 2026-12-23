@@ -1,0 +1,10 @@
+[Unit]
+Description=Tell the person about the driver of the NVIDIA card
+Documentation=https://github.com/Raye-Linux/handbook
+After=graphical-session.target
+Requisite=graphical-session.target
+
+[Service]
+Type=exec
+ExecStart=/usr/libexec/raye-hw-notice --graphics
+NoNewPrivileges=yes

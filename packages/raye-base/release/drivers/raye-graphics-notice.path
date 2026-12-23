@@ -1,0 +1,10 @@
+[Unit]
+Description=Watch what raye-drivers says about the graphics driver
+Documentation=https://github.com/Raye-Linux/handbook
+ConditionKernelCommandLine=!boot=casper
+
+[Path]
+PathChanged=/var/lib/raye/drivers-problem
+
+[Install]
+WantedBy=paths.target

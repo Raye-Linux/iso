@@ -8,6 +8,8 @@ speaks up for the rest, once per device, and prepares the details to send.
 
     raye-hw-notice            wait for the session to settle, look, say
     raye-hw-notice --list     print "kind TAB device TAB name", say nothing
+    raye-hw-notice --graphics say now what keeps the NVIDIA card without its
+                              driver (raye-graphics-notice.path)
     raye-hw-notice --report   write the details to a file and show it
 """
 import argparse
@@ -25,6 +27,12 @@ Device = namedtuple("Device", "kind path alias")
 
 SYS = pathlib.Path("/sys")
 TRIED = pathlib.Path("/var/lib/raye/hw-drivers-tried")
+# raye-drivers: why the NVIDIA card has no driver of its own, and in which start
+PROBLEM = pathlib.Path("/var/lib/raye/drivers-problem")
+# the button of each reason: Settings page, word; the code a person can give
+OPEN_DRIVERS = ("update/drivers", "open_drivers")
+GRAPHICS = {"offline": ("network", "open_network", "RAYE-GPU-01"), "missing": (*OPEN_DRIVERS, "RAYE-GPU-02"),
+            "failed": (*OPEN_DRIVERS, "RAYE-GPU-03"), "old": (*OPEN_DRIVERS, "RAYE-GPU-04")}
 HELP = "https://discord.gg/rayelinux"
 # the drivers Raye installs by itself get this long after the sign-in
 SETTLE_SECONDS = 300
@@ -49,6 +57,19 @@ WORDS = {
         "restart_body": "The driver for {name} is installed. Restart your PC to use it.",
         "save": "Save the details",
         "help": "Send this file on our Discord, in the help channel: {url}",
+        "gpu_offline_title": "Your graphics card needs its driver",
+        "gpu_offline_body": "Connect this PC to the internet: Raye then installs the driver for {name} by itself.",
+        "gpu_missing_title": "No driver for your graphics card yet",
+        "gpu_missing_body": "Raye has no NVIDIA driver for {name} yet, so the picture can be slow or wrong. Raye "
+                            "looks again at each start: keep it up to date.",
+        "gpu_failed_title": "The graphics driver was not installed",
+        "gpu_failed_body": "Raye could not install the driver for {name}. It tries again at the next start, or you "
+                           "can install it now.",
+        "gpu_old_title": "Your graphics card uses the basic driver",
+        "gpu_old_body": "NVIDIA no longer makes a driver for {name}. Raye uses the free one, some games may be slow. "
+                        "There is nothing to do.",
+        "open_network": "Open Network",
+        "open_drivers": "Open Drivers",
     },
     "fr": {
         "app": "Périphériques",
@@ -62,6 +83,19 @@ WORDS = {
         "restart_body": "Le pilote de {name} est installé. Redémarrez le PC pour l'utiliser.",
         "save": "Enregistrer les détails",
         "help": "Envoyez ce fichier sur notre Discord, dans le salon d'aide : {url}",
+        "gpu_offline_title": "Votre carte graphique a besoin de son pilote",
+        "gpu_offline_body": "Connectez ce PC à Internet : Raye installe ensuite tout seul le pilote de {name}.",
+        "gpu_missing_title": "Pas encore de pilote pour votre carte graphique",
+        "gpu_missing_body": "Raye n'a pas encore de pilote NVIDIA pour {name} : l'image peut être lente ou abîmée. "
+                            "Raye regarde de nouveau à chaque démarrage, gardez-le à jour.",
+        "gpu_failed_title": "Le pilote graphique n'a pas été installé",
+        "gpu_failed_body": "Raye n'a pas pu installer le pilote de {name}. Il réessaie au prochain démarrage, ou vous"
+                           " pouvez l'installer maintenant.",
+        "gpu_old_title": "Votre carte graphique utilise le pilote de base",
+        "gpu_old_body": "NVIDIA ne fait plus de pilote pour {name}. Raye utilise le pilote libre, certains jeux "
+                        "peuvent être lents. Il n'y a rien à faire.",
+        "open_network": "Ouvrir Réseau",
+        "open_drivers": "Ouvrir Pilotes",
     },
     "es": {
         "app": "Dispositivos",
@@ -75,6 +109,19 @@ WORDS = {
         "restart_body": "El controlador de {name} está instalado. Reinicia el PC para usarlo.",
         "save": "Guardar los detalles",
         "help": "Envía este archivo en nuestro Discord, en el canal de ayuda: {url}",
+        "gpu_offline_title": "Tu tarjeta gráfica necesita su controlador",
+        "gpu_offline_body": "Conecta este PC a internet y Raye instalará solo el controlador de {name}.",
+        "gpu_missing_title": "Aún no hay controlador para tu tarjeta gráfica",
+        "gpu_missing_body": "Raye aún no tiene un controlador de NVIDIA para {name}, por eso la imagen puede ir lenta"
+                            " o verse mal. Raye vuelve a mirar en cada inicio: mantenlo actualizado.",
+        "gpu_failed_title": "El controlador gráfico no se instaló",
+        "gpu_failed_body": "Raye no pudo instalar el controlador de {name}. Lo intentará de nuevo en el próximo "
+                           "inicio, o puedes instalarlo ahora.",
+        "gpu_old_title": "Tu tarjeta gráfica usa el controlador básico",
+        "gpu_old_body": "NVIDIA ya no hace controladores para {name}. Raye usa el libre y algunos juegos pueden ir "
+                        "lentos. No tienes que hacer nada.",
+        "open_network": "Abrir Red",
+        "open_drivers": "Abrir Controladores",
     },
     "de": {
         "app": "Geräte",
@@ -88,6 +135,20 @@ WORDS = {
         "restart_body": "Der Treiber für {name} ist installiert. Starte den PC neu, um ihn zu nutzen.",
         "save": "Details speichern",
         "help": "Schick diese Datei auf unserem Discord in den Hilfekanal: {url}",
+        "gpu_offline_title": "Deine Grafikkarte braucht ihren Treiber",
+        "gpu_offline_body": "Verbinde diesen PC mit dem Internet, dann installiert Raye den Treiber für {name} von "
+                            "selbst.",
+        "gpu_missing_title": "Noch kein Treiber für deine Grafikkarte",
+        "gpu_missing_body": "Raye hat noch keinen NVIDIA-Treiber für {name}, das Bild kann langsam oder fehlerhaft "
+                            "sein. Raye sieht bei jedem Start wieder nach: Halte es aktuell.",
+        "gpu_failed_title": "Der Grafiktreiber wurde nicht installiert",
+        "gpu_failed_body": "Raye konnte den Treiber für {name} nicht installieren. Beim nächsten Start versucht Raye "
+                           "es wieder, oder du installierst ihn jetzt.",
+        "gpu_old_title": "Deine Grafikkarte nutzt den einfachen Treiber",
+        "gpu_old_body": "NVIDIA macht für {name} keinen Treiber mehr. Raye nutzt den freien, manche Spiele können "
+                        "langsam sein. Du musst nichts tun.",
+        "open_network": "Netzwerk öffnen",
+        "open_drivers": "Treiber öffnen",
     },
     "pt": {
         "app": "Dispositivos",
@@ -101,6 +162,19 @@ WORDS = {
         "restart_body": "O driver de {name} está instalado. Reinicie o PC para usá-lo.",
         "save": "Salvar os detalhes",
         "help": "Envie este arquivo no nosso Discord, no canal de ajuda: {url}",
+        "gpu_offline_title": "Sua placa de vídeo precisa do driver",
+        "gpu_offline_body": "Conecte este PC à internet e o Raye instala sozinho o driver de {name}.",
+        "gpu_missing_title": "Ainda sem driver para sua placa de vídeo",
+        "gpu_missing_body": "O Raye ainda não tem um driver da NVIDIA para {name}, então a imagem pode ficar lenta ou"
+                            " com defeito. O Raye procura de novo a cada início: mantenha-o atualizado.",
+        "gpu_failed_title": "O driver de vídeo não foi instalado",
+        "gpu_failed_body": "O Raye não conseguiu instalar o driver de {name}. Ele tenta de novo no próximo início, ou"
+                           " você pode instalar agora.",
+        "gpu_old_title": "Sua placa de vídeo usa o driver básico",
+        "gpu_old_body": "A NVIDIA não faz mais driver para {name}. O Raye usa o livre e alguns jogos podem ficar "
+                        "lentos. Você não precisa fazer nada.",
+        "open_network": "Abrir Rede",
+        "open_drivers": "Abrir Drivers",
     },
     "it": {
         "app": "Dispositivi",
@@ -114,6 +188,19 @@ WORDS = {
         "restart_body": "Il driver per {name} è installato. Riavvia il PC per usarlo.",
         "save": "Salva i dettagli",
         "help": "Invia questo file sul nostro Discord, nel canale di aiuto: {url}",
+        "gpu_offline_title": "La tua scheda grafica ha bisogno del suo driver",
+        "gpu_offline_body": "Collega questo PC a internet: Raye installa poi da solo il driver per {name}.",
+        "gpu_missing_title": "Ancora nessun driver per la tua scheda grafica",
+        "gpu_missing_body": "Raye non ha ancora un driver NVIDIA per {name}, quindi l'immagine può essere lenta o "
+                            "sbagliata. Raye controlla di nuovo a ogni avvio: tienilo aggiornato.",
+        "gpu_failed_title": "Il driver grafico non è stato installato",
+        "gpu_failed_body": "Raye non è riuscito a installare il driver per {name}. Riprova al prossimo avvio, oppure "
+                           "puoi installarlo ora.",
+        "gpu_old_title": "La tua scheda grafica usa il driver di base",
+        "gpu_old_body": "NVIDIA non fa più driver per {name}. Raye usa quello libero e alcuni giochi possono essere "
+                        "lenti. Non devi fare nulla.",
+        "open_network": "Apri Rete",
+        "open_drivers": "Apri Driver",
     },
     # Machine translation (2026-12), please review.
     "hu": {
@@ -128,6 +215,20 @@ WORDS = {
         "restart_body": "A(z) {name} illesztőprogramja telepítve van. A használatához indítsa újra a PC-t.",
         "save": "Részletek mentése",
         "help": "Küldje el ezt a fájlt a Discordunkon, a segítség csatornában: {url}",
+        "gpu_offline_title": "A videokártyának szüksége van az illesztőprogramjára",
+        "gpu_offline_body": "Csatlakoztassa a PC-t az internethez, és a Raye magától telepíti a(z) {name} "
+                            "illesztőprogramját.",
+        "gpu_missing_title": "Még nincs illesztőprogram a videokártyához",
+        "gpu_missing_body": "A Raye-nek még nincs NVIDIA illesztőprogramja ehhez: {name}, ezért a kép lassú vagy "
+                            "hibás lehet. A Raye minden indításkor újra megnézi: tartsa naprakészen.",
+        "gpu_failed_title": "A videokártya illesztőprogramja nem települt",
+        "gpu_failed_body": "A Raye nem tudta telepíteni a(z) {name} illesztőprogramját. A következő indításkor újra "
+                           "próbálja, vagy telepítheti most.",
+        "gpu_old_title": "A videokártya az alap illesztőprogramot használja",
+        "gpu_old_body": "Az NVIDIA már nem készít illesztőprogramot ehhez: {name}. A Raye a szabad változatot "
+                        "használja, egyes játékok lassúak lehetnek. Nincs teendője.",
+        "open_network": "Hálózat megnyitása",
+        "open_drivers": "Illesztőprogramok megnyitása",
     },
     "ru": {
         "app": "Устройства",
@@ -141,6 +242,19 @@ WORDS = {
         "restart_body": "Драйвер для {name} установлен. Перезагрузите ПК, чтобы он заработал.",
         "save": "Сохранить сведения",
         "help": "Отправьте этот файл в наш Discord, в канал помощи: {url}",
+        "gpu_offline_title": "Видеокарте нужен драйвер",
+        "gpu_offline_body": "Подключите ПК к интернету, и Raye сам установит драйвер для {name}.",
+        "gpu_missing_title": "Пока нет драйвера для вашей видеокарты",
+        "gpu_missing_body": "В Raye пока нет драйвера NVIDIA для {name}, поэтому изображение может быть медленным или"
+                            " искажённым. Raye проверяет это при каждом запуске: обновляйте систему.",
+        "gpu_failed_title": "Драйвер видеокарты не установлен",
+        "gpu_failed_body": "Raye не смог установить драйвер для {name}. Он попробует снова при следующем запуске, или"
+                           " установите его сейчас.",
+        "gpu_old_title": "Видеокарта работает с базовым драйвером",
+        "gpu_old_body": "NVIDIA больше не выпускает драйвер для {name}. Raye использует свободный, некоторые игры "
+                        "могут идти медленно. Делать ничего не нужно.",
+        "open_network": "Открыть «Сеть»",
+        "open_drivers": "Открыть «Драйверы»",
     },
     "uk": {
         "app": "Пристрої",
@@ -154,6 +268,19 @@ WORDS = {
         "restart_body": "Драйвер для {name} встановлено. Перезавантажте ПК, щоб він запрацював.",
         "save": "Зберегти відомості",
         "help": "Надішліть цей файл у наш Discord, у канал допомоги: {url}",
+        "gpu_offline_title": "Відеокарті потрібен драйвер",
+        "gpu_offline_body": "Підключіть ПК до інтернету, і Raye сам встановить драйвер для {name}.",
+        "gpu_missing_title": "Ще немає драйвера для вашої відеокарти",
+        "gpu_missing_body": "У Raye ще немає драйвера NVIDIA для {name}, тому зображення може бути повільним або "
+                            "спотвореним. Raye перевіряє це під час кожного запуску: оновлюйте систему.",
+        "gpu_failed_title": "Драйвер відеокарти не встановлено",
+        "gpu_failed_body": "Raye не зміг встановити драйвер для {name}. Він спробує знову під час наступного запуску,"
+                           " або встановіть його зараз.",
+        "gpu_old_title": "Відеокарта працює з базовим драйвером",
+        "gpu_old_body": "NVIDIA більше не випускає драйвер для {name}. Raye використовує вільний, деякі ігри можуть "
+                        "працювати повільно. Робити нічого не потрібно.",
+        "open_network": "Відкрити «Мережа»",
+        "open_drivers": "Відкрити «Драйвери»",
     },
 }
 
@@ -249,7 +376,8 @@ def broken_other(root):
             yield Device("touchpad", dev, read(dev / "modalias"))
 
 
-def broken(root=SYS):
+def broken(root=None):
+    root = root or SYS
     return [*broken_pci(root), *broken_other(root)]
 
 
@@ -320,6 +448,66 @@ def show(title, body, what, words):
                    check=False)
 
 
+def ask(title, body, button, command):
+    """A notice with one button; its own unit waits for the answer."""
+    said = ["notify-send", "--wait", "--action=open=" + button, "--app-name=" + WORDS[language()]["app"],
+            "--icon=org.raye.settings-drivers", title, body]
+    script = '[ "$(%s)" = open ] && exec %s' % (shlex.join(said), shlex.join(command))
+    subprocess.run(["systemd-run", "--user", "--quiet", "--collect", "--no-block", "--", "sh", "-c", script],
+                   check=False)
+
+
+def restart_notice():
+    subprocess.run(["raye-restart-notice", "--reason", "drivers"], check=False)
+
+
+def nvidia_card():
+    for path in entries(SYS / "bus/pci/devices"):
+        alias = read(path / "modalias")
+        if NVIDIA in alias and read(path / "class").startswith("0x03") and driver(path) != "vfio-pci":
+            return Device("graphics", path, alias)
+    return None
+
+
+def graphics_problem():
+    """The NVIDIA card and why it has no driver of its own, or None."""
+    reason, boot, *_ = (read(PROBLEM) + "\n\n").splitlines()
+    card = nvidia_card()
+    if not card or reason not in (*GRAPHICS, "restart"):
+        return None
+    if reason == "restart":
+        now = read(pathlib.Path("/proc/sys/kernel/random/boot_id"))
+        return (card, reason) if boot == now else None
+    return None if (SYS / "module/nvidia").exists() else (card, reason)
+
+
+def state_file(called):
+    base = os.environ.get("XDG_STATE_HOME") or pathlib.Path.home() / ".local/state"
+    return pathlib.Path(base) / "raye" / called
+
+
+def look_graphics(words, settled):
+    """Say it once, and again when the reason is another one. True when
+    there is a reason, said now or before. settled: the person had time to
+    choose a network."""
+    found = graphics_problem()
+    said = state_file("graphics-notice.json")
+    if not found:
+        news([], said)
+        return False
+    card, reason = found
+    if reason == "offline" and not settled:
+        return True
+    if news([card._replace(alias=f"{card.alias} {reason}")], said):
+        if reason == "restart":
+            restart_notice()
+        else:
+            page, button, code = GRAPHICS[reason]
+            ask(words[f"gpu_{reason}_title"], words[f"gpu_{reason}_body"].format(name=name(card)) + f" ({code})",
+                words[button], ["raye-settings", "--page", page])
+    return True
+
+
 def clean(text, host):
     """Without what tells a person or a single device apart."""
     text = "\n".join(line for line in text.splitlines()
@@ -357,22 +545,26 @@ def look(words):
     if first:
         time.sleep(RECHECK_SECONDS)
     still = [d for d in broken() if d in first] if first else []
+    if look_graphics(words, settled=True):
+        still = [d for d in still if not (d.kind == "graphics" and NVIDIA in d.alias)]
     known, installed = (known_devices(), installed_drivers()) if still else ({}, set())
     tried = set(read(TRIED).splitlines())
     plans = {d: plan(d, known, platform.release(), installed, tried) for d in still}
-    base = os.environ.get("XDG_STATE_HOME") or pathlib.Path.home() / ".local/state"
-    for dev in news([d for d in still if plans[d]], pathlib.Path(base) / "raye/hw-notice.json"):
+    for dev in news([d for d in still if plans[d]], state_file("hw-notice.json")):
         show(*message(dev, name(dev), words, plans[dev]), plans[dev], words)
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--list", action="store_true")
+    parser.add_argument("--graphics", action="store_true")
     parser.add_argument("--report", action="store_true")
     args = parser.parse_args()
     if args.list:
         for dev in broken():
             print(dev.kind, dev.path.name, name(dev), sep="\t")
+    elif args.graphics:
+        look_graphics(WORDS[language()], settled=False)
     elif args.report:
         save_report(WORDS[language()])
     else:

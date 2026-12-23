@@ -107,3 +107,18 @@ def test_simpledrm_alone_does_not_count_as_the_card(tmp_path):
 def test_waits_15_seconds_at_most_by_default():
     text = HELPER.read_text()
     assert "limit=${RAYE_WAIT_GPU_SECONDS:-15}" in text
+
+
+def test_no_program_is_started_when_every_card_is_ready(tmp_path):
+    # some 30 devices on a PC, a program for each was 0.15 s of every start
+    pci = tmp_path / "sys/bus/pci/devices"
+    for n in range(30):
+        (pci / f"0000:00:{n:02x}.0").mkdir(parents=True)
+        (pci / f"0000:00:{n:02x}.0" / "class").write_text("0x060400\n")
+    card = pci / "0000:01:00.0"
+    (card / "drm/card1").mkdir(parents=True)
+    (card / "class").write_text("0x030000\n")
+    (tmp_path / "bin").mkdir()
+    r = subprocess.run(["/bin/sh", str(HELPER)], env={"PATH": str(tmp_path / "bin"), "RAYE_SYSFS": str(tmp_path / "sys")},
+                       capture_output=True, text=True)
+    assert (r.returncode, r.stderr) == (0, "")

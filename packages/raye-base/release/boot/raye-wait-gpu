@@ -20,8 +20,10 @@ step=${RAYE_WAIT_GPU_STEP:-0.2}
 # prints the display cards still being set up, one per line
 pending() {
     for dev in "$sys"/bus/pci/devices/*; do
-        [ -r "$dev/class" ] || continue
-        case $(cat "$dev/class") in 0x03*) ;; *) continue ;; esac
+        # read, not cat: a program for each device took 0.15 s of every start
+        class=
+        { read -r class < "$dev/class"; } 2>/dev/null
+        case $class in 0x03*) ;; *) continue ;; esac
         for card in "$dev"/drm/card*; do
             [ -e "$card" ] && continue 2
         done
@@ -32,6 +34,8 @@ pending() {
     done
 }
 
+# the usual start: every card is there already
+[ -z "$(pending)" ] && exit 0
 ticks=$(awk -v l="$limit" -v s="$step" 'BEGIN { n = int(l / s); print (n < 1 ? 1 : n) }')
 i=0
 while [ "$i" -lt "$ticks" ]; do

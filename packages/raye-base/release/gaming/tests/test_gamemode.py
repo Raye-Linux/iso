@@ -4,7 +4,6 @@ import configparser
 import pathlib
 import shutil
 import subprocess
-import tomllib
 
 import pytest
 
@@ -114,8 +113,6 @@ const out = [
     ask("org.freedesktop.systemd1.manage-units", "raye-game-scheduler.service", "restart", true, true),
     ask("org.freedesktop.systemd1.manage-units", "ssh.service", "stop", true, true),
     ask("org.scx.loader.manage-schedulers", "", "", true, true),
-    ask("org.scx.loader.manage-schedulers", "", "", true, false),
-    ask("org.scx.loader.manage-schedulers", "", "", false, true),
     ask("com.feralinteractive.GameMode.governor-helper", "", "", true, true),
     ask("com.feralinteractive.GameMode.governor-helper", "", "", true, false),
     ask("com.feralinteractive.GameMode.procsys-helper", "", "", false, true),
@@ -125,17 +122,16 @@ console.log(out.join(" "));
 """
     out = subprocess.run([node, "-e", script, str(GAMING / "50-raye-game-scheduler.rules")],
                          capture_output=True, text=True, check=True).stdout.split()
-    assert out == ["yes", "nh", "nh", "yes", "nh", "nh", "yes", "nh", "nh", "nh"]
+    assert out == ["yes", "nh", "nh", "nh", "yes", "nh", "nh", "nh"]
 
 
-def test_scx_loader_config_keeps_bore_as_desktop_default():
-    cfg = tomllib.loads((GAMING / "scx_loader.toml").read_text())
-    # Kernel BORE stays default at idle/boot: no default_sched set
-    assert "default_sched" not in cfg
-    lavd = cfg["scheds"]["scx_lavd"]
-    assert "--performance" in lavd["gaming_mode"]
-    assert "--autopilot" not in lavd["gaming_mode"]
-    assert "--autopilot" in lavd["auto_mode"]
-    bpfland = cfg["scheds"]["scx_bpfland"]
-    assert bpfland["auto_mode"]
-    assert bpfland["gaming_mode"]
+def test_nothing_is_shipped_for_a_loader_raye_does_not_have():
+    paths = (GAMING.parents[1] / "debian" / "raye-release-paths").read_text()
+    assert "scx_loader" not in paths and "raye-scx-mode" not in paths
+    for f in GAMING.iterdir():
+        if f.is_file():
+            text = f.read_text()
+            assert "scxctl" not in text and "scx_loader" not in text, f.name
+    leave = (GAMING.parents[1] / "debian" / "raye-gaming.maintscript").read_text()
+    assert "rm_conffile /etc/scx_loader/config.toml " in leave
+

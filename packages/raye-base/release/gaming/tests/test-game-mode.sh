@@ -29,7 +29,6 @@ export HOME=$home XDG_CONFIG_HOME= XDG_STATE_HOME= XDG_RUNTIME_DIR=
 export RAYE_GAME_LIB=$gaming/game-mode.sh RAYE_GAME_PROC=$proc RAYE_GAME_SYS=$sys
 export RAYE_GAME_XDG_RUNTIME=$xrt RAYE_GAME_BUSCTL=$work/bin/busctl RAYE_GAME_SYSTEMCTL=$work/bin/systemctl
 export RAYE_GAME_PPCTL=$work/bin/powerprofilesctl RAYE_GAME_SCX=$work/bin/scx_lavd
-export RAYE_GAME_SCXCTL=$work/bin/scxctl
 export RAYE_GAME_FLATPAK_EXPORTS=$work/exports RAYE_GAME_STEAM_LIBS=$work/steamapps
 export RAYE_GAME_STEAM_PIDFILES=$work/steam.pid
 conf=$home/.config/raye/game-mode.conf
@@ -49,17 +48,8 @@ cat > "$work/bin/systemctl" <<'SH'
 #!/bin/sh
 echo "systemctl $*" >> "$RAYE_TEST_LOG"
 case "$*" in
-    *is-active*scx_loader.service*) [ -e "$RAYE_TEST_SCX_LOADER" ] ;;
     *is-active*) [ -e "$RAYE_TEST_ACTIVE" ] ;;
 esac
-SH
-cat > "$work/bin/scxctl" <<'SH'
-#!/bin/sh
-echo "scxctl $*" >> "$RAYE_TEST_LOG"
-if [ "${1:-}" = get ]; then
-    cat "$RAYE_TEST_SCX_STATE" 2>/dev/null || echo "no scx scheduler running"
-fi
-exit 0
 SH
 cat > "$work/bin/powerprofilesctl" <<'SH'
 #!/bin/sh
@@ -70,7 +60,6 @@ SH
 printf '#!/bin/sh\n' > "$work/bin/scx_lavd"
 chmod +x "$work/bin/"*
 export RAYE_TEST_LOG=$log RAYE_TEST_KWIN=$work/kwin RAYE_TEST_ACTIVE=$work/active
-export RAYE_TEST_SCX_LOADER=$work/scx-loader-active RAYE_TEST_SCX_STATE=$work/scx-state
 export RAYE_TEST_PROFILES=$work/profiles RAYE_TEST_NOGAMEMODE=$work/no-gamemode
 
 nul() { printf '%s\0' "$@"; }
@@ -331,24 +320,6 @@ run_start
 expect "start: Game Mode off leaves the desktop alone (gamemoderun by hand)" grep -qx blur "$work/kwin"
 run_end
 rm "$conf"
-
-# scx_loader active: starts scx_lavd gaming mode from BORE and stops back to BORE
-: > "$RAYE_TEST_SCX_LOADER"
-echo "no scx scheduler running" > "$RAYE_TEST_SCX_STATE"
-printf 'scheduler=true\n' > "$conf"
-run_start
-expect "scx_loader: starts lavd in gaming mode from BORE" has "$log" "scxctl start -s lavd -m gaming"
-expect "scx_loader: does not start legacy unit when loader is active" hasnt "$log" "start raye-game-scheduler.service"
-run_end
-expect "scx_loader: stops back to BORE when game ends" has "$log" "scxctl stop"
-
-# scx_loader active with prior bpfland auto: switches to lavd gaming and restores bpfland auto
-echo "running Bpfland in Auto mode" > "$RAYE_TEST_SCX_STATE"
-run_start
-expect "scx_loader: switches active bpfland to lavd gaming" has "$log" "scxctl switch -s lavd -m gaming"
-run_end
-expect "scx_loader: restores prior bpfland auto mode when game ends" has "$log" "scxctl switch -s bpfland -m auto"
-rm -f "$RAYE_TEST_SCX_LOADER" "$RAYE_TEST_SCX_STATE" "$conf"
 
 # ----------------------------------------------------------- power mode
 hold() { : > "$log"; sh "$gaming/raye-game-hold" --check; }

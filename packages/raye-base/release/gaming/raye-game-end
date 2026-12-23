@@ -10,19 +10,7 @@ if [ -r "$runtime/effects" ]; then
         listed "$pausable $cursor_effects" "$effect" && kwin loadEffect s "$effect" >/dev/null 2>&1
     done < "$runtime/effects"
 fi
-if [ -e "$runtime/scheduler" ]; then
-    saved=$(cat "$runtime/scheduler" 2>/dev/null || true)
-    case "$saved" in
-        scx_loader:none)
-            [ -x "$scxctl" ] && "$scxctl" stop >/dev/null 2>&1 || true ;;
-        scx_loader:*:*)
-            rest=${saved#scx_loader:}
-            prev_sched=${rest%%:*}
-            prev_mode=${rest#*:}
-            [ -x "$scxctl" ] && "$scxctl" switch -s "$prev_sched" -m "$prev_mode" >/dev/null 2>&1 || true ;;
-        *)
-            "$systemctl" --no-ask-password stop raye-game-scheduler.service 2>/dev/null || true ;;
-    esac
-fi
+[ -e "$runtime/scheduler" ] &&
+    "$systemctl" --no-ask-password stop raye-game-scheduler.service 2>/dev/null
 rm -f "$runtime/effects" "$runtime/scheduler" "$runtime/active"
 exit 0

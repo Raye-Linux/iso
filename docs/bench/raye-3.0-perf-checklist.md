@@ -39,7 +39,7 @@ sudo ./raye-bench --suites latency --runs 3 --out ~/raye-bench-results/raye-befo
 2. Verify kernel, scheduler, I/O, and sysctl profile:
    ```sh
    uname -r
-   raye-scx-mode status
+   cat /sys/kernel/sched_ext/state
    sysctl vm.swappiness vm.dirty_bytes vm.dirty_background_bytes vm.vfs_cache_pressure kernel.nmi_watchdog net.ipv4.tcp_congestion_control
    cat /sys/block/*/queue/scheduler
    ```
@@ -68,8 +68,8 @@ MANGOHUD_CONFIG=autostart_log=10,log_duration=60,output_folder=$HOME/raye-bench-
 ```
 
 Run **3 passes** for each condition:
-1. **Solo game** — kernel BORE default (`raye-scx-mode set bore`).
-2. **Solo game** — `scx_lavd` Gaming mode (`raye-scx-mode set lavd-gaming`, or Game Mode with `scheduler=true`).
+1. **Solo game** — kernel BORE default (Settings > Gaming > Game Mode, "Game scheduler" off).
+2. **Solo game** — `scx_lavd` Gaming mode (the same switch on).
 3. **Under background load** — launch `stress-ng --cpu $(( $(nproc) / 2 )) --timeout 120s` right before the scene for both BORE and `scx_lavd` Gaming mode.
 
 Aggregate and compare MangoHud CSV logs:

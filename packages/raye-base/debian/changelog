@@ -1,3 +1,10 @@
+raye-base (1.0.52) resolute; urgency=medium
+
+  * A start of the Raye kernel that an update or a power cut took away is
+    repeated once. The PC went back to Ubuntu's kernel for good.
+
+ -- techoraye <techoraye@users.noreply.github.com>  Wed, 23 Dec 2026 03:04:16 +0000
+
 raye-base (1.0.51) resolute; urgency=medium
 
   * The screen reader speaks: its voice was missing.

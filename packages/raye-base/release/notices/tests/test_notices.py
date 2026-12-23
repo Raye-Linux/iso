@@ -87,6 +87,17 @@ class Battery(unittest.TestCase):
         self.assertEqual(rn.battery_conditions(dict(present=True, state=2, warning=5, percent=1), w)[0].level, 2)
 
 
+class Codes(unittest.TestCase):
+    """What a person can read out to support (raye-care has the others)."""
+
+    def test_disk_messages_end_with_their_code(self):
+        for words in rn.WORDS.values():
+            low = rn.disk_conditions(lambda _: (rn.GIB, 100 * rn.GIB, 1), words, ["/"])
+            self.assertTrue(low[0].body.endswith("\nRAYE-DISK-01"))
+            drives = {"data": [{"/d/one": {"org.freedesktop.UDisks2.Drive.Ata": {"SmartFailing": {"data": True}}}}]}
+            self.assertTrue(rn.health_conditions(drives, words)[0].body.endswith("\nRAYE-DISK-03"))
+
+
 class Health(unittest.TestCase):
     OBJECTS = {"type": "a{oa{sa{sv}}}", "data": [{
         "/org/freedesktop/UDisks2/drives/good": {

@@ -21,6 +21,10 @@ Notice = namedtuple("Notice", "key level app icon title body actions")
 OPEN_STORAGE = ["raye-settings", "--page", "system/storage"]
 OPEN_PORTAL = ["xdg-open", "http://detectportal.firefox.com/canonical.html"]
 
+# a person can read these out to support; raye-care has the others
+LOW_DISK_CODE = "RAYE-DISK-01"
+FAILING_DRIVE_CODE = "RAYE-DISK-03"
+
 GIB = 1024 ** 3
 MIB = 1024 ** 2
 LOW_DISK_BYTES = 2 * GIB
@@ -264,7 +268,7 @@ def disk_conditions(read, words, paths):
             if words is not WORDS["en"]:
                 space = space.replace(".", ",")
             out.append(Notice("disk:%s" % fsid, level, words["storage"], "drive-harddisk", title,
-                              words["low_disk_body"].format(space=space),
+                              words["low_disk_body"].format(space=space) + "\n" + LOW_DISK_CODE,
                               [("clean", words["clean_up"], OPEN_STORAGE)]))
     return out
 
@@ -307,7 +311,8 @@ def health_conditions(managed, words):
         drive = objects.get(path, {}).get("org.freedesktop.UDisks2.Drive", {})
         name = " ".join(x for x in (_value(drive, "Vendor", ""), _value(drive, "Model", "")) if x).strip()
         out.append(Notice("health:%s" % path.rsplit("/", 1)[-1], 1, words["storage"], "drive-harddisk",
-                          words["health_title"], words["health_body"].format(drive=name or path.rsplit("/", 1)[-1]),
+                          words["health_title"], words["health_body"].format(drive=name or path.rsplit("/", 1)[-1])
+                          + "\n" + FAILING_DRIVE_CODE,
                           [("backup", words["back_up"], OPEN_STORAGE)]))
     return out
 

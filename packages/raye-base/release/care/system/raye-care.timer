@@ -1,0 +1,11 @@
+[Unit]
+Description=Look for problems of this PC every hour
+Documentation=https://github.com/Raye-Linux/handbook
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=1h
+AccuracySec=5min
+
+[Install]
+WantedBy=timers.target

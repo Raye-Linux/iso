@@ -1,0 +1,17 @@
+[Unit]
+Description=Look for problems of this PC and repair them
+Documentation=https://github.com/Raye-Linux/handbook
+ConditionKernelCommandLine=!boot=casper
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/raye-helper raye-care look
+# every command it runs has its own limit; long repairs run in their own unit
+TimeoutStartSec=infinity
+Nice=10
+IOSchedulingClass=idle
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectKernelModules=yes
+RestrictSUIDSGID=yes

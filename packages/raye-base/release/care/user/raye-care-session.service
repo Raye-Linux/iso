@@ -1,0 +1,9 @@
+[Unit]
+Description=Repair sound and the taskbar, and say what Raye could not repair
+Documentation=https://github.com/Raye-Linux/handbook
+ConditionKernelCommandLine=!boot=casper
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/raye-helper raye-care look-session
+NoNewPrivileges=yes

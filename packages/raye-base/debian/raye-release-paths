@@ -168,6 +168,12 @@ raye-desktop  release/power/raye-energy-saver.service  usr/lib/systemd/user/raye
 raye-system  release/netwatch/raye-netwatch          usr/libexec/raye-netwatch
 raye-system  release/netwatch/raye-netwatch.service  usr/lib/systemd/system/raye-netwatch.service
 
+# Problems seen, repaired and explained (raye-care, in raye-helper).
+raye-system  release/care/system/raye-care.service  usr/lib/systemd/system/raye-care.service  no-start
+raye-system  release/care/system/raye-care.timer    usr/lib/systemd/system/raye-care.timer
+raye-system  release/care/system/*.d/*.conf         usr/lib/systemd/system
+raye-desktop  release/care/user                     usr/lib/systemd/user
+
 # GRUB of the installed system (IN-12). The wrapper takes the place of
 # update-grub (the stock one stays as update-grub.ubuntu); once
 # 30_raye_windows ships, the stock 30_os-prober is turned off by a

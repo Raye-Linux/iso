@@ -1,0 +1,10 @@
+[Unit]
+Description=Say what Raye could not repair, a minute after sign-in
+Documentation=https://github.com/Raye-Linux/handbook
+PartOf=graphical-session.target
+
+[Timer]
+OnActiveSec=1min
+
+[Install]
+WantedBy=graphical-session.target

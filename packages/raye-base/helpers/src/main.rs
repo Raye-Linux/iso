@@ -2,6 +2,7 @@
 //! Raye's background helpers in one program, each under its own name in
 //! /usr/libexec (a link to this file): the name it is started by, or the
 //! first word after "raye-helper", says which one runs.
+mod care;
 mod energy_saver;
 mod game_watch;
 mod light_mode;
@@ -27,6 +28,7 @@ fn main() -> ExitCode {
     }
     match name.as_str() {
         "raye-light-mode" => light_mode::main(Path::new(&args[0]), &args[1..]),
+        "raye-care" => care::main(&args[1..]),
         "raye-energy-saver" => energy_saver::main(&args[1..]),
         "raye-game-watch" => game_watch::main(&args[1..]),
         "raye-notices-watch" => notices_watch::main(&args[1..]),

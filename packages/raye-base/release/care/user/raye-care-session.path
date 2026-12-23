@@ -1,0 +1,10 @@
+[Unit]
+Description=Say what Raye could not repair, when it happens
+Documentation=https://github.com/Raye-Linux/handbook
+PartOf=graphical-session.target
+
+[Path]
+PathChanged=/run/raye/care/open
+
+[Install]
+WantedBy=graphical-session.target

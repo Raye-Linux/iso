@@ -11,6 +11,7 @@
     "raye-kernel-v3*": "kernel",
     "raye-base": "iso",
     "raye-scx": "iso",
+    "raye-speed-test": "iso",
     "raye-netinstall": "iso",
     "raye-dotnet-desktop": "iso",
     "raye-firmware*": "iso",

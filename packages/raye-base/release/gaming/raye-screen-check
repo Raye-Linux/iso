@@ -1,0 +1,99 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""raye-screen-check: what this PC really does for smooth full-screen games.
+
+One command, nothing to install, nothing is changed and nothing is sent.
+It prints, for each screen, whether variable refresh rate is possible and
+on, and whether the graphics driver can show a frame at once (tearing).
+"""
+
+import fcntl
+import glob
+import json
+import os
+import re
+import struct
+import subprocess
+
+# DRM_IOCTL_GET_CAP and DRM_CAP_ATOMIC_ASYNC_PAGE_FLIP (drm.h), what KWin asks
+GET_CAP, ATOMIC_ASYNC = 0xC010640C, 0x15
+
+
+def screens(support):
+    """[(name, adaptive sync word)] from KWin's support information."""
+    out, name = [], None
+    for line in support.splitlines():
+        key, _, value = line.strip().partition(":")
+        if key == "Name":
+            name = value.strip()
+        elif key == "Adaptive Sync" and name:
+            out.append((name, value.strip()))
+            name = None
+    return out
+
+
+def reply_text(reply):
+    """The one string in busctl's JSON reply, or nothing."""
+    try:
+        return str(json.loads(reply)["data"][0])
+    except (ValueError, KeyError, IndexError, TypeError):
+        return ""
+
+
+def screen_line(name, sync):
+    said = {"automatic": "variable refresh rate ON for full-screen games",
+            "always": "variable refresh rate ON all the time",
+            "never": "variable refresh rate possible, OFF",
+            "incapable": "no variable refresh rate (screen, cable or driver)"}
+    return f"Screen {name}: {said.get(sync, sync)}"
+
+
+def tearing_line(can, allowed):
+    if can is None:
+        return "Tearing: the graphics driver could not be asked"
+    if not can:
+        return "Tearing: not possible with this graphics driver"
+    return "Tearing: " + ("ON for full-screen games that ask" if allowed else "possible, OFF")
+
+
+def can_tear(card):
+    try:
+        with open(card, "rb", buffering=0) as f:
+            answer = fcntl.ioctl(f, GET_CAP, struct.pack("QQ", ATOMIC_ASYNC, 0))
+    except OSError:
+        return None
+    return struct.unpack("QQ", answer)[1] == 1
+
+
+def run(*command):
+    try:
+        return subprocess.run(command, capture_output=True, text=True, timeout=10, check=True).stdout
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def main():
+    support = run("busctl", "--user", "--json=short", "call", "org.kde.KWin", "/KWin",
+                  "org.kde.KWin", "supportInformation")
+    support = reply_text(support)
+    found = screens(support)
+    for name, sync in found:
+        print(screen_line(name, sync))
+    if not found:
+        print("Screens: run this in a terminal of the Plasma desktop, signed in")
+    allowed = run("kreadconfig6", "--file", "kwinrc", "--group", "Compositing",
+                  "--key", "AllowTearing", "--default", "true").strip() != "false"
+    cards = sorted(glob.glob("/dev/dri/card*"))
+    if not cards:
+        print(tearing_line(None, allowed))
+    for card in cards:
+        driver = os.path.basename(os.path.realpath(f"/sys/class/drm/{os.path.basename(card)}/device/driver"))
+        print(f"{tearing_line(can_tear(card), allowed)} ({driver})")
+    refresh = re.findall(r"Refresh Rate: (\d+)", support)
+    if refresh:
+        print("Refresh rate now:", ", ".join(f"{int(r) / 1000:g} Hz" for r in refresh))
+    print("To see it work: open the screen's own menu during a game; its Hz number should move.")
+
+
+if __name__ == "__main__":
+    main()

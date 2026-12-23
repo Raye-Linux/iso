@@ -219,6 +219,38 @@ class Needs(unittest.TestCase):
                 {"name": "Microsoft.WindowsDesktop.App", "version": "8.0.11"}]}}))
         self.assertEqual(self.needs(exe), [])
 
+    def packed(self, config, version=6, at=None, name="Tool.exe"):
+        """A program published as one file, its runtimeconfig.json inside."""
+        head = bytearray(pe(["kernel32.dll"], bits=64))
+        marker = len(head)
+        head += b"\0" * 8 + self.mod.PACKED_MARK
+        text = json.dumps(config).encode()
+        start = len(head)
+        head += text
+        bundle = len(head)
+        head += struct.pack("<IIi", version, 0, 1) + b"\x0cABCDEFGHIJKL"
+        head += struct.pack("<qqqqQ", 0, 0, start, len(text), 0)
+        struct.pack_into("<q", head, marker, bundle if at is None else at)
+        (self.app / name).write_bytes(bytes(head))
+        return self.app / name
+
+    def test_dotnet_program_published_as_one_file(self):
+        exe = self.packed({"runtimeOptions": {"frameworks": [
+            {"name": "Microsoft.NETCore.App", "version": "9.0.0"},
+            {"name": "Microsoft.WindowsDesktop.App", "version": "9.0.0"}]}})
+        self.assertEqual(self.needs(exe), ["dotnetdesktop9"])
+
+    def test_one_file_that_brings_its_own_dotnet_needs_nothing(self):
+        exe = self.packed({"runtimeOptions": {"includedFrameworks": [
+            {"name": "Microsoft.WindowsDesktop.App", "version": "9.0.0"}]}})
+        self.assertEqual(self.needs(exe), [])
+
+    def test_broken_one_file_program_is_ignored(self):
+        config = {"runtimeOptions": {"framework": {"name": "Microsoft.WindowsDesktop.App", "version": "9.0.0"}}}
+        for at in (0, -5, 1 << 40):
+            self.assertEqual(self.needs(self.packed(config, at=at)), [])
+        self.assertEqual(self.needs(self.packed(config, version=1)), [])
+
     def test_broken_runtimeconfig_is_ignored(self):
         exe = self.exe("kernel32.dll", bits=64)
         (self.app / "Tool.runtimeconfig.json").write_text("{not json")

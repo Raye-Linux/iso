@@ -12,7 +12,7 @@ already lists in .raye-components or winetricks.log are left out.
 
 It reads the import table (normal and delay-loaded) of the program and of
 the DLLs next to it, and the .runtimeconfig.json a .NET 5+ program keeps
-beside it:
+beside it, or inside it when it was published as one file:
 
     msvbvm60 / msvbvm50       Visual Basic 6 / 5 runtime (built into Windows)
     mfc42 / mfc42u            MFC 6 (built into Windows)
@@ -34,6 +34,9 @@ import sys
 
 MAX_DLLS = 300           # a game folder can hold thousands of files
 MAX_SIZE = 1 << 30
+MAX_CONFIG = 1 << 20
+# what .NET writes in a program published as one file (SHA-256 of ".net core bundle\n")
+PACKED_MARK = bytes.fromhex("8b1202b96a612038727b930214d7a03213f5b9e6efae3318ee3b2dce24b36aae")
 IMPORT_VERBS = {
     "msvbvm60.dll": "vb6run",
     "msvbvm50.dll": "vb5run",
@@ -140,12 +143,41 @@ def read_pe(path):
         return None
 
 
+def _packed_config(exe):
+    """The runtimeconfig.json inside a .NET program published as one file,
+    or "". Just before the mark stands the place of the bundle's header:
+    version, file count, an id, then where deps.json and runtimeconfig.json
+    are (from version 2, .NET 5)."""
+    try:
+        with open(exe, "rb") as f:
+            size = os.fstat(f.fileno()).st_size
+            if size < 0x40 or size > MAX_SIZE:
+                return ""
+            with mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as data:
+                mark = data.find(PACKED_MARK)
+                if mark < 8:
+                    return ""
+                at = struct.unpack_from("<q", data, mark - 8)[0]
+                if not 0 < at < size - 13 or struct.unpack_from("<I", data, at)[0] < 2:
+                    return ""
+                start, length = struct.unpack_from("<qq", data, at + 13 + data[at + 12] + 16)
+                if start <= 0 or not 0 < length <= MAX_CONFIG or start + length > size:
+                    return ""
+                return data[start:start + length].decode("utf-8-sig")
+    except (OSError, ValueError, struct.error):
+        return ""
+
+
 def _dotnet_verbs(exe):
     stem, _ = os.path.splitext(exe)
     try:
         with open(stem + ".runtimeconfig.json", encoding="utf-8-sig") as f:
-            options = json.load(f).get("runtimeOptions", {})
-    except (OSError, ValueError, AttributeError):
+            text = f.read()
+    except (OSError, ValueError):
+        text = _packed_config(exe)
+    try:
+        options = json.loads(text).get("runtimeOptions", {})
+    except (ValueError, AttributeError):
         return set()
     if not isinstance(options, dict):
         return set()

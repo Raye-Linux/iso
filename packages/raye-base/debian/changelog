@@ -1,3 +1,9 @@
+raye-base (1.0.51) resolute; urgency=medium
+
+  * The screen reader speaks: its voice was missing.
+
+ -- techoraye <techoraye@users.noreply.github.com>  Wed, 23 Dec 2026 00:40:41 +0000
+
 raye-base (1.0.50) resolute; urgency=medium
 
   * Old kernels only go when two that reached the desktop on this PC stay.

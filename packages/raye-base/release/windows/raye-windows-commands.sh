@@ -5,3 +5,10 @@ case ":$PATH:" in
     *:/usr/lib/raye/windows/commands:*) ;;
     *) PATH="${PATH:+$PATH:}/usr/lib/raye/windows/commands" ;;
 esac
+# and each Windows program by its own name (raye-windows-programs)
+if [ -n "${HOME:-}" ]; then
+    case ":$PATH:" in
+        *:"${XDG_DATA_HOME:-$HOME/.local/share}/raye/windows/.commands":*) ;;
+        *) PATH="$PATH:${XDG_DATA_HOME:-$HOME/.local/share}/raye/windows/.commands" ;;
+    esac
+fi

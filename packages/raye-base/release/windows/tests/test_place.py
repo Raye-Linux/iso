@@ -1,0 +1,334 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Tests for raye-windows-place and for what raye-run-windows does with it:
+the Linux folder a person picks before a new Windows program installs.
+
+    python3 -I -m unittest discover -s release/windows/tests
+"""
+import json
+import os
+import pathlib
+import sys
+import unittest
+
+HERE = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import test_run_windows as base  # noqa: E402
+
+PLACE = HERE.parent / "raye-windows-place"
+PROGRAMS = HERE.parent / "raye-windows-programs"
+
+# answers come one per line from FAKE_ANSWERS: "yes", "no", "cancel" or a
+# folder for the folder picker; every question is written down
+KDIALOG = r"""#!/usr/bin/python3 -I
+import os, sys
+log = os.environ["FAKE_LOG"]
+with open(log + ".asked", "a") as f:
+    f.write(repr(sys.argv[1:]) + "\n")
+if "--error" in sys.argv or "--sorry" in sys.argv:
+    sys.exit(0)
+path = log + ".answers"
+answers = open(path).read().splitlines() if os.path.exists(path) else []
+if not answers:
+    sys.exit(2)
+open(path, "w").write("".join(a + "\n" for a in answers[1:]))
+if "--getexistingdirectory" in sys.argv:
+    if answers[0] == "cancel":
+        sys.exit(1)
+    print(answers[0])
+    sys.exit(0)
+sys.exit({"yes": 0, "no": 1}.get(answers[0], 2))
+"""
+
+INSPECT = """#!/bin/sh
+case "$1" in *setup*|*.msi) echo '{"installer": "nsis"}' ;; *) echo '{"installer": null}' ;; esac
+"""
+
+NOTIFY = '#!/bin/sh\nfor a; do printf "%s\\n" "$a"; done >> "$FAKE_LOG.notified"\n'
+
+
+class Place(base.RunWindows):
+    """The runner's own fixture, with the place tool and its dialogs."""
+
+    def setUp(self):
+        super().setUp()
+        self.script(self.system / "kdialog", KDIALOG)
+        self.script(self.system / "notify-send", NOTIFY)
+        self.script(self.tmp / "inspect", INSPECT)
+        self.env.update(RAYE_WINDOWS_PLACE=str(PLACE), DISPLAY=":99",
+                        RAYE_WINDOWS_INSPECT=str(self.tmp / "inspect"))
+        self.setup = self.tmp / "good-tool-setup.exe"
+        self.setup.write_bytes(b"MZ")
+        self.spaces = self.home / ".local/share/raye/windows"
+        self.space = self.spaces / "good-tool-setup"
+        self.games = self.home / "Games"
+        self.games.mkdir()
+
+    def answers(self, *lines):
+        (self.tmp / "calls.log.answers").write_text("".join(l + "\n" for l in lines))
+
+    def asked(self):
+        p = self.tmp / "calls.log.asked"
+        return p.read_text().splitlines() if p.exists() else []
+
+    def notified(self):
+        p = self.tmp / "calls.log.notified"
+        return p.read_text() if p.exists() else ""
+
+    def commands(self):
+        return [l.split("|")[3] for l in self.log.read_text().splitlines() if l.count("|") >= 3]
+
+    def record(self):
+        return json.loads((self.space / ".raye-place").read_text())
+
+    def installs(self, folder, name="Good Tool", files=("tool.exe",)):
+        """the fake Wine puts a program in folder when it runs the setup"""
+        extra = "".join("echo x > '%s/%s/%s'\n" % (folder, name, f) for f in files)
+        self.script(self.raye / "bin" / "wine", base.FAKE_WINE.replace(
+            'case "$1" in\nwineboot', 'case "$1" in\n*setup.exe) mkdir -p "%s/%s"\n%s;;\nwineboot'
+            % (folder, name, extra)))
+
+    # a class of its own: the fixture's tests are not run a second time
+
+
+for name in [n for n in dir(base.RunWindows) if n.startswith("test_")]:
+    setattr(Place, name, None)
+
+
+class Asking(Place):
+    def test_a_new_installer_shows_the_linux_folder_and_yes_keeps_it(self):
+        self.answers("yes")
+        self.run_it(str(self.setup))
+        self.assertEqual(len(self.asked()), 1)
+        self.assertIn("~/.local/share/raye/windows/good-tool-setup", self.asked()[0])
+        self.assertFalse((self.space / ".raye-place").exists())
+        self.assertTrue(any(c == str(self.setup) for c in self.commands()))
+
+    def test_cancel_installs_nothing(self):
+        self.answers("cancel")
+        self.run_it(str(self.setup))
+        self.assertEqual(self.commands(), [])
+        self.assertFalse(self.space.exists())
+
+    def test_a_picked_folder_is_what_windows_calls_program_files(self):
+        self.answers("no", str(self.games), "yes")
+        self.run_it(str(self.setup))
+        self.assertIn("~/Games", self.asked()[-1])
+        r = self.record()
+        self.assertEqual(r["folder"], str(self.games))
+        reg = (self.space / ".raye-place.reg").read_text()
+        win = r["windows"].replace("\\", "\\\\")
+        for name in ("ProgramFilesDir", "ProgramFilesDir (x86)", "ProgramW6432Dir"):
+            self.assertEqual(reg.count('"%s"="%s"' % (name, win)), 2, name)
+        self.assertNotIn("CommonFilesDir", reg)
+        cmds = self.commands()
+        imported = [i for i, c in enumerate(cmds) if "regedit" in c and ".raye-place.reg" in c]
+        self.assertTrue(imported)
+        self.assertLess(imported[0], cmds.index(str(self.setup)))
+
+    def test_the_windows_path_leads_to_the_picked_folder(self):
+        self.answers("no", str(self.games), "yes")
+        self.run_it(str(self.setup))
+        drive, rest = self.record()["windows"].split(":", 1)
+        link = self.space / "dosdevices" / (drive.lower() + ":")
+        if drive != "Z":
+            self.assertTrue(link.is_symlink())
+        root = "/" if drive == "Z" else os.path.realpath(link)
+        self.assertEqual(os.path.realpath(root + rest.replace("\\", "/")), os.path.realpath(self.games))
+
+    def test_a_program_that_is_no_installer_is_not_asked_about(self):
+        self.run_it()
+        self.assertEqual(self.asked(), [])
+
+    def test_a_space_that_is_there_is_not_asked_about_again(self):
+        (self.space / "drive_c").mkdir(parents=True)
+        self.run_it(str(self.setup))
+        self.assertEqual(self.asked(), [])
+
+    def test_the_store_and_quiet_setups_are_not_asked_about(self):
+        self.run_it(str(self.setup), "--args", "/S")
+        self.assertEqual(self.asked(), [])
+        other = self.tmp / "other-setup.exe"
+        other.write_bytes(b"MZ")
+        self.run_it(str(other), RAYE_WINDOWS_SETTLE="35")
+        self.assertEqual(self.asked(), [])
+
+    def test_no_screen_no_question(self):
+        self.run_it(str(self.setup), DISPLAY="")
+        self.assertEqual(self.asked(), [])
+
+    def test_the_question_is_in_the_language_of_the_session(self):
+        self.answers("yes")
+        self.run_it(str(self.setup), LANG="fr_FR.UTF-8")
+        self.assertIn("Dossier", self.asked()[0])
+
+    def test_folders_that_cannot_work_are_refused_in_words(self):
+        bad = self.home / "What?"
+        bad.mkdir()
+        self.answers("no", str(bad), "no", str(self.spaces), "no", "/proc", "yes")
+        self.run_it(str(self.setup))
+        self.assertEqual(sum("--sorry" in a for a in self.asked()), 3)
+        self.assertFalse((self.space / ".raye-place").exists())
+
+    def test_wine_updates_do_not_forget_the_folder(self):
+        self.answers("no", str(self.games), "yes")
+        self.run_it(str(self.setup))
+        self.log.write_text("")
+        (self.raye / "share/wine/wine.inf").write_text("newer\n")
+        os.utime(self.raye / "share/wine/wine.inf", (1, 1))
+        self.run_it("--space", "good-tool-setup", "--run", "C:\\x\\y.exe")
+        cmds = self.commands()
+        update = [i for i, c in enumerate(cmds) if "--update" in c]
+        again = [i for i, c in enumerate(cmds) if ".raye-place.reg" in c]
+        self.assertTrue(update and again)
+        self.assertLess(update[0], again[0])
+
+
+class Running(Place):
+    def setUp(self):
+        super().setUp()
+        self.answers("no", str(self.games), "yes")
+        self.installs(self.games, files=("tool.exe", "read me.txt"))
+        self.run_it(str(self.setup))
+        self.tool = self.games / "Good Tool" / "tool.exe"
+        self.win = self.record()["windows"] + "\\Good Tool\\tool.exe"
+        self.log.write_text("")
+
+    def test_the_program_folder_is_remembered(self):
+        self.assertEqual(self.record()["programs"], [str(self.games / "Good Tool")])
+
+    def test_it_starts_in_its_own_folder(self):
+        self.run_it("--space", "good-tool-setup", "--run", self.win)
+        self.assertEqual(os.path.realpath((self.tmp / "calls.log.pwd").read_text().strip()),
+                         os.path.realpath(self.tool.parent))
+
+    def test_opened_from_files_it_runs_in_its_space(self):
+        self.run_it(str(self.tool))
+        self.assertEqual(self.commands()[-1], self.win)
+        self.assertEqual(sorted(p.name for p in self.spaces.iterdir()), ["good-tool-setup"])
+
+    def test_a_folder_beside_it_is_not_its_space(self):
+        other = self.games / "Good Tool 2"
+        other.mkdir()
+        (other / "a.exe").write_bytes(b"MZ")
+        self.run_it(str(other / "a.exe"))
+        self.assertTrue((self.spaces / "a").exists())
+
+    def test_a_missing_disk_is_said_and_nothing_starts(self):
+        self.games.rename(self.home / "Unplugged")
+        self.run_it("--space", "good-tool-setup", "--run", self.win, rc=5)
+        self.assertEqual(self.commands(), [])
+        self.assertIn("~/Games", self.asked()[-1])
+        self.assertFalse(self.games.exists())
+
+    def test_the_windows_programs_folder_links_to_it(self):
+        base.subprocess.run([sys.executable, "-I", str(PROGRAMS)], env=self.env, check=True)
+        link = self.home / "Windows programs" / "Good Tool"
+        self.assertEqual(os.readlink(link), str(self.games / "Good Tool"))
+        # and it goes with the program
+        base.shutil.rmtree(self.games / "Good Tool")
+        base.subprocess.run([sys.executable, "-I", str(PROGRAMS)], env=self.env, check=True)
+        self.assertFalse(os.path.lexists(link))
+
+    def test_the_link_goes_even_after_its_space(self):
+        sync = [sys.executable, "-I", str(PROGRAMS)]
+        base.subprocess.run(sync, env=self.env, check=True)
+        base.shutil.rmtree(self.space)
+        base.subprocess.run(sync, env=self.env, check=True)
+        self.assertFalse(os.path.lexists(self.home / "Windows programs" / "Good Tool"))
+        self.assertTrue(self.tool.exists())
+
+    def uninstaller(self, script):
+        self.script(self.raye / "bin" / "wine", "#!/bin/sh\ncase $1 in *tool.exe) ;; *) exit 0 ;; esac\n" + script)
+
+    def test_uninstall_says_what_it_left(self):
+        self.uninstaller("rm '%s'\n" % self.tool)
+        self.run_it("--space", "good-tool-setup", "--uninstall", '"%s"' % self.win, "--name", "Good Tool")
+        self.assertIn("~/Games/Good Tool", self.notified())
+        self.assertTrue((self.tool.parent / "read me.txt").exists())
+
+    def test_uninstall_tidies_an_empty_folder_and_keeps_the_picked_one(self):
+        self.uninstaller("rm '%s'/*\n" % self.tool.parent)
+        self.run_it("--space", "good-tool-setup", "--uninstall", '"%s"' % self.win)
+        self.assertFalse(self.tool.parent.exists())
+        self.assertTrue(self.games.exists())
+        self.assertNotIn("Games", self.notified())
+
+    def test_a_cancelled_uninstall_says_nothing(self):
+        self.uninstaller("exit 0\n")
+        self.run_it("--space", "good-tool-setup", "--uninstall", '"%s"' % self.win)
+        self.assertNotIn("Games", self.notified())
+        self.assertTrue(self.tool.exists())
+
+
+class Landing(Place):
+    def test_an_installer_that_chose_for_itself_is_said(self):
+        self.answers("no", str(self.games), "yes")
+        c = self.space / "drive_c/Program Files"
+        self.installs(c)
+        self.run_it(str(self.setup))
+        self.assertIn("~/.local/share/raye/windows/good-tool-setup", self.notified())
+        self.assertEqual(self.record()["programs"], [])
+
+    def test_nothing_installed_nothing_said(self):
+        self.answers("no", str(self.games), "yes")
+        self.run_it(str(self.setup))
+        self.assertNotIn("Games", self.notified())
+
+
+class Commands(Place):
+    ENTRY = "\n".join((
+        "[Desktop Entry]", "Type=Application", "Name=Good Tool",
+        r'Exec=raye-run-windows --space good-tool-setup --run "C:\\\\Good\\\\tool.exe"',
+        "X-Raye-Windows-Space=good-tool-setup", ""))
+
+    def setUp(self):
+        super().setUp()
+        (self.space / "drive_c").mkdir(parents=True)
+        self.apps = self.home / ".local/share/applications"
+        self.apps.mkdir(parents=True)
+        self.entry = self.apps / "raye-win-good-tool-setup-good-tool.desktop"
+        self.entry.write_text(self.ENTRY)
+        self.bin = self.spaces / ".commands"
+
+    def sync(self):
+        base.subprocess.run([sys.executable, "-I", str(PROGRAMS)], env=self.env, check=True)
+
+    def test_a_program_is_a_command_named_like_it(self):
+        self.sync()
+        command = self.bin / "good-tool"
+        self.assertTrue(os.access(command, os.X_OK))
+        runner = self.system / "raye-run-windows"
+        self.script(runner, '#!/bin/sh\nfor a; do printf "[%s]" "$a"; done\n')
+        doc = self.tmp / "my file.txt"
+        doc.write_text("x")
+        r = base.subprocess.run([str(command), str(doc), "--fast mode"], env=self.env,
+                                capture_output=True, text=True, check=True)
+        self.assertEqual(r.stdout, "[--space][good-tool-setup][--run][C:\\Good\\tool.exe][--][%s][--fast mode]" % doc)
+
+    def test_the_commands_come_last_on_the_path_once(self):
+        snippet = HERE.parent / "raye-windows-commands.sh"
+        r = base.subprocess.run(["sh", "-c", '. "$0"; . "$0"; echo "$PATH"', str(snippet)],
+                                env={"PATH": "/usr/bin:/bin", "HOME": "/home/x"}, capture_output=True, text=True)
+        self.assertEqual(r.stdout.strip().split(":")[2:],
+                         ["/usr/lib/raye/windows/commands", "/home/x/.local/share/raye/windows/.commands"])
+
+    def test_the_command_goes_with_the_program_and_others_stay(self):
+        self.sync()
+        mine = self.bin / "mine"
+        mine.write_text("#!/bin/sh\n")
+        self.entry.unlink()
+        self.sync()
+        self.assertFalse((self.bin / "good-tool").exists())
+        self.assertTrue(mine.exists())
+
+    def test_words_after_the_dashes_reach_the_program_whole(self):
+        doc = self.tmp / "my file.txt"
+        doc.write_text("x")
+        self.script(self.raye / "bin" / "wine", '#!/bin/sh\nfor a; do printf "[%s]" "$a"; done > "$FAKE_LOG.argv"\n')
+        self.run_it("--space", "good-tool-setup", "--run", "C:\\Good\\tool.exe", "--", str(doc), "--fast mode", "/quit")
+        self.assertEqual((self.tmp / "calls.log.argv").read_text(),
+                         "[C:\\Good\\tool.exe][Z:%s][--fast mode][/quit]" % str(doc).replace("/", "\\"))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -327,6 +327,7 @@ raye-windows-apps  release/windows/raye-windows-commands.sh  etc/profile.d/raye-
 raye-windows-apps  release/windows/raye-windows-profile   usr/libexec/raye-windows-profile
 raye-windows-apps  release/windows/raye-windows-needs     usr/libexec/raye-windows-needs
 raye-windows-apps  release/windows/raye-windows-plugin-kind  usr/libexec/raye-windows-plugin-kind
+raye-windows-apps  release/windows/raye-windows-place  usr/libexec/raye-windows-place
 # KWin's work area for X11 programs on Wayland (maximize stops at the panels)
 raye-windows-apps  release/windows/workarea/raye-xwayland-workarea  usr/libexec/raye-xwayland-workarea
 raye-windows-apps  release/windows/workarea/org.raye.XWaylandWorkArea.service  usr/share/dbus-1/services/org.raye.XWaylandWorkArea.service

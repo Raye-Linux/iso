@@ -34,7 +34,7 @@
 # one. The space keeps the name of that profile in .raye-profile.
 #
 #   raye-run-windows program.exe|setup.msi [--args ARGS]
-#   raye-run-windows --space SPACE --run 'C:\path\program.exe' [--args ARGS]
+#   raye-run-windows --space SPACE --run 'C:\path\program.exe' [--args ARGS] [-- WORD...]
 #   raye-run-windows --space SPACE --run 'C:\path\program.exe' --prepare
 #   raye-run-windows --space SPACE --uninstall 'COMMAND' [--name N] [--icon I]
 #   raye-run-windows --space SPACE --open FILE|LINK
@@ -51,6 +51,15 @@
 # fetched under its progress bar and not at the first start. It ends 0
 # when the program is ready, 4 when a piece could not be fetched (a
 # later start tries again, as it does offline).
+#
+# Words after -- reach the program as they are, and files among them as
+# Windows paths: what the command of a program (its name, in a terminal)
+# is given.
+#
+# Before a new installer starts, raye-windows-place asks which Linux
+# folder the program goes to: the space, or a folder or disk the person
+# picks. Not for the Store, a quiet setup, a plugin or a space that is
+# already there.
 #
 # After a setup the space is left to settle, at most RAYE_WINDOWS_SETTLE
 # seconds (60). With RAYE_WINDOWS_SETTLE_END=stop, what still runs after
@@ -265,11 +274,12 @@ case $(printf '%s' "${1:-}" | lower) in
         exit 0 ;;
 esac
 
-stop="" file="" space="" target="" targs="" uninstall="" open="" setup_args="" only_prepare=""
+stop="" file="" space="" target="" targs="" uninstall="" open="" setup_args="" only_prepare="" uninstall_name=""
 if [ "${1:-}" = --space ]; then
     while [ $# -gt 0 ]; do
         if [ "$1" = --stop ]; then stop=1; shift; continue; fi
         if [ "$1" = --prepare ]; then only_prepare=1; shift; continue; fi
+        if [ "$1" = -- ]; then shift; break; fi
         [ $# -ge 2 ] || usage
         case $1 in
             --space) space=$2 ;;
@@ -278,7 +288,8 @@ if [ "${1:-}" = --space ]; then
             --uninstall) uninstall=$2 ;;
             --open) open=$2 ;;
             --setup) file=$2 ;;
-            --name|--icon) ;;
+            --name) uninstall_name=$2 ;;
+            --icon) ;;
             *) usage ;;
         esac
         shift 2
@@ -293,6 +304,18 @@ if [ "${1:-}" = --space ]; then
         [ -z "$target$uninstall$open" ] && [ -f "$file" ] || usage
         setup_args=$targs targs=""
     fi
+    # words for the program, only when there is one to give them to
+    [ $# -eq 0 ] || [ -n "$target" ] || usage
+    words=$#
+    while [ "$words" -gt 0 ]; do
+        word=$1 words=$((words - 1))
+        shift
+        case $word in
+            */*) [ -e "$word" ] && word=Z:$(realpath "$word" | sed 's#/#\\#g') ;;
+            *) [ -f "$word" ] && word=Z:$(realpath "$word" | sed 's#/#\\#g') ;;
+        esac
+        set -- "$@" "$word"
+    done
 else
     file=${1:-}
     [ -f "$file" ] || usage
@@ -300,7 +323,9 @@ else
         [ $# -eq 3 ] && [ "$2" = --args ] || usage
         setup_args=$3
     fi
+    set --
 fi
+place_tool=${RAYE_WINDOWS_PLACE:-/usr/libexec/raye-windows-place}
 
 # a program already in a space (opened from the Windows programs folder)
 # runs there, not in a new space named after it
@@ -315,6 +340,13 @@ case $(printf '%s' "$file" | lower) in
                 space=${rest%%/*}
                 target=C:$(printf '%s' "${rest#*/drive_c}" | sed 's#/#\\#g')
                 targs=$setup_args file="" setup_args="" ;;
+            *)
+                # the same in a folder the person picked for it
+                if [ -x "$place_tool" ] && found=$("$place_tool" space-of "$real" 2>/dev/null); then
+                    space=$(printf '%s\n' "$found" | head -n 1)
+                    target=$(printf '%s\n' "$found" | tail -n 1)
+                    targs=$setup_args file="" setup_args=""
+                fi ;;
         esac ;;
 esac
 
@@ -740,6 +772,18 @@ if [ -z "$space" ] && [ -z "$profile" ] && [ -n "$file" ] && [ -x "$plugin_kind"
     done
 fi
 export WINEPREFIX="${XDG_DATA_HOME:-$HOME/.local/share}/raye/windows/$slug"
+# which Linux folder a new program goes to. The Store shows its own page
+# (it sets RAYE_WINDOWS_SETTLE), a quiet setup asks nothing, and the DAW
+# keeps the usual folder: its plugins are looked for there
+place=""
+if [ -n "$file" ] && [ -z "$space$setup_args${RAYE_WINDOWS_SETTLE:-}" ] && [ "$slug" != "$plugins_host" ] &&
+   [ ! -d "$WINEPREFIX/drive_c" ] && [ -x "$place_tool" ]; then
+    place=$("$place_tool" ask "$(realpath "$file")" "$WINEPREFIX") || exit 0
+fi
+# a program on a disk that is not connected: said before anything starts
+if [ -z "$stop" ] && [ -f "$WINEPREFIX/.raye-place" ] && [ -x "$place_tool" ]; then
+    "$place_tool" check "$WINEPREFIX" || exit 5
+fi
 # X11 starts with its first program (the notice below looks at the windows),
 # and Wine reads the work area only once: have it in place first, or a window
 # made as large as possible would go under the taskbar. Once X11 runs it is there.
@@ -909,7 +953,16 @@ if [ ! -d "$WINEPREFIX/drive_c" ]; then
     fresh=1
 fi
 # a space made with an older Wine is upgraded here, out of sight
-needs_update && notice && hidden_setup wineboot --update 9>&-
+updated=""
+needs_update && updated=1 && notice && hidden_setup wineboot --update 9>&-
+# the folder the person picked is Windows' Program Files in this space; an
+# update of the layer writes its own back
+if [ -n "$place" ]; then
+    "$place_tool" use "$WINEPREFIX" "$place" || exit 1
+fi
+if [ -f "$WINEPREFIX/.raye-place.reg" ] && [ -n "$place$updated" ]; then
+    hidden_setup wine regedit /S "$WINEPREFIX/.raye-place.reg" 9>&-
+fi
 [ -n "$maker" ] && [ ! -f "$WINEPREFIX/.raye-maker" ] &&
     printf '%s\n' "$maker" > "$WINEPREFIX/.raye-maker" 2>/dev/null
 exec 9>&-
@@ -943,9 +996,15 @@ fi
 # them now. Nothing happens when its stamp already matches
 prepare=${RAYE_WINDOWS_PREPARE:-/usr/libexec/raye-windows-prepare}
 needs_tool=${RAYE_WINDOWS_NEEDS:-/usr/libexec/raye-windows-needs}
+drive_root() {
+    case $1 in
+        [Cc]:*) printf '%s' "$WINEPREFIX/drive_c" ;;
+        *) printf '%s' "$WINEPREFIX/dosdevices/$(printf '%.1s' "$1" | lower):" ;;
+    esac
+}
 prog=""
 case $target in
-    [Cc]:\\*) prog=$WINEPREFIX/drive_c$(printf '%s' "${target#??}" | sed 's#\\#/#g') ;;
+    [A-Za-z]:\\*) prog=$(drive_root "$target")$(printf '%s' "${target#??}" | sed 's#\\#/#g') ;;
 esac
 if [ -z "$target" ] && [ -n "$file" ]; then
     case $lname in *.msi) ;; *) prog=$(realpath "$file") ;; esac
@@ -1078,11 +1137,14 @@ if [ -n "$uninstall" ]; then
             esac
             rest=${uninstall#"$prog"} ;;
     esac
+    counted=""
+    [ -f "$WINEPREFIX/.raye-place" ] && [ -x "$place_tool" ] && counted=$("$place_tool" count "$WINEPREFIX")
     # shellcheck disable=SC2086  # the switches are separate words
     wine "$prog" $rest
     rc=$?
     # uninstallers often copy themselves to a temp folder and go on there
     [ -n "${WINESERVER:-}" ] && "$WINESERVER" -w
+    [ -z "$counted" ] || "$place_tool" left "$WINEPREFIX" "$counted" "$uninstall_name"
     command -v raye-windows-programs >/dev/null && raye-windows-programs >/dev/null 2>&1
     exit $rc
 fi
@@ -1154,10 +1216,10 @@ if [ -n "$target" ]; then
     # a shortcut starts its program in the program's folder, and some (OBS)
     # only find their own files from there
     case $target in
-        [Cc]:\\*\\*)
-            dir=$(printf '%s' "${target#??}" | sed 's/\\[^\\]*$//; s#\\#/#g')
-            if [ -d "$WINEPREFIX/drive_c$dir" ]; then
-                cd "$WINEPREFIX/drive_c$dir" || exit 1
+        [A-Za-z]:\\*\\*)
+            dir=$(drive_root "$target")$(printf '%s' "${target#??}" | sed 's/\\[^\\]*$//; s#\\#/#g')
+            if [ -d "$dir" ]; then
+                cd "$dir" || exit 1
             else
                 # its folder is gone: so are its Start entries, from now on
                 command -v raye-windows >/dev/null && raye-windows scan "$slug" >/dev/null 2>&1
@@ -1189,7 +1251,7 @@ if [ -n "$target" ]; then
         (wine "$companion" </dev/null >/dev/null 2>&1 &)
     fi
     # shellcheck disable=SC2086  # a shortcut's arguments, one per word
-    exec wine "$target" $targs
+    exec wine "$target" $targs "$@"
 fi
 
 # Windows starts a program in its own folder; a setup started from
@@ -1258,6 +1320,7 @@ if [ -n "$fresh" ] && [ -z "$profile" ] && [ -z "$space" ] && [ -z "$asked" ] &&
         exec sh "$0" --space "$plugins_host" --setup "$file"
     fi
 fi
+[ -z "$place" ] || "$place_tool" landed "$WINEPREFIX"
 command -v raye-windows >/dev/null && raye-windows scan "$slug" >/dev/null 2>&1
 # "Install into" a space moves a program there: the space its file name
 # once gave it, holding only that program (no profile made it), is

@@ -1,0 +1,570 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Where a Windows program goes on this PC: the Linux folder, asked before
+its installer starts, and what that folder is called inside the space.
+
+    raye-windows-place ask FILE SPACE     the question; prints the picked
+                                          folder, or nothing for the usual
+                                          one. Exit 1: install nothing
+    raye-windows-place use SPACE FOLDER   FOLDER is the space's program folder
+    raye-windows-place landed SPACE       after the setup: what went where
+    raye-windows-place check SPACE        the folder is there, or says why not
+                                          (exit 1); a disk is connected again
+    raye-windows-place count SPACE        files in the program folders
+    raye-windows-place left SPACE COUNT [NAME]
+                                          after an uninstall: tidies what is
+                                          empty, says what was kept
+    raye-windows-place space-of FILE      the space and the Windows path of a
+                                          program in a picked folder
+
+SPACE is the space's folder (~/.local/share/raye/windows/<name>). The space
+itself never moves: its registry and settings stay there. Only the program's
+own files go to the picked folder, because Windows' "Program Files" is that
+folder in this space (.raye-place.reg, imported by raye-run-windows, again
+after each update of the layer). Common Files stays on C:, where plugins are
+looked for.
+
+A folder on the system's storage is reached through Z:, so an installer
+shows Z:\\home\\you\\Games: the Linux path. Another disk gets a letter of its
+own, P: and on, for its free space to be the one an installer reads.
+
+SPACE/.raye-place (JSON) keeps the folder, its Windows path, the disk and
+the folders the setup made. Nothing here moves a program, and only an empty
+folder is ever removed.
+"""
+import json
+import os
+import re
+import shutil
+import stat
+import subprocess
+import sys
+
+RECORD = ".raye-place"
+REGFILE = ".raye-place.reg"
+LETTERS = "pqrstuvw"
+FORBIDDEN = re.compile(r'[\\:*?"<>|\x00-\x1f]')
+SYSTEM = ("/proc", "/sys", "/dev", "/run", "/boot", "/usr", "/etc", "/var")
+USER_PROGRAMS = "{5CD7AEE2-2219-4A67-B85D-6C9CE15660CB}"
+HKLM = "HKEY_LOCAL_MACHINE\\Software\\"
+VERSION = "Microsoft\\Windows\\CurrentVersion"
+LEFT_SHOWN = 3
+
+# Machine translation outside English and French (2026-12), please review.
+WORDS = {
+    "en": {
+        "ask": "Install %(name)s?\n\nFolder: %(folder)s\nFree space: %(free)s",
+        "usual": "\n\nThe installer may call this folder C:\\Program Files.",
+        "install": "Install", "other": "Another folder…", "cancel": "Cancel",
+        "pick": "Install %(name)s in…",
+        "bad_name": "Windows programs can't use this folder, because of a character in its name:\n%(folder)s",
+        "bad_place": "Programs can't be installed in this folder:\n%(folder)s\n\nPick a folder of yours, or a disk.",
+        "own": "%(name)s chose its own folder. It is in %(space)s, and nothing went into %(folder)s.",
+        "no_disk": "%(name)s is on a disk that isn't connected:\n%(folder)s\n\nConnect the disk, then try again.",
+        "no_folder": "The folder of %(name)s isn't there any more:\n%(folder)s\n\nIf you moved it, put it back, then try again.",
+        "again": "Try again", "close": "Close",
+        "kept": "%(name)s is uninstalled. It left files in %(folder)s: %(files)s. You can delete them if you don't need them.",
+        "more": "and %d more"},
+    "fr": {
+        "ask": "Installer %(name)s ?\n\nDossier : %(folder)s\nEspace libre : %(free)s",
+        "usual": "\n\nL'installateur peut appeler ce dossier C:\\Program Files.",
+        "install": "Installer", "other": "Autre dossier…", "cancel": "Annuler",
+        "pick": "Installer %(name)s dans…",
+        "bad_name": "Les programmes Windows ne peuvent pas utiliser ce dossier, à cause d'un caractère de son nom :\n%(folder)s",
+        "bad_place": "On ne peut pas installer de programme dans ce dossier :\n%(folder)s\n\nChoisissez un de vos dossiers, ou un disque.",
+        "own": "%(name)s a choisi son propre dossier. Il est dans %(space)s, et rien n'est allé dans %(folder)s.",
+        "no_disk": "%(name)s est sur un disque qui n'est pas branché :\n%(folder)s\n\nBranchez le disque, puis réessayez.",
+        "no_folder": "Le dossier de %(name)s n'est plus là :\n%(folder)s\n\nSi vous l'avez déplacé, remettez-le, puis réessayez.",
+        "again": "Réessayer", "close": "Fermer",
+        "kept": "%(name)s est désinstallé. Il a laissé des fichiers dans %(folder)s : %(files)s. Vous pouvez les supprimer s'ils ne servent plus.",
+        "more": "et %d de plus"},
+    "es": {
+        "ask": "¿Instalar %(name)s?\n\nCarpeta: %(folder)s\nEspacio libre: %(free)s",
+        "usual": "\n\nEl instalador puede llamar a esta carpeta C:\\Program Files.",
+        "install": "Instalar", "other": "Otra carpeta…", "cancel": "Cancelar",
+        "pick": "Instalar %(name)s en…",
+        "bad_name": "Los programas de Windows no pueden usar esta carpeta por un carácter de su nombre:\n%(folder)s",
+        "bad_place": "No se pueden instalar programas en esta carpeta:\n%(folder)s\n\nElige una carpeta tuya o un disco.",
+        "own": "%(name)s eligió su propia carpeta. Está en %(space)s y no hay nada en %(folder)s.",
+        "no_disk": "%(name)s está en un disco que no está conectado:\n%(folder)s\n\nConecta el disco e inténtalo de nuevo.",
+        "no_folder": "La carpeta de %(name)s ya no está:\n%(folder)s\n\nSi la moviste, vuelve a ponerla e inténtalo de nuevo.",
+        "again": "Reintentar", "close": "Cerrar",
+        "kept": "%(name)s se desinstaló. Dejó archivos en %(folder)s: %(files)s. Puedes eliminarlos si no los necesitas.",
+        "more": "y %d más"},
+    "de": {
+        "ask": "%(name)s installieren?\n\nOrdner: %(folder)s\nFreier Speicher: %(free)s",
+        "usual": "\n\nDas Installationsprogramm nennt diesen Ordner eventuell C:\\Program Files.",
+        "install": "Installieren", "other": "Anderer Ordner…", "cancel": "Abbrechen",
+        "pick": "%(name)s installieren in…",
+        "bad_name": "Windows-Programme können diesen Ordner wegen eines Zeichens im Namen nicht verwenden:\n%(folder)s",
+        "bad_place": "In diesem Ordner können keine Programme installiert werden:\n%(folder)s\n\nWählen Sie einen eigenen Ordner oder ein Laufwerk.",
+        "own": "%(name)s hat einen eigenen Ordner gewählt. Es liegt in %(space)s, in %(folder)s ist nichts.",
+        "no_disk": "%(name)s liegt auf einem Laufwerk, das nicht verbunden ist:\n%(folder)s\n\nVerbinden Sie es und versuchen Sie es erneut.",
+        "no_folder": "Der Ordner von %(name)s ist nicht mehr da:\n%(folder)s\n\nFalls Sie ihn verschoben haben, legen Sie ihn zurück und versuchen Sie es erneut.",
+        "again": "Erneut versuchen", "close": "Schließen",
+        "kept": "%(name)s ist deinstalliert. In %(folder)s blieben Dateien: %(files)s. Sie können sie löschen, wenn Sie sie nicht brauchen.",
+        "more": "und %d weitere"},
+    "pt": {
+        "ask": "Instalar %(name)s?\n\nPasta: %(folder)s\nEspaço livre: %(free)s",
+        "usual": "\n\nO instalador pode chamar esta pasta de C:\\Program Files.",
+        "install": "Instalar", "other": "Outra pasta…", "cancel": "Cancelar",
+        "pick": "Instalar %(name)s em…",
+        "bad_name": "Programas do Windows não podem usar esta pasta por causa de um caractere no nome:\n%(folder)s",
+        "bad_place": "Não é possível instalar programas nesta pasta:\n%(folder)s\n\nEscolha uma pasta sua ou um disco.",
+        "own": "%(name)s escolheu a própria pasta. Está em %(space)s, e nada foi para %(folder)s.",
+        "no_disk": "%(name)s está em um disco que não está conectado:\n%(folder)s\n\nConecte o disco e tente de novo.",
+        "no_folder": "A pasta de %(name)s não está mais lá:\n%(folder)s\n\nSe você a moveu, coloque-a de volta e tente de novo.",
+        "again": "Tentar de novo", "close": "Fechar",
+        "kept": "%(name)s foi desinstalado. Deixou arquivos em %(folder)s: %(files)s. Você pode excluí-los se não precisar deles.",
+        "more": "e mais %d"},
+    "it": {
+        "ask": "Installare %(name)s?\n\nCartella: %(folder)s\nSpazio libero: %(free)s",
+        "usual": "\n\nIl programma di installazione può chiamare questa cartella C:\\Program Files.",
+        "install": "Installa", "other": "Altra cartella…", "cancel": "Annulla",
+        "pick": "Installa %(name)s in…",
+        "bad_name": "I programmi Windows non possono usare questa cartella per un carattere nel nome:\n%(folder)s",
+        "bad_place": "Non si possono installare programmi in questa cartella:\n%(folder)s\n\nScegli una tua cartella o un disco.",
+        "own": "%(name)s ha scelto una cartella propria. È in %(space)s e in %(folder)s non c'è nulla.",
+        "no_disk": "%(name)s è su un disco non collegato:\n%(folder)s\n\nCollega il disco e riprova.",
+        "no_folder": "La cartella di %(name)s non c'è più:\n%(folder)s\n\nSe l'hai spostata, rimettila a posto e riprova.",
+        "again": "Riprova", "close": "Chiudi",
+        "kept": "%(name)s è stato disinstallato. Ha lasciato dei file in %(folder)s: %(files)s. Puoi eliminarli se non ti servono.",
+        "more": "e altri %d"},
+    "hu": {
+        "ask": "Telepíti ezt: %(name)s?\n\nMappa: %(folder)s\nSzabad hely: %(free)s",
+        "usual": "\n\nA telepítő ezt a mappát C:\\Program Files néven említheti.",
+        "install": "Telepítés", "other": "Másik mappa…", "cancel": "Mégse",
+        "pick": "%(name)s telepítése ide…",
+        "bad_name": "A Windows-programok a nevében lévő egyik karakter miatt nem használhatják ezt a mappát:\n%(folder)s",
+        "bad_place": "Ebbe a mappába nem telepíthető program:\n%(folder)s\n\nVálasszon egy saját mappát vagy egy lemezt.",
+        "own": "%(name)s saját mappát választott. Itt van: %(space)s, ide pedig semmi sem került: %(folder)s.",
+        "no_disk": "%(name)s olyan lemezen van, amely nincs csatlakoztatva:\n%(folder)s\n\nCsatlakoztassa a lemezt, majd próbálja újra.",
+        "no_folder": "%(name)s mappája már nincs meg:\n%(folder)s\n\nHa áthelyezte, tegye vissza, majd próbálja újra.",
+        "again": "Újra", "close": "Bezárás",
+        "kept": "%(name)s eltávolítva. Fájlok maradtak itt: %(folder)s: %(files)s. Törölheti őket, ha nincs rájuk szüksége.",
+        "more": "és még %d"},
+    "ru": {
+        "ask": "Установить %(name)s?\n\nПапка: %(folder)s\nСвободно: %(free)s",
+        "usual": "\n\nУстановщик может называть эту папку C:\\Program Files.",
+        "install": "Установить", "other": "Другая папка…", "cancel": "Отмена",
+        "pick": "Установить %(name)s в…",
+        "bad_name": "Программы Windows не могут использовать эту папку из-за символа в её имени:\n%(folder)s",
+        "bad_place": "В эту папку нельзя устанавливать программы:\n%(folder)s\n\nВыберите свою папку или диск.",
+        "own": "%(name)s выбирает папку сама. Программа находится в %(space)s, а в %(folder)s ничего нет.",
+        "no_disk": "%(name)s находится на неподключённом диске:\n%(folder)s\n\nПодключите диск и повторите попытку.",
+        "no_folder": "Папки %(name)s больше нет:\n%(folder)s\n\nЕсли вы её переместили, верните её и повторите попытку.",
+        "again": "Повторить", "close": "Закрыть",
+        "kept": "%(name)s удалена. В %(folder)s остались файлы: %(files)s. Их можно удалить, если они не нужны.",
+        "more": "и ещё %d"},
+    "uk": {
+        "ask": "Установити %(name)s?\n\nПапка: %(folder)s\nВільно: %(free)s",
+        "usual": "\n\nУстановник може називати цю папку C:\\Program Files.",
+        "install": "Установити", "other": "Інша папка…", "cancel": "Скасувати",
+        "pick": "Установити %(name)s у…",
+        "bad_name": "Програми Windows не можуть використовувати цю папку через символ у її назві:\n%(folder)s",
+        "bad_place": "У цю папку не можна встановлювати програми:\n%(folder)s\n\nВиберіть свою папку або диск.",
+        "own": "%(name)s вибирає папку сама. Програма в %(space)s, а в %(folder)s нічого немає.",
+        "no_disk": "%(name)s на непід'єднаному диску:\n%(folder)s\n\nПід'єднайте диск і спробуйте ще раз.",
+        "no_folder": "Папки %(name)s більше немає:\n%(folder)s\n\nЯкщо ви її перемістили, поверніть її та спробуйте ще раз.",
+        "again": "Спробувати ще раз", "close": "Закрити",
+        "kept": "%(name)s видалено. У %(folder)s залишилися файли: %(files)s. Їх можна видалити, якщо вони не потрібні.",
+        "more": "і ще %d"},
+}
+
+
+def say(key, **values):
+    code = os.environ.get("LANG", "")[:2]
+    text = WORDS.get(code, WORDS["en"])[key]
+    return text % values if values else text
+
+
+def short(path):
+    home = os.path.expanduser("~")
+    return "~" + path[len(home):] if path == home or path.startswith(home + "/") else path
+
+
+def spaces_root():
+    data = os.environ.get("XDG_DATA_HOME") or os.path.join(os.path.expanduser("~"), ".local", "share")
+    return os.path.join(data, "raye", "windows")
+
+
+def output(argv, timeout=30):
+    """what a command prints, "" when it fails or is not there"""
+    try:
+        done = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=timeout)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return done.stdout.strip() if done.returncode == 0 else ""
+
+
+def kdialog(*argv):
+    """(exit status, answer); (2, "") when nothing can be shown"""
+    if not os.environ.get("DISPLAY") and not os.environ.get("WAYLAND_DISPLAY"):
+        return 2, ""
+    env = dict(os.environ, PLASMA_INTEGRATION_USE_PORTAL="1")
+    try:
+        done = subprocess.run(["kdialog", "--title", "Raye Linux", "--icon", "raye-eye", *argv], env=env,
+                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    except OSError:
+        return 2, ""
+    return done.returncode, done.stdout.rstrip("\n")
+
+
+def notify(text):
+    try:
+        subprocess.run(["notify-send", "--app-name=Raye", "--icon=raye-eye", text],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        print(text, file=sys.stderr)
+
+
+# --- the record of a space
+
+def load(space):
+    try:
+        with open(os.path.join(space, RECORD), encoding="utf-8") as f:
+            record = json.load(f)
+    except (OSError, ValueError):
+        return None
+    return record if isinstance(record, dict) and isinstance(record.get("folder"), str) else None
+
+
+def store(space, record):
+    path = os.path.join(space, RECORD)
+    with open(path + ".new", "w", encoding="utf-8") as f:
+        json.dump(record, f, indent=1)
+    os.replace(path + ".new", path)
+
+
+def under(path, folder):
+    return path == folder or path.startswith(folder.rstrip("/") + "/")
+
+
+# --- disks
+
+def mount_of(folder):
+    path = os.path.realpath(folder)
+    while not os.path.ismount(path):
+        path = os.path.dirname(path)
+    return path
+
+
+def same_storage(a, b):
+    """one storage, even for two parts of a Btrfs disk"""
+    x, y = os.statvfs(a), os.statvfs(b)
+    return (x.f_blocks, x.f_frsize, x.f_files) == (y.f_blocks, y.f_frsize, y.f_files)
+
+
+def windows_path(record, path):
+    if record["drive"] == "z":
+        rest = path
+    else:
+        rest = "/" + os.path.relpath(path, record["mount"]) if path != record["mount"] else "/"
+    return (record["drive"].upper() + ":" + rest.replace("/", "\\")).rstrip("\\") or "\\"
+
+
+def link_drive(space, record):
+    if record["drive"] == "z":
+        target = "/"
+    else:
+        target = record["mount"]
+    folder = os.path.join(space, "dosdevices")
+    os.makedirs(folder, exist_ok=True)
+    link = os.path.join(folder, record["drive"] + ":")
+    if os.path.islink(link) and os.readlink(link) == target:
+        return
+    if os.path.islink(link):
+        os.unlink(link)
+    os.symlink(target, link)
+
+
+def write_registry(space, record):
+    path = record["windows"]
+    path = (path + "\\" if path.endswith(":") else path).replace("\\", "\\\\")
+    lines = ["Windows Registry Editor Version 5.00", ""]
+    for root in (HKLM, HKLM + "Wow6432Node\\"):
+        lines.append("[%s%s]" % (root, VERSION))
+        lines += ['"%s"="%s"' % (name, path)
+                  for name in ("ProgramFilesDir", "ProgramFilesDir (x86)", "ProgramW6432Dir")]
+        lines.append("")
+    lines += ["[HKEY_CURRENT_USER\\Software\\%s\\Explorer\\User Shell Folders]" % VERSION,
+              '"%s"="%s"' % (USER_PROGRAMS, path), ""]
+    # UTF-16, as Windows writes it: a folder's name may have any letter
+    with open(os.path.join(space, REGFILE), "w", encoding=reg_encoding(path), newline="") as f:
+        f.write("\r\n".join(lines))
+
+
+def reg_encoding(path):
+    return "utf-8" if path.isascii() else "utf-16"
+
+
+# --- the question
+
+def program_name(path):
+    out = output(["raye-windows", "info", path])
+    try:
+        name = json.loads(out).get("name")
+    except (ValueError, AttributeError):
+        name = None
+    return " ".join((name or os.path.splitext(os.path.basename(path))[0]).split())
+
+
+def is_installer(path):
+    name = os.path.basename(path).lower()
+    if name.endswith(".msi"):
+        return True
+    if not name.endswith(".exe"):
+        return False
+    tool = os.environ.get("RAYE_WINDOWS_INSPECT") or "raye-windows-inspect"
+    try:
+        if json.loads(output([tool, path])).get("installer"):
+            return True
+    except (ValueError, AttributeError):
+        pass
+    return re.search(r"setup|install(?!ed)", name) is not None
+
+
+def refused(folder):
+    """why a folder cannot hold programs: a key of WORDS, or None"""
+    real = os.path.realpath(folder)
+    if FORBIDDEN.search(real):
+        return "bad_name"
+    if real == "/" or any(under(real, s) for s in SYSTEM) and not under(real, "/run/media"):
+        return "bad_place"
+    if under(real, os.path.realpath(spaces_root())):
+        return "bad_place"
+    if not os.path.isdir(real) or not os.access(real, os.W_OK | os.X_OK):
+        return "bad_place"
+    # Windows' code is mapped from the file: a disk that forbids it can't do
+    if os.statvfs(real).f_flag & os.ST_NOEXEC:
+        return "bad_place"
+    return None
+
+
+def free_space(folder):
+    while not os.path.exists(folder):
+        folder = os.path.dirname(folder)
+    gigabytes = shutil.disk_usage(folder).free / 1e9
+    return "%d GB" % gigabytes if gigabytes >= 10 else "%.1f GB" % gigabytes
+
+
+def ask(path, space):
+    if not is_installer(path):
+        return 0
+    if not os.environ.get("DISPLAY") and not os.environ.get("WAYLAND_DISPLAY"):
+        return 0
+    if not shutil.which("kdialog"):
+        return 0
+    name = program_name(path)
+    folder = ""
+    while True:
+        shown = folder or space
+        text = say("ask", name=name, folder=short(shown), free=free_space(shown))
+        if not folder:
+            text += say("usual")
+        code, _ = kdialog("--yes-label", say("install"), "--no-label", say("other"),
+                          "--cancel-label", say("cancel"), "--yesnocancel", text)
+        if code == 0:
+            if folder:
+                print(folder)
+            return 0
+        if code != 1:
+            return 1
+        code, picked = kdialog("--title", say("pick", name=name), "--getexistingdirectory",
+                               folder or os.path.expanduser("~"))
+        if code != 0 or not picked.startswith("/"):
+            continue
+        why = refused(picked)
+        if why:
+            kdialog("--sorry", say(why, folder=short(picked)))
+            continue
+        folder = os.path.realpath(picked)
+
+
+# --- before and after the setup
+
+def subfolders(folder):
+    try:
+        with os.scandir(folder) as entries:
+            return sorted(e.path for e in entries if e.is_dir(follow_symlinks=False))
+    except OSError:
+        return []
+
+
+def inside(space):
+    """the program folders on the space's own C:"""
+    c = os.path.join(space, "drive_c")
+    found = subfolders(os.path.join(c, "Program Files")) + subfolders(os.path.join(c, "Program Files (x86)"))
+    for user in subfolders(os.path.join(c, "users")):
+        found += subfolders(os.path.join(user, "AppData", "Local", "Programs"))
+    return found
+
+
+def use(space, folder):
+    why = refused(folder)
+    if why:
+        print("raye-windows-place: " + say(why, folder=folder), file=sys.stderr)
+        return 1
+    folder = os.path.realpath(folder)
+    mount = mount_of(folder)
+    drive = "z"
+    if not same_storage(folder, "/"):
+        taken = os.path.join(space, "dosdevices")
+        free = [d for d in LETTERS if not os.path.lexists(os.path.join(taken, d + ":"))]
+        drive = free[0] if free else "z"
+    record = {"folder": folder, "drive": drive, "mount": mount,
+              "uuid": output(["findmnt", "-no", "UUID", "-T", folder]),
+              "before": subfolders(folder), "inside": inside(space), "programs": []}
+    record["windows"] = windows_path(record, folder)
+    link_drive(space, record)
+    write_registry(space, record)
+    store(space, record)
+    return 0
+
+
+def landed(space):
+    record = load(space)
+    if not record or "before" not in record:
+        return 0
+    new = [p for p in subfolders(record["folder"]) if p not in record["before"] and count_files(p)]
+    record["programs"] = sorted(set(record["programs"]) | set(new))
+    own = [p for p in inside(space) if p not in record["inside"] and count_files(p)]
+    del record["before"], record["inside"]
+    store(space, record)
+    if own and not record["programs"]:
+        notify(say("own", name=os.path.basename(own[0]), space=short(space), folder=short(record["folder"])))
+    return 0
+
+
+# --- a start
+
+def connect(record):
+    """the disk again, when it is there but not opened yet, or opened under
+    another name; True when the folder can be used"""
+    uuid = record.get("uuid") or ""
+    if not re.fullmatch(r"[0-9A-Za-z-]+", uuid):
+        return False
+    find = ["findmnt", "-rno", "TARGET", "-S", "UUID=" + uuid]
+    mounts = output(find).splitlines()
+    if not mounts:
+        output(["udisksctl", "mount", "--no-user-interaction", "-b", "/dev/disk/by-uuid/" + uuid])
+        mounts = output(find).splitlines()
+    old = record["mount"]
+    for new in mounts:
+        # findmnt -r writes a space as \x20
+        new = re.sub(r"\\x([0-9a-f]{2})", lambda m: chr(int(m.group(1), 16)), new)
+
+        def move(path):
+            return os.path.normpath(os.path.join(new, os.path.relpath(path, old)))
+        if os.path.isdir(move(record["folder"])):
+            record.update(folder=move(record["folder"]), programs=[move(p) for p in record["programs"]], mount=new)
+            return True
+    return False
+
+
+def check(space):
+    record = load(space)
+    if not record:
+        return 0
+    while not os.path.isdir(record["folder"]):
+        if record["drive"] != "z" and connect(record):
+            store(space, record)
+            break
+        gone = record["mount"] != "/" and not os.path.ismount(record["mount"])
+        name = os.path.basename((record["programs"] or [space])[0])
+        text = say("no_disk" if gone else "no_folder", name=name, folder=short(record["folder"]))
+        print("raye-windows-place: " + " ".join(text.split()), file=sys.stderr)
+        code, _ = kdialog("--yes-label", say("again"), "--no-label", say("close"), "--warningyesno", text)
+        if code != 0:
+            return 1
+    link_drive(space, record)
+    return 0
+
+
+def space_of(path):
+    real = os.path.realpath(path)
+    for space in subfolders(spaces_root()):
+        if os.path.basename(space).startswith("."):
+            continue
+        record = load(space)
+        if record and any(real.startswith(p.rstrip("/") + "/") for p in record["programs"]):
+            print(os.path.basename(space))
+            print(windows_path(record, real))
+            return 0
+    return 1
+
+
+# --- an uninstall
+
+def files_in(folder):
+    found = []
+    for top, _, names in os.walk(folder):
+        found += [os.path.relpath(os.path.join(top, n), folder) for n in names]
+    return sorted(found)
+
+
+def count_files(folder):
+    return len(files_in(folder))
+
+
+def count(space):
+    record = load(space)
+    if record:
+        print(json.dumps({p: count_files(p) for p in record["programs"]}))
+    return 0
+
+
+def remove_empty(folder):
+    """folders with nothing in them, never a file and never a link"""
+    for top, _, _ in os.walk(folder, topdown=False):
+        if stat.S_ISDIR(os.lstat(top).st_mode):
+            try:
+                os.rmdir(top)
+            except OSError:
+                pass
+
+
+def left(space, counted, name):
+    record = load(space)
+    try:
+        before = json.loads(counted)
+    except ValueError:
+        before = {}
+    if not record or not isinstance(before, dict):
+        return 0
+    keep = []
+    for folder in record["programs"]:
+        now = files_in(folder)
+        if not now:
+            if os.path.isdir(folder) and folder != record["folder"]:
+                remove_empty(folder)
+            continue
+        keep.append(folder)
+        if len(now) < before.get(folder, 0):
+            shown = ", ".join(now[:LEFT_SHOWN])
+            if len(now) > LEFT_SHOWN:
+                shown += " " + say("more") % (len(now) - LEFT_SHOWN)
+            notify(say("kept", name=name or os.path.basename(folder), folder=short(folder), files=shown))
+    record["programs"] = keep
+    store(space, record)
+    return 0
+
+
+COMMANDS = {"ask": (ask, 2, 2), "use": (use, 2, 2), "landed": (landed, 1, 1), "check": (check, 1, 1),
+            "count": (count, 1, 1), "left": (lambda s, c, n="": left(s, c, n), 2, 3), "space-of": (space_of, 1, 1)}
+
+
+def main(argv):
+    run, least, most = COMMANDS.get(argv[0] if argv else "", (None, 0, 0))
+    if not run or not least <= len(argv) - 1 <= most:
+        print(__doc__.split("\n\n")[1], file=sys.stderr)
+        return 2
+    try:
+        return run(*argv[1:])
+    except OSError as e:
+        print("raye-windows-place: %s" % e, file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -9,17 +9,26 @@ in French), one link per program folder, in whichever space it lives.
 Program folders are those under Program Files, Program Files (x86) and
 the per-person AppData\\Local\\Programs of each space, minus the ones
 every space has. The folder is made when the first program is installed
-and goes away with the last one. Only its own links are ever touched:
+and goes away with the last one. A program in a folder the person picked
+(raye-windows-place) has its link too. Only its own links are ever touched:
 anything the person puts in it stays.
 
 It also writes Dolphin's "Install into ▸ <space>" for .exe and .msi
 files, one entry per space, named after its program: a plugin or a
 library installer then goes where its DAW is with one click.
 
+And it makes each program of Start a command: .commands/<name> in the
+folder of the spaces, last on the PATH (raye-windows-commands.sh), so
+"good-tool file.txt" in a terminal opens Good Tool with that file.
+
 raye-run-windows runs this after each setup, program and uninstall.
 """
+import json
 import os
+import re
+import shlex
 import sys
+import unicodedata
 
 # the folder's name by language; past en and fr:
 # Machine translation (2026-12), please review.
@@ -44,6 +53,12 @@ OWN = {
     "msbuild", "dotnet", "uninstall information", "modifiablewindowsapps", "common",
 }
 
+# in the folder of the spaces: the program folders outside it that got a
+# link, and one command per program
+LINKED = ".linked"
+COMMANDS = ".commands"
+COMMAND_MARK = "# Made by Raye for the Windows program "
+
 DIRECTORY = "[Desktop Entry]\nIcon=folder-windows\n"
 
 
@@ -66,7 +81,17 @@ def program_folders(space):
             path = os.path.join(top, name)
             if name.lower() not in OWN and not os.path.islink(path) and os.path.isdir(path):
                 found.append((name, path))
-    return found
+    return found + [(os.path.basename(p), p) for p in placed(space) if os.path.isdir(p)]
+
+
+def placed(space):
+    """the program folders outside the space, as raye-windows-place wrote"""
+    try:
+        with open(os.path.join(space, ".raye-place"), encoding="utf-8") as f:
+            programs = json.load(f)["programs"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return []
+    return [p for p in programs if isinstance(p, str) and p.startswith("/")] if isinstance(programs, list) else []
 
 
 def wanted(root):
@@ -88,13 +113,30 @@ def wanted(root):
     return links
 
 
-def ours(path, root):
-    """A link this tool made: it points into the spaces."""
+def ours(path, root, outside=()):
+    """A link this tool made: it points into the spaces, or to a program
+    folder a space keeps outside."""
     try:
         target = os.readlink(path)
     except OSError:
         return False
-    return target.startswith(root.rstrip("/") + "/")
+    return target.startswith(root.rstrip("/") + "/") or target in outside
+
+
+def read_lines(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return set(f.read().splitlines())
+    except OSError:
+        return set()
+
+
+def write_text(path, text, mode=0o644):
+    tmp = path + ".new"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(text)
+    os.chmod(tmp, mode)
+    os.replace(tmp, path)
 
 
 def folder_name(home, lang):
@@ -114,9 +156,14 @@ def sync(root, home, lang):
     if not want and not os.path.isdir(folder):
         return None
     os.makedirs(folder, exist_ok=True)
+    # a removed space no longer says which folder outside it was its own
+    state = os.path.join(root, LINKED)
+    known = read_lines(state) | {t for t in want.values() if not t.startswith(root.rstrip("/") + "/")}
+    if known != read_lines(state):
+        write_text(state, "".join(t + "\n" for t in sorted(known)))
     for entry in os.listdir(folder):
         path = os.path.join(folder, entry)
-        if os.path.islink(path) and ours(path, root) and os.readlink(path) != want.get(entry):
+        if os.path.islink(path) and ours(path, root, known) and os.readlink(path) != want.get(entry):
             os.unlink(path)
     for label, target in want.items():
         path = os.path.join(folder, label)
@@ -207,11 +254,75 @@ def install_into_menu(root, data, profiles):
                 return
     except OSError:
         pass
-    tmp = menu + ".new"
-    with open(tmp, "w", encoding="utf-8") as f:
-        f.write(text)
-    os.chmod(tmp, 0o755)
-    os.replace(tmp, menu)
+    write_text(menu, text, 0o755)
+
+
+def start_entry(path):
+    """(name, words of Exec=) of a Start entry raye-windows made, or None"""
+    keys = {}
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                key, eq, value = line.rstrip("\n").partition("=")
+                if eq:
+                    keys.setdefault(key, re.sub(r"\\(.)", r"\1", value) if key == "Exec" else value)
+    except OSError:
+        return None
+    if "X-Raye-Windows-Space" not in keys:
+        return None
+    try:
+        words = [w.replace("%%", "%") for w in shlex.split(keys.get("Exec", ""))]
+    except ValueError:
+        return None
+    if words[1:2] != ["--space"] or "--run" not in words:
+        return None
+    return one_line(keys.get("Name", "")), words
+
+
+def command_name(name):
+    plain = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[^a-z0-9]+", "-", plain).strip("-")
+
+
+def wanted_commands(apps):
+    """{command: its script}, one per Start entry"""
+    want = {}
+    try:
+        files = sorted(f for f in os.listdir(apps) if f.startswith("raye-win-") and f.endswith(".desktop"))
+    except OSError:
+        return want
+    for f in files:
+        entry = start_entry(os.path.join(apps, f))
+        if not entry:
+            continue
+        name, words = entry
+        command = command_name(name) or words[2]
+        if command in want:
+            command += "-" + words[2]
+        want[command] = "#!/bin/sh\n%s%s\nexec %s -- \"$@\"\n" % (COMMAND_MARK, name, shlex.join(words))
+    return want
+
+
+def commands(root, data):
+    """brings .commands in line with Start; only files with our mark are touched"""
+    want = wanted_commands(os.path.join(data, "applications"))
+    folder = os.path.join(root, COMMANDS)
+    if not want and not os.path.isdir(folder):
+        return
+    os.makedirs(folder, exist_ok=True)
+    for name in set(os.listdir(folder)) | set(want):
+        path = os.path.join(folder, name)
+        try:
+            with open(path, encoding="utf-8", errors="replace") as f:
+                text = f.read()
+        except OSError:
+            text = None
+        if text is not None and COMMAND_MARK not in text:
+            continue
+        if name not in want:
+            os.unlink(path)
+        elif text != want[name]:
+            write_text(path, want[name], 0o755)
 
 
 def main():
@@ -223,6 +334,7 @@ def main():
             lang = os.environ[key]
             break
     try:
+        commands(os.path.join(data, "raye", "windows"), data)
         sync(os.path.join(data, "raye", "windows"), home, lang)
         install_into_menu(os.path.join(data, "raye", "windows"), data,
                           os.environ.get("RAYE_WINDOWS_PROFILES_PATH") or "/usr/share/raye/windows-profiles")

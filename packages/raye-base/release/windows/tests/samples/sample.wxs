@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*" Name="Raye Sample MSI" Language="1033" Version="1.0.0" Manufacturer="Raye Samples"
+           UpgradeCode="6a1f7f0e-5d53-4f0b-9b0a-3f1f0d0c7b11">
+    <Package InstallerVersion="200" Compressed="yes" InstallScope="perMachine"/>
+    <Media Id="1" Cabinet="sample.cab" EmbedCab="yes"/>
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="ProgramFilesFolder">
+        <Directory Id="INSTALLDIR" Name="Raye Sample MSI">
+          <Component Id="Main" Guid="0d7f7c0c-6a0b-4a94-8a6c-7a52f4b7f6b2">
+            <File Id="SampleExe" Name="sample.exe" Source="sample.exe" KeyPath="yes">
+              <Shortcut Id="Menu" Directory="ProgramMenuFolder" Name="Raye Sample MSI" WorkingDirectory="INSTALLDIR" Advertise="no"/>
+            </File>
+          </Component>
+        </Directory>
+      </Directory>
+      <Directory Id="ProgramMenuFolder"/>
+    </Directory>
+    <Feature Id="All" Level="1"><ComponentRef Id="Main"/></Feature>
+  </Product>
+</Wix>

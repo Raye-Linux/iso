@@ -61,6 +61,12 @@ def test_usb_sticks_that_say_they_spin_are_left_alone():
     assert all('ATTR{removable}=="0"' in l for l in hdd)
 
 
+def test_one_place_decides_the_congestion_control():
+    # the kernel's own default (bbr3) on the Raye kernel, the unit elsewhere
+    assert "net.ipv4.tcp_congestion_control" not in sysctl_map()
+    assert sysctl_map()["net.core.default_qdisc"] == "fq"
+
+
 def test_background_maintenance_dropins_run_at_idle_priority():
     system_units = (
         "fwupd-refresh.service.d/raye-background.conf",

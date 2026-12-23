@@ -1,16 +1,18 @@
 [Unit]
-Description=Use BBRv3 when the kernel has it
+Description=Use BBR on a kernel without BBRv3
 Documentation=https://github.com/Raye-Linux/handbook
 DefaultDependencies=no
-After=systemd-sysctl.service
-Before=sysinit.target shutdown.target
+# The Raye kernel has BBRv3 built in as its default: nothing to do, nothing
+# is started. Ubuntu's kernel gets BBR here (it loads tcp_bbr itself).
+ConditionPathExists=!/sys/module/tcp_bbr3
+# before the sysctl files: a choice in /etc/sysctl.d wins
+Before=systemd-sysctl.service sysinit.target shutdown.target
 Conflicts=shutdown.target
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecCondition=/usr/bin/grep -qw bbr3 /proc/sys/net/ipv4/tcp_available_congestion_control
-ExecStart=/usr/sbin/sysctl -q -w net.ipv4.tcp_congestion_control=bbr3
+ExecStart=-/usr/sbin/sysctl -q -w net.ipv4.tcp_congestion_control=bbr
 
 [Install]
 WantedBy=sysinit.target

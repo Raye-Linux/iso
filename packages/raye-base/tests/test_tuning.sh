@@ -88,7 +88,9 @@ else
 	want kernel.split_lock_mitigate 0
 	want kernel.nmi_watchdog 0
 	want net.core.default_qdisc fq
-	want net.ipv4.tcp_congestion_control bbr
+	# the kernel's default (bbr3) or raye-bbr3.service decides, never both
+	[ -z "$(value_of net.ipv4.tcp_congestion_control)" ] && pass "congestion control left to the kernel and raye-bbr3.service" \
+		|| fail "net.ipv4.tcp_congestion_control is set here again (raye-bbr3.service owns it)"
 	want kernel.printk '3 4 1 3'
 	# the 32-bit DMA zone's guard grows with the RAM (54 MiB at 16 GB,
 	# ~240 MiB at 64 GB) and is counted as used memory at idle

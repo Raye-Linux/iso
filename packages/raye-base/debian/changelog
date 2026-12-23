@@ -4,6 +4,8 @@ raye-base (1.1.0~dev8) resolute; urgency=medium
   * Going back to an older version takes this version's shorter device rules
     away.
   * Signing in no longer runs Ubuntu's settings migration again every time.
+  * KDE Connect and X11 start only when something needs them, which frees
+    about 34 MiB at rest.
 
  -- techoraye <techoraye@users.noreply.github.com>  Wed, 23 Dec 2026 16:32:51 +0000
 

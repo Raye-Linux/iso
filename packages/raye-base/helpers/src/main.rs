@@ -7,6 +7,7 @@ mod energy_saver;
 mod game_watch;
 mod light_mode;
 mod notices_watch;
+mod shader_cache;
 mod sys;
 
 use std::ffi::OsString;
@@ -31,6 +32,7 @@ fn main() -> ExitCode {
         "raye-care" => care::main(&args[1..]),
         "raye-energy-saver" => energy_saver::main(&args[1..]),
         "raye-game-watch" => game_watch::main(&args[1..]),
+        "60-raye-shader-cache" => shader_cache::main(),
         "raye-notices-watch" => notices_watch::main(&args[1..]),
         _ => {
             eprintln!("raye-helper: unknown helper '{name}'");

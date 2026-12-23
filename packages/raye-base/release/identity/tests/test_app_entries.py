@@ -63,6 +63,12 @@ class Entries(unittest.TestCase):
         text = rc.read_text(encoding="utf-8")
         self.assertIn("[VideoSave]", text)
         self.assertIn("preferredVideoFormat=2", text.splitlines())
+
+    def test_a_screenshot_is_copied_and_a_region_ends_with_the_drag(self):
+        rc = configparser.ConfigParser()
+        rc.read(IDENTITY.parent / "xdg" / "spectaclerc")
+        self.assertEqual(rc["General"]["clipboardGroup"], "PostScreenshotCopyImage")
+        self.assertEqual(rc["General"]["useReleaseToCapture"], "true")
         self.assertNotIn("[$i]", text)
 
     def test_kgpg_never_asks_or_starts_by_itself(self):

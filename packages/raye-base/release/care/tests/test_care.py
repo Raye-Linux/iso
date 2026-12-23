@@ -78,7 +78,7 @@ class Care(unittest.TestCase):
         return [tuple(line.split("\t")) for line in file.read_text().splitlines()] if file.exists() else []
 
     def history(self):
-        return [(code, end) for _, code, end in self.lines("var/lib/raye/care/history")]
+        return [(code, end) for _, code, end in self.lines("var/log/raye/care/history")]
 
     def open(self):
         return [(line[0], line[1]) for line in self.lines("run/raye/care/open")]
@@ -110,7 +110,7 @@ class Care(unittest.TestCase):
     def test_the_tries_come_back_after_a_day(self):
         self.unit("NetworkManager", "failed", result="exit-code")
         old = int(time.time()) - 25 * 3600
-        self.put("var/lib/raye/care/tries", f"RAYE-NET-02\t{old}\nRAYE-NET-02\t{old}\n")
+        self.put("var/log/raye/care/tries", f"RAYE-NET-02\t{old}\nRAYE-NET-02\t{old}\n")
         self.look()
         self.repaired("RAYE-NET-02")
 
@@ -121,7 +121,7 @@ class Care(unittest.TestCase):
         self.put("usr/lib/os-release", "")
         os.utime(self.root / "usr/lib/os-release", (time.time() + 9e6,) * 2)
         later = int(time.time() + 9.1e6)
-        self.put("var/lib/raye/care/tries", f"RAYE-NET-02\t{later}\nRAYE-NET-02\t{later}\n")
+        self.put("var/log/raye/care/tries", f"RAYE-NET-02\t{later}\nRAYE-NET-02\t{later}\n")
         self.look()
         self.assertEqual([c for c in self.calls("systemctl") if "restart NetworkManager" in c], [])
 
@@ -293,8 +293,8 @@ class Care(unittest.TestCase):
         for state, problem in (("iU ", True), ("iF ", True), ("iHR", True), ("it ", True), ("hi ", False), ("un ", False)):
             self.put("packages", f"ii \n{state}\n")
             self.program("systemd-run", 'echo "ii " > "$ROOT/packages"')
-            (self.root / "var/lib/raye/care/history").unlink(missing_ok=True)
-            (self.root / "var/lib/raye/care/tries").unlink(missing_ok=True)
+            (self.root / "var/log/raye/care/history").unlink(missing_ok=True)
+            (self.root / "var/log/raye/care/tries").unlink(missing_ok=True)
             self.look()
             self.assertEqual(self.history(), [("RAYE-UPD-01", "repaired")] if problem else [], state)
 

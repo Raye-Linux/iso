@@ -171,6 +171,9 @@ raye-system  release/netwatch/raye-netwatch.service  usr/lib/systemd/system/raye
 # Problems seen, repaired and explained (raye-care, in raye-helper).
 raye-system  release/care/system/raye-care.service  usr/lib/systemd/system/raye-care.service  no-start
 raye-system  release/care/system/raye-care.timer    usr/lib/systemd/system/raye-care.timer
+raye-system  release/care/system/raye-care-start-count.service  usr/lib/systemd/system/raye-care-start-count.service  no-start
+raye-system  release/care/system/raye-care-start-repair.service  usr/lib/systemd/system/raye-care-start-repair.service  no-start
+raye-system  release/care/system/raye-care-started.service  usr/lib/systemd/system/raye-care-started.service  no-start
 raye-system  release/care/system/*.d/*.conf         usr/lib/systemd/system
 raye-desktop  release/care/user                     usr/lib/systemd/user
 

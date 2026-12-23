@@ -1,0 +1,15 @@
+[Unit]
+Description=Repair a PC whose last starts failed
+Documentation=https://github.com/Raye-Linux/handbook
+After=raye-care-start-count.service plymouth-start.service
+Before=display-manager.service systemd-user-sessions.service
+ConditionKernelCommandLine=!boot=casper
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/raye-helper raye-care start-repair
+# a package repair has no limit; without failed starts this ends at once
+TimeoutStartSec=infinity
+
+[Install]
+WantedBy=multi-user.target

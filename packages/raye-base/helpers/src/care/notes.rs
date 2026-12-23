@@ -48,7 +48,7 @@ pub fn recent(when: &str, seconds: u64) -> bool {
 
 impl Notes {
     pub fn system(pc: &Pc) -> Self {
-        Notes { kept: pc.path("var/lib/raye/care"), now: pc.path("run/raye/care"), lost: before_raye(pc) }
+        Notes { kept: pc.path("var/log/raye/care"), now: pc.path("run/raye/care"), lost: before_raye(pc) }
     }
 
     pub fn session(pc: &Pc) -> Self {
@@ -57,6 +57,16 @@ impl Notes {
 
     pub fn open(&self) -> Vec<String> {
         lines(&self.now.join("open")).into_iter().filter_map(|line| line.into_iter().next()).collect()
+    }
+
+    /// Something Raye did at this start: (code, a time for the message).
+    pub fn done(&self) -> Vec<(String, String)> {
+        let all = lines(&self.now.join("started")).into_iter();
+        all.filter(|line| line.len() == 3).map(|mut line| (line.remove(0), line.pop().unwrap_or_default())).collect()
+    }
+
+    pub fn say_once(&self, code: &str, when: &str) {
+        complain(write(&self.now.join("started"), &[vec![code.to_owned(), "repaired".to_owned(), when.to_owned()]]));
     }
 
     /// Written only when it changes: a write starts the messages.

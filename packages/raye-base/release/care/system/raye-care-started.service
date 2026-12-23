@@ -1,0 +1,12 @@
+[Unit]
+Description=Note that this start reached the sign-in screen
+Documentation=https://github.com/Raye-Linux/handbook
+After=display-manager.service
+ConditionKernelCommandLine=!boot=casper
+
+[Service]
+Type=exec
+ExecStart=/usr/libexec/raye-helper raye-care started
+
+[Install]
+WantedBy=graphical.target

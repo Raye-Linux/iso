@@ -4,6 +4,7 @@
 //! and exits; systemd starts it (release/care).
 //!
 //!   raye-care look           the system's checks, as root
+//!   raye-care start-count | start-repair | started   starts that fail (start.rs)
 //!   raye-care look-session   the checks of the person's session
 //!   raye-care tell           shows what is not repaired, once a day each
 //!   raye-care show CODE      one message, and what its button does
@@ -15,6 +16,7 @@
 mod checks;
 mod notes;
 mod pc;
+mod start;
 mod tell;
 mod words;
 
@@ -116,6 +118,16 @@ pub fn main(args: &[OsString]) -> ExitCode {
                 run(&pc, &Notes::system(&pc), &checks::SYSTEM);
             }
         }
+        [word @ ("start-count" | "start-repair" | "started")] => {
+            let pc = Pc::system(root);
+            if !live(&pc) {
+                match *word {
+                    "start-count" => start::count(&pc),
+                    "start-repair" => start::repair(&pc),
+                    _ => start::good(&pc),
+                }
+            }
+        }
         ["look-session"] => {
             let pc = Pc::session(root);
             if !live(&pc) {
@@ -124,10 +136,11 @@ pub fn main(args: &[OsString]) -> ExitCode {
             }
         }
         ["tell"] => tell::tell(&Pc::session(root)),
-        ["show", code] => return tell::show(code),
+        ["show", code] => return tell::show(code, ""),
+        ["show", code, when] => return tell::show(code, when),
         ["words"] => words::print(),
         _ => {
-            eprintln!("usage: raye-care look | look-session | tell | show CODE | words");
+            eprintln!("usage: raye-care look | start-count | start-repair | started | look-session | tell | show CODE | words");
             return ExitCode::from(2);
         }
     }

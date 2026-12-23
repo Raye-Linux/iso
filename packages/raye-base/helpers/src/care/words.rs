@@ -27,7 +27,41 @@ pub const HISTORY_PAGE: &str = "system/troubleshoot";
 const DAY: u64 = 24;
 const WEEK: u64 = 7 * DAY;
 
-const MESSAGES: [Message; 9] = [
+const MESSAGES: [Message; 11] = [
+    Message {
+        code: "RAYE-START-01",
+        hours: DAY,
+        page: HISTORY_PAGE,
+        icon: "dialog-information",
+        window: false,
+        en: Text {
+            title: "Your PC had trouble starting",
+            body: "It works again. Raye checked it before you signed in. Your files are safe.",
+            button: "Details",
+        },
+        fr: Text {
+            title: "Votre PC a eu du mal à démarrer",
+            body: "Il fonctionne de nouveau. Raye l'a vérifié avant l'ouverture de votre session. Vos fichiers sont intacts.",
+            button: "Détails",
+        },
+    },
+    Message {
+        code: "RAYE-START-02",
+        hours: DAY,
+        page: HISTORY_PAGE,
+        icon: "edit-undo",
+        window: false,
+        en: Text {
+            title: "Raye repaired your PC",
+            body: "It didn't start any more, so Raye went back to how it was on {when}. Your files are all here. Updates and apps installed after that moment were undone.",
+            button: "Details",
+        },
+        fr: Text {
+            title: "Raye a réparé votre PC",
+            body: "Il ne démarrait plus. Raye est revenu à son état du {when}. Tous vos fichiers sont là. Les mises à jour et les applications installées après ce moment ont été annulées.",
+            button: "Détails",
+        },
+    },
     Message {
         code: "RAYE-DISK-02",
         hours: DAY,

@@ -1,0 +1,18 @@
+[Unit]
+Description=Note that this start began
+Documentation=https://github.com/Raye-Linux/handbook
+# early: a start that hangs later is still written down
+DefaultDependencies=no
+Requires=local-fs.target
+After=local-fs.target
+Before=sysinit.target shutdown.target
+Conflicts=shutdown.target
+ConditionKernelCommandLine=!boot=casper
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/raye-helper raye-care start-count
+TimeoutStartSec=10
+
+[Install]
+WantedBy=sysinit.target

@@ -10,6 +10,7 @@ mod session;
 
 use super::Check;
 
+pub const PACKAGES: Check = packages::CUT;
 pub const SYSTEM: [Check; 8] = [
     disk::READ_ONLY,
     disk::NEARLY_FULL,

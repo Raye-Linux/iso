@@ -75,6 +75,7 @@ impl Pc {
     pub fn run(&self, name: &str, args: &[&str], seconds: u32) -> Option<String> {
         let program = match &self.test {
             Some(root) => root.join("bin").join(name),
+            None if name.starts_with('/') => PathBuf::from(name),
             None => ["/usr/bin", "/usr/sbin"].iter().map(|dir| Path::new(dir).join(name)).find(|p| p.exists())?,
         };
         let done = Command::new("/usr/bin/timeout")
@@ -101,6 +102,15 @@ impl Pc {
         ];
         args.extend(command);
         self.run("systemd-run", &args, NEVER);
+    }
+
+    pub fn testing(&self) -> bool {
+        self.test.is_some()
+    }
+
+    /// Only before anybody signed in (start.rs).
+    pub fn restart(&self) {
+        self.systemctl(&["--no-block", "reboot"], 60);
     }
 
     fn systemctl(&self, args: &[&str], seconds: u32) -> Option<String> {

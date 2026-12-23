@@ -16,7 +16,9 @@ pub fn tell(pc: &Pc) {
     let spare = pc.sign_in().join("told");
     let mut told = lines(&file);
     told.extend(lines(&spare));
-    for code in [Notes::system(pc), Notes::session(pc)].iter().flat_map(Notes::open) {
+    let system = Notes::system(pc);
+    let open = system.open().into_iter().chain(Notes::session(pc).open()).map(|code| (code, String::new()));
+    for (code, when) in open.chain(system.done()) {
         // the list of messages is the list of codes: nothing else gets on
         let Some(message) = words::find(&code) else { continue };
         let said = |line: &Vec<String>| line.first() == Some(&code);
@@ -24,19 +26,32 @@ pub fn tell(pc: &Pc) {
             continue;
         }
         told.retain(|line| !said(line));
-        told.push(vec![code, now().to_string()]);
+        told.push(vec![code.clone(), now().to_string()]);
         // first noted, then shown: never the same one again and again
         if write(&file, &told).is_err() && write(&spare, &told).is_err() {
             return;
         }
-        pc.run("systemd-run", &["--user", "--quiet", "--collect", "--", HELPER, "raye-care", "show", message.code], 20);
+        let mut show = vec!["--user", "--quiet", "--collect", "--", HELPER, "raye-care", "show", message.code];
+        // a number, or nothing
+        if when.parse::<u64>().is_ok() {
+            show.push(&when);
+        }
+        pc.run("systemd-run", &show, 20);
     }
 }
 
-pub fn show(code: &str) -> ExitCode {
+/// "22/12/26 23:36" as the person's language writes it.
+fn in_words(when: &str) -> String {
+    let date = when.parse::<u64>().ok().and_then(|when| {
+        Command::new("/usr/bin/date").args(["-d", &format!("@{when}"), "+%x %H:%M"]).output().ok()
+    });
+    date.map(|out| String::from_utf8_lossy(&out.stdout).trim().to_owned()).unwrap_or_default()
+}
+
+pub fn show(code: &str, when: &str) -> ExitCode {
     let Some(message) = words::find(code) else { return ExitCode::from(2) };
     let text = message.text(words::french());
-    let body = format!("{}\n{}", text.body, message.code);
+    let body = format!("{}\n{}", text.body.replace("{when}", &in_words(when)), message.code);
     let answer = if message.window { window(message, text, &body) } else { notice(message, text, &body) };
     let page = match answer.as_deref() {
         Some("do") => message.page,

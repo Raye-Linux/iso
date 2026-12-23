@@ -51,6 +51,7 @@ HERE = os.path.dirname(SELF)
 if zipfile.is_zipfile(HERE):
     SELF = HERE
 CORE = "raye-speed-core"
+SAMPLE_RATE = "/proc/sys/kernel/perf_event_max_sample_rate"    # the kernel lowers it during a profile
 LIMIT = 8 * 1000 * 1000          # Discord takes 8 MB
 TEXT_LIMIT = 300 * 1000          # one text of the report
 RUN_SECONDS = 4                  # one run of a stress-ng workload
@@ -225,7 +226,7 @@ def boot():
         lines.append(f"{took:>12} {safe_unit(unit)}")
     lines += ["", "# critical-chain"]
     for line in run(["systemd-analyze", "critical-chain", "--no-pager"]).splitlines():
-        lines.append(re.sub(r"[\w:.@\\-]+\.(?:service|target|mount|automount|device|swap|socket|slice|timer|path|scope)\b",
+        lines.append(re.sub(r"\w[\w:.@\\-]*\.(?:service|target|mount|automount|device|swap|socket|slice|timer|path|scope)\b",
                             lambda m: safe_unit(m.group()), line))
     return "\n".join(lines)
 
@@ -582,11 +583,16 @@ def root_part(runs):
     def answer(**what):
         print(json.dumps(what), flush=True)
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
-    missing = []
-    with tempfile.TemporaryDirectory(prefix="raye-speed-", dir="/var/tmp") as folder:
-        results, texts = measure(folder, runs, lambda name: answer(say=name), missing)
-        answer(say="EPP")
-        epp = compare_epp(missing)
+    missing, rate = [], read(SAMPLE_RATE)
+    try:
+        with tempfile.TemporaryDirectory(prefix="raye-speed-", dir="/var/tmp") as folder:
+            results, texts = measure(folder, runs, lambda name: answer(say=name), missing)
+            answer(say="EPP")
+            epp = compare_epp(missing)
+    finally:
+        if rate and read(SAMPLE_RATE) != rate:
+            with open(SAMPLE_RATE, "w") as f:
+                f.write(rate)
     answer(work=results, profiles=texts, epp=epp, knobs=knobs(), words=sorted(personal_words()), missing=missing)
     empty_cache_when_asked()
 
@@ -707,14 +713,15 @@ def main():
     parser.add_argument("--root-part", type=int, help=argparse.SUPPRESS)
     parser.add_argument("--drop-part", type=int, help=argparse.SUPPRESS)
     options = parser.parse_args()
-    if options.drop_part:
-        return empty_cache_when_asked()
+    if options.drop_part or options.root_part:
+        try:
+            return root_part(options.root_part) if options.root_part else empty_cache_when_asked()
+        except KeyboardInterrupt:       # the part that talks to the person says it
+            return 130
     if options.compare:
         return compare(*options.compare)
     if options.export:
         return export(options.export)
-    if options.root_part:
-        return root_part(options.root_part)
     if os.geteuid() == 0:
         sys.exit("Run this as yourself, without sudo.")
     if not on_mains():

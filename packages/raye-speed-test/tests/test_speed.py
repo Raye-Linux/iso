@@ -200,3 +200,30 @@ def test_the_exported_file_runs_alone(tmp_path):
     for extra, word in ((["--help"], "--compare"), (["ab", "--help"], "verdict")):
         out = subprocess.run([sys.executable, "-I", str(one), *extra], capture_output=True, text=True, cwd="/")
         assert out.returncode == 0 and word in out.stdout, out.stderr
+
+
+def test_the_boot_chain_keeps_the_names_of_the_system(monkeypatch):
+    chain = "graphical.target @2.9s\n  `-systemd-logind.service @2.8s +18ms\n    `-home-marie.mount @2s"
+    monkeypatch.setattr(speed, "run", lambda cmd, *a, **k: chain if "critical-chain" in cmd else "")
+    monkeypatch.setattr(speed.os.path, "exists", lambda path: path.endswith("/systemd-logind.service"))
+    text = speed.boot()
+    assert "`-systemd-logind.service @2.8s" in text and "`-<disk>.mount" in text and "marie" not in text
+
+
+@pytest.mark.parametrize("stopped", [False, True])
+def test_the_profiling_limit_of_the_kernel_is_put_back(tmp_path, monkeypatch, stopped):
+    limit = tmp_path / "rate"
+    limit.write_text("100000")
+
+    def lowers(*_):
+        limit.write_text("2000")            # the kernel does this by itself
+        if stopped:
+            raise KeyboardInterrupt
+        return {}, {}
+    monkeypatch.setattr(speed, "SAMPLE_RATE", str(limit), raising=False)
+    monkeypatch.setattr(speed, "measure", lowers)
+    monkeypatch.setattr(speed, "compare_epp", lambda missing: None)
+    monkeypatch.setattr(speed, "empty_cache_when_asked", lambda: None)
+    monkeypatch.setattr(speed.sys, "argv", ["raye-speed-test", "--root-part", "1"])
+    assert speed.main() == (130 if stopped else None)      # and no error dump on the screen
+    assert limit.read_text() == "100000"

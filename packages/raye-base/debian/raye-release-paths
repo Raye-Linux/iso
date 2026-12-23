@@ -134,6 +134,13 @@ raye-system  release/tuning/60-raye-powerdevil.conf  usr/lib/environment.d/60-ra
 raye-system  release/tuning/raye-mglru.conf        usr/lib/tmpfiles.d/raye-mglru.conf
 raye-system  release/tuning/00-raye-hda-power.conf  usr/lib/modprobe.d/00-raye-hda-power.conf
 raye-system  release/tuning/raye-bbr3.service       usr/lib/systemd/system/raye-bbr3.service
+# One program is closed before a full memory freezes the PC (systemd-oomd).
+raye-system  release/tuning/oom/oomd.conf          usr/lib/systemd/oomd.conf.d/20-raye.conf
+raye-system  release/tuning/oom/user-service.conf  usr/lib/systemd/system/user@.service.d/20-raye-oom.conf
+raye-system  release/tuning/oom/app-slice.conf     usr/lib/systemd/user/app.slice.d/20-raye-oom.conf
+raye-system  release/tuning/oom/helpers.conf       usr/lib/systemd/user/service.d/20-raye-oom.conf
+raye-system  release/tuning/oom/programs.conf      usr/lib/systemd/user/app-.service.d/20-raye-oom.conf
+raye-system  release/tuning/oom/81raye-oom-guard   etc/apt/apt.conf.d/81raye-oom-guard
 raye-system  ?release/tuning/raye-net.conf          usr/lib/modules-load.d/raye-net.conf
 raye-system  release/tuning/journald.conf          usr/lib/systemd/journald.conf.d/50-raye.conf
 raye-system  release/tuning/background/*.d/*.conf  usr/lib/systemd/system

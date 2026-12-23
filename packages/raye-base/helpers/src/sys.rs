@@ -28,6 +28,8 @@ struct NetlinkAddress {
 extern "C" {
     fn getuid() -> u32;
     fn statvfs(path: *const c_char, buffer: *mut [u64; 16]) -> c_int;
+    fn setxattr(path: *const c_char, name: *const c_char, value: *const u8, size: usize, flags: c_int) -> c_int;
+    fn removexattr(path: *const c_char, name: *const c_char) -> c_int;
     fn poll(fds: *mut PollFd, count: c_ulong, timeout_ms: c_int) -> c_int;
     fn inotify_init1(flags: c_int) -> c_int;
     fn socket(domain: c_int, kind: c_int, protocol: c_int) -> c_int;
@@ -68,6 +70,26 @@ pub fn disk_space(path: &Path) -> Option<(u64, u64)> {
     let done = unsafe { statvfs(path.as_ptr(), &mut buffer) } == 0;
     let [_, unit, blocks, _, available, ..] = buffer;
     done.then(|| (available.saturating_mul(unit), blocks.saturating_mul(unit)))
+}
+
+/// Writes a mark (an extended attribute) on a file or folder; None removes
+/// it, and one that is not there is as good as removed.
+pub fn set_mark(path: &Path, name: &str, value: Option<&str>) -> std::io::Result<()> {
+    const ENODATA: i32 = 61;
+    let path = CString::new(path.as_os_str().as_bytes())?;
+    let name = CString::new(name)?;
+    // SAFETY: strings that end in NUL, and a value given with its length.
+    let done = unsafe {
+        match value {
+            Some(value) => setxattr(path.as_ptr(), name.as_ptr(), value.as_ptr(), value.len(), 0),
+            None => removexattr(path.as_ptr(), name.as_ptr()),
+        }
+    };
+    let error = std::io::Error::last_os_error();
+    if done == 0 || (value.is_none() && error.raw_os_error() == Some(ENODATA)) {
+        return Ok(());
+    }
+    Err(error)
 }
 
 /// What to wait for in the file system.

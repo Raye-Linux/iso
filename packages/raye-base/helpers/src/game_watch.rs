@@ -24,6 +24,7 @@
 //! /proc is searched every two seconds, and only while Steam, a Windows
 //! program, an AppImage or Quadra's Flatpak runs. Otherwise the program
 //! sleeps until one of them starts.
+use crate::oom_guard;
 use crate::sys::{self, Target, Waiter};
 use std::collections::BTreeSet;
 use std::ffi::OsString;
@@ -55,6 +56,7 @@ const IDLE_LOOK: Duration = Duration::from_secs(60);
 
 struct Paths {
     proc: PathBuf,
+    cgroups: PathBuf,
     flatpaks: PathBuf,
     runtime: PathBuf,
     conf: PathBuf,
@@ -89,6 +91,7 @@ impl Paths {
         let xrt = PathBuf::from(xrt);
         Paths {
             proc: var("RAYE_GAME_PROC").unwrap_or_else(|| "/proc".into()).into(),
+            cgroups: var("RAYE_GAME_CGROUPS").unwrap_or_else(|| "/sys/fs/cgroup".into()).into(),
             flatpaks: xrt.join(".flatpak"),
             runtime: xrt.join("raye-game-mode"),
             conf: var("RAYE_GAME_CONF")
@@ -230,6 +233,8 @@ struct Watcher {
     instances: BTreeSet<String>,
     /// a process of each running Steam from the Store
     sandboxes: BTreeSet<String>,
+    /// programs with a game in them, left alone when the memory runs out
+    guarded: BTreeSet<PathBuf>,
 }
 
 impl Watcher {
@@ -246,6 +251,7 @@ impl Watcher {
             known: BTreeSet::new(),
             instances: BTreeSet::new(),
             sandboxes: BTreeSet::new(),
+            guarded: BTreeSet::new(),
         }
     }
 
@@ -263,6 +269,23 @@ impl Watcher {
             self.mine = keep;
             self.save();
         }
+    }
+
+    /// A game being played is not what systemd-oomd closes when the memory
+    /// runs out; once its last game ended, a program is like any other.
+    fn guard(&mut self) {
+        let playing: BTreeSet<PathBuf> = self
+            .mine
+            .iter()
+            .filter_map(|e| oom_guard::program(&self.paths.proc, &self.paths.cgroups, &e.pid))
+            .collect();
+        for program in playing.difference(&self.guarded) {
+            oom_guard::leave_alone(program, true);
+        }
+        for program in self.guarded.difference(&playing) {
+            oom_guard::leave_alone(program, false);
+        }
+        self.guarded = playing;
     }
 
     fn gamemode(&self, method: &str, pid: &str) -> Option<String> {
@@ -516,6 +539,7 @@ impl Watcher {
         self.reread();
         self.tidy();
         if !self.choices.as_ref().is_some_and(|c| c.enabled) {
+            self.guard();
             return false;
         }
         let starting = self.store();
@@ -531,6 +555,7 @@ impl Watcher {
         if native {
             self.natives();
         }
+        self.guard();
         starting || steam || windows || native || !self.mine.is_empty()
     }
 

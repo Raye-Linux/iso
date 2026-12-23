@@ -1,0 +1,4 @@
+// Raye: the terminal in which dpkg works is not closed when the memory runs
+// out (/usr/libexec/raye-oom-guard). Never stops apt.
+DPkg::Pre-Invoke { "if [ -x /usr/libexec/raye-oom-guard ]; then /usr/libexec/raye-oom-guard on || true; fi"; };
+DPkg::Post-Invoke { "if [ -x /usr/libexec/raye-oom-guard ]; then /usr/libexec/raye-oom-guard off || true; fi"; };

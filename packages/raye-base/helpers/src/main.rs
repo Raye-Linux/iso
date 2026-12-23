@@ -7,6 +7,7 @@ mod energy_saver;
 mod game_watch;
 mod light_mode;
 mod notices_watch;
+mod oom_guard;
 mod shader_cache;
 mod sys;
 
@@ -32,6 +33,7 @@ fn main() -> ExitCode {
         "raye-care" => care::main(&args[1..]),
         "raye-energy-saver" => energy_saver::main(&args[1..]),
         "raye-game-watch" => game_watch::main(&args[1..]),
+        "raye-oom-guard" => oom_guard::main(&args[1..]),
         "60-raye-shader-cache" => shader_cache::main(),
         "raye-notices-watch" => notices_watch::main(&args[1..]),
         _ => {

@@ -98,6 +98,15 @@ process 103 /x/reaper SteamLaunch AppId=228980 -- redist
 watch
 expect "steam: the common redistributables are not a game" eval '! registered 103'
 gone 101; gone 103
+# when the memory runs out, a game being played is not what gets closed
+steam_group=user.slice/user@1000.service/app.slice/app-steam.scope
+mkdir -p "$work/cgroups/$steam_group"
+process 105 /x/reaper SteamLaunch AppId=570 -- x
+echo "0::/$steam_group" > "$proc/105/cgroup"
+RAYE_GAME_CGROUPS=$work/cgroups watch
+expect "memory: the program of a running game is marked" \
+    python3 -Ic 'import os, sys; sys.exit(os.getxattr(sys.argv[1], "user.oomd_omit") != b"1")' "$work/cgroups/$steam_group"
+gone 105
 rm "$work/steam.pid"
 process 104 /x/reaper SteamLaunch AppId=570 -- x
 watch

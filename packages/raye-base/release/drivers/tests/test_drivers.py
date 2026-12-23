@@ -42,7 +42,8 @@ class PC:
         self.installed.write_text(installed)
         log = f'echo "$(basename "$0") $*" >> {self.log}\n'
         self.stub("getent", "#!/bin/sh\n" + log + "exit 0\n")
-        self.stub("apt-get", "#!/bin/sh\n" + log + "exit 0\n")
+        for name in ("apt-get", "dpkg"):
+            self.stub(name, "#!/bin/sh\n" + log + "exit 0\n")
         self.stub("apt-cache", PKGNAMES + "exit 100\n")
         self.stub("ubuntu-drivers", "#!/bin/sh\n" + log +
                   f'case $1 in devices) cat {tmp}/devices ;; list) cat {tmp}/list ;; esac\n')

@@ -159,6 +159,83 @@ def test_an_rtx_5060_put_in_a_pc_with_a_closed_driver(tmp_path):
     assert pc.driver() == "620-open"
 
 
+CLOSED = "ii  nvidia-driver-580\nii  linux-modules-nvidia-580-raye\n"
+
+
+def done_with(pc, installed="installed nvidia-driver-580\n", cards="0x10de:0x1c03\n0x10de:0x2d05\n"):
+    pc.state.mkdir()
+    (pc.state / "drivers-done").write_text(installed)
+    (pc.state / "drivers-hardware").write_text(cards)
+
+
+def to_a_virtual_machine(pc, slot):
+    (pc.sys / "bus/pci/drivers/vfio-pci").mkdir(parents=True)
+    (pc.sys / "bus/pci/devices" / slot / "driver").symlink_to(pc.sys / "bus/pci/drivers/vfio-pci")
+
+
+def test_a_working_driver_of_an_older_card_is_never_taken_away(tmp_path):
+    # 580 shows the picture of the GTX 1060 (no open driver can), and the
+    # RTX 5060 cannot use it: no driver runs both
+    pc = Shop(tmp_path, "gtx1060-and-rtx5060", (GTX1060, RTX5060), ("580", "620-open"), installed=CLOSED)
+    done_with(pc)
+    assert pc.drivers("--needed", release=RAYE).returncode == 1
+    for args in ((), ("--again",)):
+        assert pc.drivers(*args, release=RAYE).returncode == 0
+        assert pc.apt_installs() == []
+
+
+def test_an_rtx_5060_added_next_to_a_working_card_is_said(tmp_path):
+    pc = Shop(tmp_path, "gtx1060-and-rtx5060", (GTX1060, RTX5060), ("580", "620-open"), installed=CLOSED)
+    done_with(pc, cards="0x10de:0x1c03\n")
+    assert pc.drivers(release=RAYE).returncode == 0
+    assert pc.apt_installs() == [] and pc.problem() == "two"
+    assert pc.drivers("--needed", release=RAYE).returncode == 1
+
+
+def test_a_card_too_old_for_the_closed_driver_does_not_hold_it(tmp_path):
+    pc = Shop(tmp_path, "rtx5060", (RTX5060, GT730), ("620-open",), installed=CLOSED)
+    done_with(pc)
+    assert pc.drivers("--needed", release=RAYE).returncode == 0
+
+
+def test_a_card_given_to_a_virtual_machine_decides_nothing(tmp_path):
+    for name, installed in (("kept", CLOSED), ("new", "")):
+        (tmp_path / name).mkdir()
+        # as recorded: the RTX 5060 is 02:00.0
+        pc = Shop(tmp_path / name, "gtx1060-and-rtx5060", (GTX1060, RTX5060), ("580", "620-open"), installed=installed)
+        to_a_virtual_machine(pc, "0000:02:00.0")
+        pc.drivers(release=RAYE)
+        assert pc.driver() == "580"
+        assert pc.problem() == ("" if installed else "restart")
+
+
+def test_the_only_nvidia_card_given_to_a_virtual_machine(tmp_path):
+    pc = Shop(tmp_path, "rtx5060", (INTEL, RTX5060), ("620-open",))
+    to_a_virtual_machine(pc, "0000:02:00.0")
+    pc.drivers(release=RAYE)
+    assert pc.apt_installs() == [] and pc.problem() == ""
+    assert pc.drivers("--needed", release=RAYE).returncode == 1
+    # given back: it gets its driver
+    (pc.sys / "bus/pci/devices/0000:02:00.0/driver").unlink()
+    assert pc.drivers("--needed", release=RAYE).returncode == 0
+
+
+def test_the_wrong_driver_goes_before_the_panel(tmp_path):
+    pc = Shop(tmp_path, "rtx5060", (RTX5060,), ("620-open",), installed=CLOSED)
+    pc.state.mkdir()
+    (pc.state / "drivers-nvidia-panel").write_text("")
+    pc.drivers(release=RAYE)
+    assert pc.driver() == "620-open"
+
+
+def test_the_old_modules_leave_nothing_behind(tmp_path):
+    # raye-kernel-setup reads their .list files: a module only removed would
+    # come back at the next change of kernel
+    pc = Shop(tmp_path, "rtx5060", (RTX5060,), ("620-open",), installed=CLOSED)
+    pc.drivers(release=RAYE)
+    assert pc.calls("dpkg") == ["dpkg --purge linux-modules-nvidia-580-raye"]
+
+
 @pytest.mark.parametrize("installed", [
     "ii  nvidia-driver-595-open\n",
     # Ubuntu's nvidia-driver-620 is an empty package that brings 620-open
@@ -192,13 +269,41 @@ def test_the_package_lists_come_before_the_question(tmp_path):
     assert pc.driver() == "620-open"
 
 
-def test_lists_that_did_not_come_are_not_an_answer(tmp_path):
-    # apt-get update ends well even when it could fetch nothing
+@pytest.mark.parametrize("update", [0, 100])
+def test_lists_that_did_not_come_are_not_an_answer(tmp_path, update):
+    # apt-get update ends well even when it could fetch nothing. The PC is
+    # online: not told that it is offline, not tried every minute for ever
     pc = Shop(tmp_path, "rtx5060", (RTX5060,), ("620-open",), lists=False)
-    pc.stub("apt-get", "#!/bin/sh\nexit 0\n")
-    assert pc.drivers(release=RAYE).returncode == 75
-    assert pc.problem() == "offline"
+    pc.stub("apt-get", f"#!/bin/sh\nexit {update}\n")
+    assert pc.drivers(release=RAYE).returncode == 1
+    assert pc.problem() == "failed"
     assert not (pc.state / "drivers-done").exists()
+    assert pc.drivers("--needed", release=RAYE).returncode == 0
+
+
+def test_one_broken_source_does_not_keep_the_driver_out(tmp_path):
+    pc = Shop(tmp_path, "rtx5060", (RTX5060,), ("620-open",))
+    log = f'echo "apt-get $*" >> {pc.log}\n'
+    pc.stub("apt-get", "#!/bin/sh\n" + log + 'case "$*" in *update*) exit 100 ;; esac\nexit 0\n')
+    assert pc.drivers(release=RAYE).returncode == 0
+    assert pc.driver() == "620-open"
+
+
+def test_a_raye_kernel_without_raye_s_lists_is_not_offline(tmp_path):
+    pc = Shop(tmp_path, "rtx5060", (RTX5060,), ("620-open",))
+    pc.stub("apt-cache", '#!/bin/sh\n[ "$1 $2" = "pkgnames nvidia-driver-" ] && echo nvidia-driver-580\nexit 0\n')
+    assert pc.drivers(release=RAYE).returncode == 1
+    assert pc.problem() == "failed"
+
+
+@pytest.mark.parametrize("update", [0, 100])
+def test_the_panel_alone_does_not_loop_on_a_broken_source(tmp_path, update):
+    pc = Shop(tmp_path, "gtx1060", (GTX1060,), installed="ii  nvidia-driver-580\n")
+    pc.state.mkdir()
+    (pc.state / "drivers-nvidia-panel").write_text("")
+    pc.stub("apt-get", f'#!/bin/sh\ncase "$*" in *update*) exit {update} ;; esac\nexit 0\n')
+    assert pc.drivers(release=RAYE).returncode == 0
+    assert not (pc.state / "drivers-nvidia-panel").exists()
 
 
 def test_a_pc_that_wrote_down_nothing_without_lists_looks_once_more(tmp_path):
@@ -226,6 +331,43 @@ def test_a_card_nvidia_no_longer_supports_is_said_once(tmp_path):
     pc.drivers(release=RAYE)
     assert pc.problem() == "old"
     assert pc.drivers("--needed", release=RAYE).returncode == 1
+
+
+def test_a_look_that_fails_is_not_the_end_of_support(tmp_path):
+    pc = Shop(tmp_path, "rtx3090", (RTX3090,), ("620-open",))
+    pc.stub("ubuntu-drivers", "#!/bin/sh\nexit 1\n")
+    assert pc.drivers(release=RAYE).returncode == 1
+    assert pc.problem() == "failed"
+    assert not (pc.state / "drivers-done").exists()
+    assert pc.drivers("--needed", release=RAYE).returncode == 0
+
+
+@pytest.mark.parametrize("release", [RAYE, UBUNTU])
+@pytest.mark.parametrize("card", [RTX3090, GTX1060, RTX5060])
+def test_a_card_the_lists_do_not_know_is_looked_at_again(tmp_path, card, release):
+    # Maxwell and later: NVIDIA still makes a driver for them
+    pc = Shop(tmp_path, "gt730", (card,), ("580", "620-open"))
+    assert pc.drivers(release=release).returncode == 0
+    assert pc.problem() == "missing"
+    assert not (pc.state / "drivers-done").exists()
+    assert pc.drivers("--needed", release=release).returncode == 0
+
+
+@pytest.mark.parametrize("card, old", [
+    ("0fc6", True), ("12ba", True),    # Kepler
+    ("1340", False),                   # the first Maxwell, in the 580 driver
+])
+def test_which_cards_nvidia_dropped(tmp_path, card, old):
+    pc = Shop(tmp_path, "gt730", (("0x10de", "0x" + card),), ("580",))
+    pc.drivers(release=RAYE)
+    assert pc.problem() == ("old" if old else "missing")
+
+
+def test_a_list_without_a_recommended_driver_is_enough(tmp_path):
+    pc = Shop(tmp_path, "gtx1060", (GTX1060,), ("580",))
+    (tmp_path / "devices").write_text(pc.recorded.replace(" recommended", ""))
+    pc.drivers(release=RAYE)
+    assert pc.driver() == "580"
 
 
 def test_an_install_that_fails_is_said(tmp_path):

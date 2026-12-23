@@ -127,6 +127,7 @@ R2_ONLY_POOLS = ("raye-wine",)        # Raye WinLayer: its big packages stay on 
 R2_ONLY_MIN = 10 * 1000 * 1000        # from this size, for the folders above and for every source file
 R2_ONLY_FILES = ("linux-image-", "linux-headers-", "linux-modules-")   # with R2_ONLY_MARK in the name:
 R2_ONLY_MARK = "v3-raye_"                                              # the x86-64-v3 kernel and its modules
+R2_ONLY_NVIDIA = "linux-modules-nvidia-"   # about 95 MB more with each kernel
 SECRET_MARKERS = (b"PRIVATE KEY BLOCK-----", b"PRIVATE KEY-----",
                   b"OPENSSH PRIVATE KEY", b"R2_SECRET_ACCESS_KEY")
 SECRET_PARTS = {"private-keys-v1.d", "openpgp-revocs.d", "pubring.kbx", "trustdb.gpg",
@@ -191,14 +192,15 @@ def r2_only(tree):
 def stays_on_r2(rel, size):
     """True for a pool file the GitHub Pages copy leaves out: 100 MB or more,
     one of Raye WinLayer's big packages (R2_ONLY_POOLS, R2_ONLY_MIN), a big
-    package of the x86-64-v3 kernel (R2_ONLY_FILES, R2_ONLY_MARK), or a big
-    source file (anything in the pool that is not a .deb)."""
+    package of the x86-64-v3 kernel (R2_ONLY_FILES, R2_ONLY_MARK), a kernel's
+    NVIDIA modules (R2_ONLY_NVIDIA), or a big source file (anything in the
+    pool that is not a .deb)."""
     parts = rel.split("/")
     if parts[0] != "pool":
         return False
     v3_kernel = parts[-1].startswith(R2_ONLY_FILES) and R2_ONLY_MARK in parts[-1]
     return size >= GITHUB_FILE_LIMIT or (size >= R2_ONLY_MIN and (
-        v3_kernel or not parts[-1].endswith(".deb") or (len(parts) > 3 and parts[3] in R2_ONLY_POOLS)))
+        v3_kernel or parts[-1].startswith(R2_ONLY_NVIDIA) or not parts[-1].endswith(".deb") or (len(parts) > 3 and parts[3] in R2_ONLY_POOLS)))
 
 
 def moved_page(rels, base):

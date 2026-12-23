@@ -34,7 +34,7 @@ Description: Raye Linux release files
 
 Package: raye-system
 Architecture: amd64
-Depends: raye-release,
+Depends: raye-release, raye-archive-keyring (>= ${source:Version}),
          linux-generic-hwe-26.04 | raye-kernel-image,
          linux-firmware, raye-firmware, firmware-sof-signed, alsa-ucm-conf,
          intel-microcode, amd64-microcode,

@@ -6,6 +6,7 @@ raye-base (1.1.0~dev7) resolute; urgency=medium
     online.
   * When an NVIDIA card has no driver of its own, a message says why, with one
     button and a code.
+  * NVIDIA's modules come along when a PC moves to a newer Raye kernel.
   * One broken package source no longer keeps a device driver out.
   * Raye can check the PC on request, for "Check my PC" in Settings.
   * An update that hangs is freed by ending the one program it waits for.

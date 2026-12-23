@@ -127,6 +127,9 @@ raye-system  release/tuning/60-raye-ntsync.rules   usr/lib/udev/rules.d/60-raye-
 raye-system  release/tuning/60-raye-iosched.rules  usr/lib/udev/rules.d/60-raye-iosched.rules
 raye-system  release/tuning/60-raye-usb-writeback.rules  usr/lib/udev/rules.d/60-raye-usb-writeback.rules
 raye-system  release/tuning/70-raye-serial.rules        usr/lib/udev/rules.d/70-raye-serial.rules
+raye-system  release/sound/91-raye-microphone.rules    usr/lib/udev/rules.d/91-raye-microphone.rules
+raye-system  release/sound/raye-low-gain-mic.conf       usr/share/alsa-card-profile/mixer/profile-sets/raye-low-gain-mic.conf
+raye-system  release/sound/raye-input-internal-mic-low-gain.conf  usr/share/alsa-card-profile/mixer/paths/raye-input-internal-mic-low-gain.conf
 raye-system  release/tuning/60-raye-powerdevil.conf  usr/lib/environment.d/60-raye-powerdevil.conf
 raye-system  release/tuning/raye-mglru.conf        usr/lib/tmpfiles.d/raye-mglru.conf
 raye-system  release/tuning/00-raye-hda-power.conf  usr/lib/modprobe.d/00-raye-hda-power.conf

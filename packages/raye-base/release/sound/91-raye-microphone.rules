@@ -1,0 +1,5 @@
+# HP Stream 14: at full gain (+66 dB) the built-in microphone records only
+# noise. raye-low-gain-mic.conf stops it at +24 dB, still loud and clean.
+# The sound chip can be the second card when a USB one was there first.
+ACTION=="change", SUBSYSTEM=="sound", KERNEL=="card*", ATTR{hwC0D0/subsystem_id}=="0x103c82bd", ENV{ACP_PROFILE_SET}="raye-low-gain-mic.conf"
+ACTION=="change", SUBSYSTEM=="sound", KERNEL=="card*", ATTR{hwC1D0/subsystem_id}=="0x103c82bd", ENV{ACP_PROFILE_SET}="raye-low-gain-mic.conf"

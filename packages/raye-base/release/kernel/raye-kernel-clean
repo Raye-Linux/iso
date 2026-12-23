@@ -1,48 +1,60 @@
 #!/usr/bin/python3 -I
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Removes the old kernels of this computer, with their headers, modules,
-driver modules and files in /boot.
+driver modules and files in /boot. At most two stay.
 
   raye-kernel-clean run               notes that the running kernel reached
-                                      the desktop, then cleans (a few minutes
-                                      after each start)
+                                      the desktop, then cleans (soon after
+                                      each start and each new kernel)
   raye-kernel-clean --before-install  only cleans, to make room in /boot
+  raye-kernel-clean --after-install   only cleans, once an update went in
+  raye-kernel-clean show              says which kernels stay and why
 
-These stay: the running kernel, the last other one that reached the desktop
-here, the newest one, what an installed package follows, the start menu's
-choice, the newest of Ubuntu's, and every kernel a person installed or holds.
-Nothing goes unless two that reached the desktop stay. Only Raye's and
-Ubuntu's own kernels are looked at. In doubt, nothing goes.
+The two: the running kernel, and one to start in its place. That one is the
+kernel the next start is for, when a newer one was just installed; otherwise
+the last other one that reached the desktop here. A kernel a person holds
+with apt stays on top of them, and nothing else does.
+
+While the running kernel has not reached the desktop yet, the last one that
+did stays too: the only kernel known to start here never goes. Only Raye's
+and Ubuntu's own kernels are looked at. In doubt, nothing goes.
 
 unattended-upgrades cannot do it: it does not know Raye's kernel names, and
 Raye keeps it away from kernels altogether.
 """
+import contextlib
 import fcntl
 import functools
 import glob
-import gzip
 import os
 import re
 import shutil
 import signal
+import struct
 import subprocess
 import sys
+import time
 
 ROOT = ""
 STATE = "/var/lib/raye-kernel"
 STARTED = STATE + "/started"        # the newest good start first
-CHOSEN = STATE + "/chosen"          # kernels a person installed
+PRUNE = STATE + "/prune-tpm"        # kernels went, the TPM still knows them
+READY = STATE + "/ready"            # Raye's kernel is in, its key is not yet
+FAILED = STATE + "/failed"          # Raye's kernel did not start here
 STARTED_MAX = 8
-PROVEN = 2                          # that many good starts stay
-USAGE = "usage: raye-kernel-clean run | --before-install (both remove old kernels)"
+MODES = ("run", "--before-install", "--after-install", "show")
+USAGE = "usage: raye-kernel-clean run | --before-install | --after-install (all three remove old kernels) | show"
 LATER = 75                          # raye-kernel-clean.service tries again soon
 BUSY = (STATE + "/trial", STATE + "/pending", STATE + "/preinstalling")
+MARK_MAX = 7 * 86400                # an older mark was left by something cut short
+LOCK_WAIT = 10 * 60
+TPM = "/usr/libexec/raye-tpm"
 GAME = "/run/raye/game-active"
 GAMES = "/run/user/*/raye-game-mode/active"
 KERNEL = re.compile(r"^linux-image-(\d[\w.+~]*(?:-[\w.+~]+)*-raye|\d+\.\d+\.\d+-\d+-generic)$")
 BOOT_FILES = ("vmlinuz", "initrd.img", "config", "System.map")
-# the ways Raye itself names a kernel to apt, also when a person started it
-RAYE_COMMAND = re.compile(r"/usr/share/raye/kernel/debs/|apt-get .*upgrade\b.* linux-image-")
+# Ubuntu's and Raye's packages that only follow the newest kernel
+META = re.compile(r"^(?:linux-|raye-kernel-)(?!.*-\d+\.\d+\.\d)")
 
 
 def run(cmd, timeout=300):
@@ -98,43 +110,6 @@ def newest_first(rels):
     return sorted(rels, key=functools.cmp_to_key(lambda a, b: -1 if newer(a, b) else 1 if newer(b, a) else 0))
 
 
-def logs(pattern):
-    """The text of each log; None when one cannot be read."""
-    texts = []
-    for name in glob.glob(path(pattern)):
-        try:
-            with (gzip.open if name.endswith(".gz") else open)(name, "rt", encoding="utf-8", errors="replace") as f:
-                texts.append(f.read())
-        except (OSError, EOFError, ValueError):
-            return None
-    return texts
-
-
-def installed_by_hand():
-    """The kernels a person installed by name, with apt, a program or dpkg;
-    None when the logs cannot be read."""
-    history, dpkg = logs("/var/log/apt/history.log*"), logs("/var/log/dpkg.log*")
-    if history is None or dpkg is None:
-        return None
-    person, known = set(), set()
-    for block in re.split(r"\n\s*\n", "\n\n".join(history)):
-        command = re.search(r"^Commandline: (.*)$", block, re.M)
-        asked = not (command and RAYE_COMMAND.search(command.group(1)))
-        for line in re.findall(r"^Install: (.*)$", block, re.M):
-            for item in re.split(r"\),\s*", line):
-                m = KERNEL.match(item.split(" ", 1)[0].split(":", 1)[0])
-                if not m:
-                    continue
-                known.add(m.group(1))
-                if asked and "automatic" not in item:
-                    person.add(m.group(1))
-    for name in re.findall(r"^\S+ \S+ install (linux-image-[^\s:]+)", "\n".join(dpkg), re.M):
-        m = KERNEL.match(name)
-        if m and m.group(1) not in known:
-            person.add(m.group(1))
-    return person
-
-
 def belongs(name, rel, others):
     """Is this one of kernel `rel`'s packages? Ubuntu's headers also come
     without the flavour, shared by its kernels of that number."""
@@ -145,40 +120,134 @@ def belongs(name, rel, others):
         not any(o.startswith(number + "-") for o in others if o != rel)
 
 
-def proven(installed, running):
-    """The kernels that reached the desktop here, the running one first."""
+def same_age(rel):
+    """The release without the v3 mark: both builds are the same kernel."""
+    return rel.replace("v3-raye", "-raye")
+
+
+def is_newer(a, b):
+    """Would an update from b bring a?"""
+    if same_age(a) == same_age(b):
+        return a.endswith("v3-raye") and a != b
+    return newer(same_age(a), same_age(b))
+
+
+def names_kernel(text, rel):
+    return re.search(r"(^|[^\w.])%s($|[^\w.])" % re.escape(rel), text) is not None
+
+
+def menu_entry(which):
+    m = re.search(r"^%s_entry=(.*)$" % which, run(["grub-editenv", "list"])[1], re.M)
+    return m.group(1) if m else ""
+
+
+def followers(rel, found):
+    """The packages that follow this kernel, and those that follow them."""
+    names = {n for n in found if belongs(n, rel, ())}
+    metas = {n for n, (state, _) in found.items() if state[1:2] == "i" and META.match(n)}
+    got = set()
+    while True:
+        more = {m for m in metas - got
+                if (names | got) & set(re.findall(r"(?:^|[,|])\s*([^\s,|(:]+)", found[m][1]))}
+        if not more:
+            return got
+        got |= more
+
+
+def held(installed, found):
+    """{kernel: the packages of it a person holds with apt}"""
+    out = {}
+    for rel in installed:
+        mine = {n for n in found if belongs(n, rel, installed)} | followers(rel, found)
+        if hold := sorted(n for n in mine if found[n][0][:1] == "h"):
+            out[rel] = hold
+    return out
+
+
+def started_once(others):
+    """The kernel the journal last saw start, reaching the desktop or not."""
+    out = run(["journalctl", "-q", "-r", "-n", "50", "-o", "cat", "--grep", "^Linux version ", "_TRANSPORT=kernel"])[1]
+    return next((r for r in re.findall(r"^Linux version (\S+)", out, re.M) if r in others), None)
+
+
+def way_back(installed, running, good, found):
+    """The one kernel that stays next to the running one, None without any."""
+    others = [r for r in installed if r != running]
+    if not running.endswith("-raye") and any(os.path.exists(path(x)) for x in (READY, FAILED)):
+        # Raye's kernel does not start here, or not before its key is in
+        others = [r for r in others if not r.endswith("-raye")] or others
+    if not others:
+        return None
+    raye = any("raye" in m for m in followers(running, found))
+    coming = [r for r in others if names_kernel(menu_entry("next"), r)] or \
+        [r for r in others if is_newer(r, running) and (r.endswith("-raye") or not running.endswith("-raye"))] or \
+        [r for r in others if not raye and any("raye" in m for m in followers(r, found))]
+    if coming:
+        return coming[0]
+    return next((r for r in good if r in others), None) or started_once(others) or \
+        next((r for r in others if not r.endswith("-raye")), others[0])
+
+
+def kept(installed, running, found):
+    """{kernel: why it stays}"""
     good = [r for r in read_list(STARTED) if r in installed]
-    return sorted(good, key=lambda r: r != running)
-
-
-def kept(installed, running, chosen, found):
-    """The kernels that stay."""
-    raye = [r for r in installed if r.endswith("-raye")]
-    ubuntu = [r for r in installed if r not in raye]
-    keep = {running, *chosen, *raye[:1], *ubuntu[:1]}
-    keep.update(proven(installed, running)[:PROVEN])
-    # what linux-raye and the like follow: removing it would remove them
-    for name, (state, depends) in found.items():
-        if state[1:2] == "i" and not re.search(r"-\d+\.\d+", name):
-            keep.update(r for r in installed if re.search(r"(^|[\s,|])linux-image-%s($|[\s,|(])" % re.escape(r), depends))
-    keep.update(r for r in installed for n, (state, _) in found.items()
-                if state[:1] == "h" and n.endswith("-" + r))
-    menu = "".join(re.findall(r"^(?:saved|prev_saved|next)_entry=.*$", run(["grub-editenv", "list"])[1], re.M))
-    try:
-        with open(path("/etc/default/grub"), encoding="utf-8", errors="replace") as f:
-            menu += "".join(re.findall(r"^GRUB_DEFAULT=.*$", f.read(), re.M))
-    except OSError:
-        pass
-    keep.update(r for r in installed if re.search(r"(^|[^\w.])%s($|[^\w.])" % re.escape(r), menu))
+    keep = {running: "in use"}
+    if other := way_back(installed, running, good, found):
+        keep[other] = "to start in its place"
+    if running not in good:
+        for rel in good[:1]:
+            keep.setdefault(rel, "the last one that reached the desktop")
+    for rel in held(installed, found):
+        keep.setdefault(rel, "held with apt")
     return keep
 
 
-def only_takes(names, rel, others):
-    """True when removing them removes nothing but this kernel's packages."""
+def only_takes(names, rels, installed):
+    """True when removing them removes nothing but these kernels' packages."""
     rc, out = run(["apt-get", "-s", "purge", *names])
-    gone = re.findall(r"^(?:Purg|Remv) (\S+)", out, re.M)
+    gone = [n.split(":")[0] for n in re.findall(r"^(?:Purg|Remv) (\S+)", out, re.M)]
     return rc == 0 and bool(gone) and not re.search(r"^Inst ", out, re.M) and \
-        all(n in names or (n.startswith("linux-") and belongs(n.split(":")[0], rel, others)) for n in gone)
+        all(n in names or (n.startswith("linux-") and any(belongs(n, r, installed) for r in rels)) for n in gone)
+
+
+def follows_raye(rels, found):
+    return any("raye" in m for r in rels for m in followers(r, found))
+
+
+def leaving(rels, keep, found):
+    """({kernel: its packages} that go, {kernel: why it cannot go})"""
+    old, stuck = {}, {}
+    for rel in rels:
+        if rel in keep:
+            continue
+        metas = followers(rel, found)
+        if any("raye" in m for m in metas) and any(r.endswith("-raye") for r in keep) and not follows_raye(keep, found):
+            stuck[rel] = "new Raye kernels come with it"
+            continue
+        names = sorted({n for n in found if n.startswith("linux-") and belongs(n, rel, rels)} | metas)
+        if only_takes([n for ns in old.values() for n in ns] + names, [*old, rel], rels):
+            old[rel] = names
+        else:
+            stuck[rel] = "other programs need it"
+    return old, stuck
+
+
+def point_menu(old, running):
+    """The start menu's saved choice: a kernel that goes leaves its place to
+    the running one, before it goes."""
+    saved = menu_entry("saved")
+    gone = next((r for r in old if names_kernel(saved, r)), None)
+    if not gone:
+        return True
+    new = saved.replace(gone, running)
+    try:
+        with open(path("/boot/grub/grub.cfg"), encoding="utf-8", errors="replace") as f:
+            there = new.split(">")[-1] in f.read()
+    except OSError:
+        there = False
+    # flock on the folder, as raye-kernel-setup: other writers at start-up
+    return there and run(["flock", "-w", "30", path("/boot/grub"), "grub-set-default", new])[0] == 0 and \
+        menu_entry("saved") == new
 
 
 def remove_files(rel):
@@ -193,60 +262,102 @@ def remove_files(rel):
 
 
 def half_done(found):
-    """An install under way or cut short: a kernel may be missing its files."""
-    return [n for n, (s, _) in found.items() if s[1:2] not in ("i", "c") or len(s) > 2]
+    """An install under way or cut short: a kernel may be missing its files.
+    A removal cut short is not one: the next cleaning ends it."""
+    return [n for n, (s, _) in found.items() if (s[1:2] not in ("i", "c") and s[:1] not in ("p", "r")) or len(s) > 2]
 
 
 def locked():
-    """Another program is installing or removing packages."""
+    """Another program is installing or removing packages. Asked without
+    taking the lock: taken for a moment, it would make that program fail."""
     try:
-        with open(path("/var/lib/dpkg/lock-frontend"), "r+") as f:
-            fcntl.lockf(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        with open(path("/var/lib/dpkg/lock-frontend"), "r+b") as f:
+            ask = struct.pack("hhqqi", fcntl.F_WRLCK, os.SEEK_SET, 0, 0, 0)
+            return struct.unpack("hhqqi", fcntl.fcntl(f, fcntl.F_GETLK, ask))[0] != fcntl.F_UNLCK
     except FileNotFoundError:
         return False
     except OSError:
         return True
-    return False
 
 
-def clean(running):
+def wait_for_others():
+    """The kernel hook starts this while apt still works."""
+    end = time.monotonic() + LOCK_WAIT
+    while locked():
+        if time.monotonic() >= end:
+            return False
+        time.sleep(5)
+    return True
+
+
+def look(running):
+    """(packages, {kernel: state}, installed ones the newest first), or None
+    and why nothing may go."""
     found = packages()
     half = half_done(found)
     if half:
-        print("raye-kernel-clean: %s: not wholly installed, nothing goes" % ", ".join(sorted(half)))
-        return 0
+        return None, "%s: not wholly installed" % ", ".join(sorted(half))
     rels = {m.group(1): s for n, (s, _) in found.items() if (m := KERNEL.match(n))}
     if rels.get(running, "")[1:2] != "i":
-        print("raye-kernel-clean: the running kernel is not one of the packages, nothing goes")
+        return None, "the running kernel is not one of the packages"
+    return (found, rels, newest_first([r for r, s in rels.items() if s[1:2] == "i"])), ""
+
+
+def hold_words(held_ones):
+    return ["You asked apt to hold %s, so it stays on top of the two Raye keeps. "
+            "To let it go: sudo apt-mark unhold %s" % (rel, " ".join(names)) for rel, names in held_ones.items()]
+
+
+def show(running):
+    seen, why = look(running)
+    if not seen or busy():
+        print("No kernel is removed for now: %s." % (why or "a new one has its first start next"))
         return 0
-    person = installed_by_hand()
-    if person is None:
-        print("raye-kernel-clean: apt's history cannot be read, nothing goes")
+    found, rels, installed = seen
+    keep = kept(installed, running, found)
+    old, stuck = leaving(rels, keep, found)
+    for rel in installed:
+        print("%s: %s" % (rel, keep.get(rel) or stuck.get(rel) or "goes at the next cleaning"))
+    for line in hold_words({r: n for r, n in held(installed, found).items() if keep[r] == "held with apt"}):
+        print(line)
+    return 0
+
+
+def clean(running):
+    seen, why = look(running)
+    if not seen:
+        print("raye-kernel-clean: %s, nothing goes" % why)
         return 0
-    installed = newest_first([r for r, s in rels.items() if s[1:2] == "i"])
-    chosen = [r for r in sorted(person | set(read_list(CHOSEN))) if r in installed]
-    write_list(CHOSEN, chosen)
-    if chosen:
-        run(["apt-mark", "manual", *("linux-image-" + r for r in chosen)])
-    if len(proven(installed, running)) < PROVEN:
-        print("raye-kernel-clean: fewer than two kernels reached the desktop here so far, nothing goes")
+    found, rels, installed = seen
+    if not any(r in installed for r in read_list(STARTED)):
+        print("raye-kernel-clean: no kernel reached the desktop here so far, nothing goes")
         return 0
-    keep = kept(installed, running, chosen, found)
-    old = {}
-    for rel in rels:
-        if rel in keep:
-            continue
-        names = sorted(n for n in found if n.startswith("linux-") and belongs(n, rel, rels))
-        if only_takes(names, rel, rels):
-            old[rel] = names
-        else:
-            print("raye-kernel-clean: %s stays, other programs need it" % rel)
+    keep = kept(installed, running, found)
+    missing = [r for r in keep for f in BOOT_FILES[:2] if not os.path.exists(path("/boot/%s-%s" % (f, r)))]
+    if missing:
+        print("raye-kernel-clean: %s cannot start, files are missing in /boot, nothing goes" % missing[0])
+        return 0
+    old, stuck = leaving(rels, keep, found)
+    for rel, why in stuck.items():
+        print("raye-kernel-clean: %s stays, %s" % (rel, why))
     if not old:
         return 0
     if packages() != found or locked():
         return LATER
-    print("raye-kernel-clean: removing %s; %s stay" % (", ".join(sorted(old)), ", ".join(sorted(keep & set(installed)))))
+    if not point_menu(old, running):
+        print("raye-kernel-clean: the start menu did not keep its choice, nothing goes", file=sys.stderr)
+        return 1
+    print("raye-kernel-clean: removing %s; %s stay" % (", ".join(sorted(old)), ", ".join(sorted(keep))))
+    for line in hold_words({r: n for r, n in held(installed, found).items() if keep[r] == "held with apt"}):
+        print("raye-kernel-clean: " + line)
     sys.stdout.flush()
+    # apt's own autoremove leaves the ones that stay
+    run(["apt-mark", "manual", *("linux-image-" + r for r in sorted(keep))])
+    write_list(PRUNE, ["1"])
+    if not any(r.endswith("-raye") for r in keep):
+        # raye-kernel-setup installs Raye's kernel again when it is asked for
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(path(READY))
     # a shutdown waits for the removal; apt inherits this
     signal.signal(signal.SIGTERM, signal.SIG_IGN)
     rc, _ = run(["apt-get", "-y", "-q", "-o", "DPkg::Lock::Timeout=0", "purge",
@@ -263,21 +374,44 @@ def clean(running):
     return 0
 
 
+def busy():
+    """A kernel is about to have its first start."""
+    for name in BUSY:
+        with contextlib.suppress(OSError):
+            if time.time() - os.path.getmtime(path(name)) < MARK_MAX:
+                return True
+    return False
+
+
+def prune_tpm():
+    """The TPM forgets the kernels that went. Not during an update: it is
+    suspended then, and opens the next start without looking at the kernel."""
+    if os.path.exists(path(PRUNE)):
+        run([TPM, "prune"])
+        os.unlink(path(PRUNE))
+
+
 def main(argv):
-    if argv not in (["run"], ["--before-install"]):
+    if len(argv) != 1 or argv[0] not in MODES:
         print(USAGE, file=sys.stderr)
         return 2
-    if any(os.path.exists(path(x)) for x in BUSY):
-        return 0                    # a kernel is about to have its first start
     running = run(["uname", "-r"])[1].strip()
-    if argv == ["run"]:
-        people = [d for d in glob.glob(path("/run/user/*")) if int(os.path.basename(d)) >= 1000]
-        if not people:
-            return LATER
-        write_list(STARTED, [running, *(r for r in read_list(STARTED) if r != running)][:STARTED_MAX])
-        if os.path.exists(path(GAME)) or glob.glob(path(GAMES)):
-            return LATER
-    return clean(running)
+    if argv == ["show"]:
+        return show(running)
+    if busy():
+        return 0
+    if argv != ["run"]:
+        return clean(running)
+    people = [d for d in glob.glob(path("/run/user/*")) if int(os.path.basename(d)) >= 1000]
+    if not people:
+        return LATER
+    write_list(STARTED, [running, *(r for r in read_list(STARTED) if r != running)][:STARTED_MAX])
+    if os.path.exists(path(GAME)) or glob.glob(path(GAMES)) or not wait_for_others():
+        return LATER
+    rc = clean(running)
+    if rc == 0:
+        prune_tpm()
+    return rc
 
 
 if __name__ == "__main__":

@@ -1,0 +1,7 @@
+#!/bin/sh
+# Raye: a kernel was just installed, by apt or any other program: the older
+# ones go once that program is done. The install at start-up asks for it
+# itself. Never stops the install of a kernel.
+[ -d /run/systemd/system ] && [ ! -L /system-update ] &&
+    systemctl --no-block start raye-kernel-clean.service >/dev/null 2>&1
+exit 0

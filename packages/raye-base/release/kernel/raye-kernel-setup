@@ -41,8 +41,8 @@
 #                               boot is the next one. Raye Update and the
 #                               installer ask it before running enroll
 #
-# Ubuntu's newest kernel always stays as the way back; raye-kernel-clean
-# removes its older versions and old Raye kernels. On a PC with NVIDIA's
+# Ubuntu's kernel stays as the way back until Raye's has started well;
+# raye-kernel-clean then keeps two kernels at most, Ubuntu's or not. On a PC with NVIDIA's
 # driver the switch happens only when the Raye kernel's own NVIDIA modules
 # for that driver exist; otherwise nothing changes and the status says
 # nvidia.

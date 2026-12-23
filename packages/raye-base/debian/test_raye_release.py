@@ -963,3 +963,45 @@ def test_desktop_brings_the_community_app_the_taskbar_pins():
     para = [p for p in control_paragraphs(text) if "Package: raye-desktop" in p][0]
     assert "raye-community" in depends_of(para)
     assert "raye-community" not in depends_of(para, "Suggests")
+
+
+def test_a_stock_autostart_file_moves_out_of_the_folder_kde_starts(tmp_path):
+    kde, app = "/etc/xdg/autostart/x.desktop", "/usr/share/applications/y.desktop"
+    aside = "/etc/raye/autostart-aside/x.desktop"
+    (tmp_path / "var/lib/dpkg").mkdir(parents=True)
+    (tmp_path / "bin").mkdir()
+    fake(tmp_path / "bin", "flatpak")
+    env = {**os.environ, "DPKG_ROOT": str(tmp_path), "DPKG_ADMINDIR": str(tmp_path / "var/lib/dpkg"),
+           "PATH": f"{tmp_path}/bin:{os.environ['PATH']}", "LOG": str(tmp_path / "log")}
+
+    def script(name, *args):
+        text = (HERE / f"raye-desktop.{name}").read_text().replace("#RAYE_DIVERT#", f"{kde} {app}")
+        subprocess.run(["sh", "-c", text, name, *args], env=env, check=True)
+
+    def names():
+        out = subprocess.run(["dpkg-divert", "--list"], env=env, capture_output=True, text=True, check=True).stdout
+        return {line.split()[2]: line.split()[4] for line in out.splitlines()}
+
+    def read(path):
+        return (tmp_path / path[1:]).read_text() if (tmp_path / path[1:]).exists() else None
+
+    for path in (kde, app):
+        (tmp_path / path[1:]).parent.mkdir(parents=True)
+        (tmp_path / path[1:]).write_text("stock")
+    script("preinst", "install")
+    assert names() == {kde: aside, app: app + ".ubuntu"}
+    assert (read(kde), read(aside), read(app + ".ubuntu")) == (None, "stock", "stock")
+    # back to an older raye-desktop, its own file in place, then new again
+    (tmp_path / kde[1:]).write_text("ours")
+    script("prerm", "upgrade", "1.1.0~dev4")
+    assert names()[kde] == kde + ".ubuntu"
+    assert (read(kde), read(aside), read(kde + ".ubuntu")) == ("ours", None, "stock")
+    for _ in range(2):
+        script("preinst", "upgrade", "1.1.0~dev4")
+        assert names() == {kde: aside, app: app + ".ubuntu"}
+        assert (read(kde), read(aside), read(kde + ".ubuntu")) == ("ours", "stock", None)
+    script("prerm", "upgrade", "1.1.0")
+    assert names()[kde] == aside
+    (tmp_path / kde[1:]).unlink()
+    script("postrm", "remove")
+    assert names() == {} and (read(kde), read(app)) == ("stock", "stock")

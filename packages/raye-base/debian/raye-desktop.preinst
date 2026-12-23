@@ -2,18 +2,32 @@
 # Files of other packages that raye-desktop puts its own in place of (the
 # Windows set of user folders, once it ships): the stock file moves aside
 # to <file>.ubuntu, so updates of its package keep landing next to ours.
+# KDE also starts *.desktop.ubuntu in its autostart folder: from there the
+# stock file goes to $ASIDE instead.
 #
 # The list is filled in at build time with what the build really shipped
 # (debian/raye-release-paths, "divert").
 set -e
 
 DIVERT="#RAYE_DIVERT#"
+ASIDE=/etc/raye/autostart-aside
 
 case "$1" in
     install|upgrade)
         for f in $DIVERT; do
+            to=$f.ubuntu
+            case $f in
+                /etc/xdg/autostart/*)
+                    to=$ASIDE/${f##*/}
+                    mkdir -p "$DPKG_ROOT$ASIDE"
+                    if [ "$(dpkg-divert --truename "$f")" = "$f.ubuntu" ]; then
+                        dpkg-divert --package raye-desktop --remove --no-rename --divert "$f.ubuntu" "$f"
+                        [ ! -e "$DPKG_ROOT$f.ubuntu" ] || mv "$DPKG_ROOT$f.ubuntu" "$DPKG_ROOT$to"
+                        dpkg-divert --package raye-desktop --add --no-rename --divert "$to" "$f"
+                    fi ;;
+            esac
             dpkg-divert --package raye-desktop --add --rename \
-                --divert "$f.ubuntu" "$f"
+                --divert "$to" "$f"
         done
         ;;
 esac

@@ -705,6 +705,9 @@ suite("iso/scx", "iso/packages/raye-scx",
       ["python3", "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests"],
       "tests/test_fetch_scx.py docstring: run by the package build (pytest)",
       count="pytest", timeout=600)
+suite("iso/speed-test", "iso/packages/raye-speed-test",
+      ["python3", "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests"],
+      "debian/rules: run by the package build (pytest)", count="pytest", timeout=600)
 suite("iso/firmware", "iso/packages/raye-firmware",
       ["python3", "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests"],
       "tests/test_raye_firmware.py docstring (pytest)", count="pytest", timeout=600)

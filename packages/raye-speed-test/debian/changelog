@@ -1,0 +1,6 @@
+raye-speed-test (1.0) resolute; urgency=medium
+
+  * First version: one command measures small workloads and program starts,
+    and leaves one file without personal data on the desktop.
+
+ -- techoraye <techoraye@users.noreply.github.com>  Wed, 23 Dec 2026 10:30:00 +0000

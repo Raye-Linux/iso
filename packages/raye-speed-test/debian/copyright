@@ -1,0 +1,9 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: raye-speed-test
+
+Files: *
+Copyright: 2026 Techoraye
+License: GPL-3+
+ On Debian systems the full text is in /usr/share/common-licenses/GPL-3.
+Comment: raye-speed-core contains libzstd (BSD-3-Clause or GPL-2, Meta
+ Platforms) and liblzma (0BSD, the Tukaani project), linked statically.

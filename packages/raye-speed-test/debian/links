@@ -1,0 +1,2 @@
+usr/lib/raye-speed-test/profile_diff.sh usr/bin/raye-speed-test
+usr/lib/raye-speed-test/run_ab.sh usr/bin/raye-speed-ab

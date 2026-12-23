@@ -1,0 +1,16 @@
+#!/usr/bin/make -f
+export PYTHONDONTWRITEBYTECODE = 1
+
+%:
+	dh $@
+
+override_dh_auto_build:
+	$(CC) -std=gnu17 -O2 -Wall -Wextra $(shell dpkg-buildflags --get LDFLAGS) -static -o raye-speed-core core.c -lzstd -llzma -lpthread
+
+override_dh_auto_test:
+ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
+	python3 -m pytest -q -p no:cacheprovider tests
+endif
+
+override_dh_auto_clean:
+	rm -f raye-speed-core

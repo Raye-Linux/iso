@@ -1,0 +1,18 @@
+Source: raye-speed-test
+Section: utils
+Priority: optional
+Maintainer: techoraye <techoraye@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13), libzstd-dev, liblzma-dev, python3, python3-pytest
+Standards-Version: 4.7.2
+Rules-Requires-Root: no
+Homepage: https://github.com/Raye-Linux/iso
+
+Package: raye-speed-test
+Architecture: amd64
+Depends: python3, linux-perf, stress-ng, strace, zstd, xz-utils, rt-tests, ${misc:Depends}
+Description: where does the time go on this PC?
+ One command, raye-speed-test, that measures small workloads and the start
+ of a few programs, notes the settings that matter, and leaves one file on
+ the desktop to send back. Nothing personal is in it.
+ .
+ For testers and developers: it is not part of a normal Raye.

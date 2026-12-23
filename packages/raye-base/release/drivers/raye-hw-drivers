@@ -173,7 +173,7 @@ from_disk() {
 
 pkgs=$(wanted)
 [ -n "$pkgs" ] || exit 0
-if ! getent hosts archive.ubuntu.com >/dev/null 2>&1 || ! apt-get update -q; then
+if ! getent hosts archive.ubuntu.com >/dev/null 2>&1; then
     rc=0
     for pkg in $pkgs; do
         if from_disk "$pkg"; then load "$pkg"; else rc=75; fi
@@ -181,6 +181,9 @@ if ! getent hosts archive.ubuntu.com >/dev/null 2>&1 || ! apt-get update -q; the
     exit $rc
 fi
 mkdir -p "$state"
+# one source that does not answer must not keep the others out
+fresh=yes
+apt-get update -q || fresh=
 rc=0
 for pkg in $pkgs; do
     # one at a time: a package Raye has not built yet for this kernel
@@ -190,7 +193,8 @@ for pkg in $pkgs; do
         load "$pkg"
     else
         echo "raye-hw-drivers: $pkg could not be installed" >&2
-        remember "$pkg"
+        # with old package lists it is no answer: the next start tries again
+        [ -z "$fresh" ] || remember "$pkg"
         rc=1
     fi
 done

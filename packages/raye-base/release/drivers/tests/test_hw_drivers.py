@@ -254,6 +254,20 @@ def test_an_archive_that_fails_falls_back_to_the_files(tmp_path):
     assert (pc.state / "hw-drivers-tried").read_text() == "linux-modules-broadcom-wl-raye\n"
 
 
+def test_a_broken_source_does_not_keep_the_driver_out_or_loop(tmp_path):
+    pc = PC(tmp_path)
+    log = f'echo "apt-get $*" >> {pc.log}\n'
+    pc.stub("apt-get", "#!/bin/sh\n" + log + 'case "$*" in *update*) exit 100 ;; esac\nexit 0\n')
+    assert pc.run().returncode == 0
+    assert len(pc.apt_installs()) == 1
+    # online and the package cannot come: not every minute, but at the next start
+    (tmp_path / "2").mkdir()
+    pc = PC(tmp_path / "2")
+    pc.stub("apt-get", "#!/bin/sh\nexit 100\n")
+    assert pc.run().returncode == 1
+    assert pc.run("--needed").returncode == 0
+
+
 def test_a_busy_package_manager_is_waited_for(tmp_path):
     """raye-drivers or apt's daily run can hold the lock at the same start"""
     pc = PC(tmp_path)

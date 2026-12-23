@@ -229,6 +229,8 @@ raye-system  release/boot/raye-greeter-back         usr/libexec/raye-greeter-bac
 raye-system  release/boot/raye-greeter-back@.service  usr/lib/systemd/system/raye-greeter-back@.service  no-start
 raye-system  release/boot/raye-realpath             usr/share/initramfs-tools/hooks/raye-realpath
 raye-system  release/boot/raye-screen-card          usr/share/initramfs-tools/hooks/raye-screen-card
+raye-system  release/boot/raye-start-picture        usr/share/initramfs-tools/hooks/raye-start-picture
+raye-system  release/boot/raye-preload              usr/share/initramfs-tools/scripts/init-top/raye-preload
 raye-system  release/boot/raye-slim-initramfs       usr/share/initramfs-tools/hooks/raye-slim-initramfs
 raye-system  release/boot/intel-microcode          etc/default/intel-microcode  divert
 raye-system  release/boot/raye-update-screen        usr/share/initramfs-tools/scripts/init-bottom/raye-update-screen

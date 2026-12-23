@@ -1,0 +1,13 @@
+#!/bin/sh
+# The system disk is btrfs: its driver loads while the devices are still
+# being found, not after that. The btrfs script then finds it loaded.
+case "$1" in
+prereqs) echo ""; exit 0 ;;
+esac
+
+for word in $(cat "${RAYE_CMDLINE:-/proc/cmdline}"); do
+	case "$word" in
+	rootflags=*subvol=*) modprobe -qb btrfs & break ;;
+	esac
+done
+exit 0

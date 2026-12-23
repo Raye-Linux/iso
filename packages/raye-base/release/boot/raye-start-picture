@@ -1,0 +1,13 @@
+#!/bin/sh
+# The start waited 0.3 s until the Raye screen was drawn. Plymouth takes its
+# orders in turn, so a disk password is still asked after the screen is up.
+PREREQ=""
+prereqs() { echo "$PREREQ"; }
+case "$1" in
+prereqs) prereqs; exit 0 ;;
+esac
+
+script="${DESTDIR}/scripts/init-premount/plymouth"
+[ -f "$script" ] || exit 0
+sed -i 's,^\([[:space:]]*/usr/bin/plymouth --show-splash\)[[:space:]]*$,\1 \&,' "$script"
+exit 0

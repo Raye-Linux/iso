@@ -10,8 +10,20 @@ raye-base (1.1.0~dev7) resolute; urgency=medium
   * One broken package source no longer keeps a device driver out.
   * Raye can check the PC on request, for "Check my PC" in Settings.
   * An update that hangs is freed by ending the one program it waits for.
+  * Shutting down while Raye repairs a stuck update takes about a minute at
+    most, no longer up to 15.
   * A start that is far slower than usual is looked into, and a swap drive
     that is gone is no longer waited for.
+  * The start does less before the sign-in screen: the start picture no longer
+    holds it up, disks are mounted without a pause, and what nobody needs yet
+    starts afterwards.
+  * When the memory is full, one program is closed before the PC hangs
+    (systemd-oomd). Never the desktop, a game or an update.
+  * The processor setting for mains comes back when a game ends.
+  * Games keep up to 4 GB of compiled shaders where 40 GB of the disk are
+    free.
+  * Spinning disks use the bfq scheduler again.
+  * Two programs no longer write GRUB's saved settings at the same time.
   * The accent grave key can switch keyboard layouts both ways, and Shift
     still types ~ or % on it.
 

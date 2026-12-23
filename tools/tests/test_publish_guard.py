@@ -340,6 +340,12 @@ class BigSourcesOnR2Tests(unittest.TestCase):
             self.assertTrue(rp.stays_on_r2(self.POOL + name, rp.R2_ONLY_MIN), name)
             self.assertFalse(rp.stays_on_r2(self.POOL + name, rp.R2_ONLY_MIN - 1), name)
 
+    def test_the_nvidia_modules_of_every_kernel_stay_on_r2(self):
+        name = "pool/main/l/linux-raye/linux-modules-nvidia-580-7.3.8-r1-raye_1_amd64.deb"
+        self.assertTrue(rp.stays_on_r2(name, rp.R2_ONLY_MIN))
+        self.assertFalse(rp.stays_on_r2(name, rp.R2_ONLY_MIN - 1))
+        self.assertFalse(rp.stays_on_r2(name.replace("-nvidia-580", ""), rp.R2_ONLY_MIN))
+
     def test_packages_and_indexes_keep_their_rule(self):
         self.assertFalse(rp.stays_on_r2(self.POOL + "raye-theme_1.0_all.deb", rp.R2_ONLY_MIN))
         self.assertFalse(rp.stays_on_r2("dists/resolute/main/source/Sources.xz", rp.R2_ONLY_MIN))
@@ -405,7 +411,7 @@ class V3KernelStaysOnR2Tests(unittest.TestCase):
 
     def test_the_generic_kernel_packages_do_not_change(self):
         for name in ("linux-headers-7.3.8-r1-raye_7.3.8+raye1_amd64.deb",
-                     "linux-modules-nvidia-580-open-7.3.8-r1-raye_580.196.07-0ubuntu0.26.04.1+raye1_amd64.deb"):
+                     "linux-modules-7.3.8-r1-raye_7.3.8+raye1_amd64.deb"):
             self.assertFalse(rp.stays_on_r2(self.V3 + name, rp.R2_ONLY_MIN), name)
 
     def test_the_small_v3_metapackage_goes_to_github(self):

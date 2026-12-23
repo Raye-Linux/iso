@@ -1,0 +1,9 @@
+# ModemManager starts by itself where a modem is (raye-with-modem.conf and
+# 72-raye-modem.rules). Ubuntu's file also starts it for any program that
+# asks: without a modem systemd skips it and says nothing, the program waits
+# 25 seconds for an answer, and the desktop had no icons all that time.
+# Nobody starts it by asking: the answer is an error, at once.
+[D-BUS Service]
+Name=org.freedesktop.ModemManager1
+Exec=/bin/false
+User=root

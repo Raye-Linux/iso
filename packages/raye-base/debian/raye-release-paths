@@ -96,6 +96,7 @@ raye-system  release/drivers/raye-hw-drivers.service      usr/lib/systemd/system
 raye-system  release/drivers/70-raye-hw-drivers.rules     usr/lib/udev/rules.d/70-raye-hw-drivers.rules
 raye-system  release/network/ModemManager.service.d/raye-with-modem.conf  usr/lib/systemd/system/ModemManager.service.d/raye-with-modem.conf
 raye-system  release/network/72-raye-modem.rules          usr/lib/udev/rules.d/72-raye-modem.rules
+raye-system  release/network/org.freedesktop.ModemManager1.service  usr/share/dbus-1/system-services/org.freedesktop.ModemManager1.service  divert
 raye-system  release/drivers/raye-modules.index           usr/share/raye/drivers/raye-modules.index
 # Background helpers in Rust, one program under several names: the names are
 # links in debian/*.links (built by debian/rules, see helpers/src/main.rs).

@@ -15,6 +15,16 @@ class Modem(unittest.TestCase):
         self.assertEqual(sorted(allowed), sorted(re.search(r'KERNEL=="([^"]+)"', rule)[1].split("|")))
         self.assertIn("ModemManager.service", rule)
 
+    def test_a_program_that_asks_without_a_modem_gets_its_answer_at_once(self):
+        # with SystemdService= the bus waits 25 s for a service systemd skipped
+        lines = (NETWORK / "org.freedesktop.ModemManager1.service").read_text().splitlines()
+        self.assertIn("Name=org.freedesktop.ModemManager1", lines)
+        self.assertIn("Exec=/bin/false", lines)
+        self.assertFalse([l for l in lines if l.startswith("SystemdService=")])
+        paths = (NETWORK.parents[1] / "debian" / "raye-release-paths").read_text()
+        self.assertRegex(paths, r"(?m)^raye-system +release/network/org\.freedesktop\.ModemManager1\.service "
+                                r"+usr/share/dbus-1/system-services/org\.freedesktop\.ModemManager1\.service +divert$")
+
 
 if __name__ == "__main__":
     unittest.main()

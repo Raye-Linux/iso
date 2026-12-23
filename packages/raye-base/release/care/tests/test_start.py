@@ -46,6 +46,12 @@ class Start(Fixture):
             self.assertEqual((self.went_back(), self.restarted(), self.calls("systemd-run")), ([], [], []))
         self.assertEqual(len(self.lines("var/log/raye/care/starts")), 3)
 
+    def test_one_start_counts_once(self):
+        self.starts(1)
+        self.look("start-count")
+        self.look("start-count")
+        self.assertEqual([line[0] for line in self.lines("var/log/raye/care/starts")], ["good", "begin", "begin"])
+
     def test_the_third_finishes_a_cut_update_and_goes_on(self):
         self.starts(2)
         self.put("packages", "iF \n")

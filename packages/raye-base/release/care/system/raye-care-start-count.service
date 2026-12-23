@@ -11,6 +11,8 @@ ConditionKernelCommandLine=!boot=casper
 
 [Service]
 Type=oneshot
+# once in each start, whoever asks again
+RemainAfterExit=yes
 ExecStart=/usr/libexec/raye-helper raye-care start-count
 TimeoutStartSec=10
 

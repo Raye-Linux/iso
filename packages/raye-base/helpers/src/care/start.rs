@@ -69,7 +69,12 @@ pub fn count(pc: &Pc) {
         return;
     }
     let mut starts = Starts::read(pc);
-    starts.all.push(vec!["begin".to_owned(), now().to_string(), this_start()]);
+    let this = this_start();
+    // systemd may ask twice in one start
+    if starts.of("begin").any(|line| line.get(2) == Some(&this)) {
+        return;
+    }
+    starts.all.push(vec!["begin".to_owned(), now().to_string(), this]);
     starts.save();
 }
 

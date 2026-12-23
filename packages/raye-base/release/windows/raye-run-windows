@@ -1006,9 +1006,11 @@ mark_game() {
 
 # X11 starts with its first program, and Wine reads the work area once, as it
 # connects: have X11 up with the area in place first, or a window made as
-# large as possible would go under the taskbar
+# large as possible would go under the taskbar. Once X11 runs it is there.
 area=${RAYE_XWAYLAND_WORKAREA:-/usr/libexec/raye-xwayland-workarea}
-[ ! -x "$area" ] || timeout 10 "$area" --apply-saved >/dev/null 2>&1
+if [ -x "$area" ] && ! pgrep -x -u "$(id -u)" Xwayland >/dev/null 2>&1; then
+    timeout 2 "$area" --apply-saved >/dev/null 2>&1
+fi
 
 if [ -n "$uninstall" ]; then
     # "C:\Program Files\X\uninst.exe" /S, or MsiExec.exe /X{...}

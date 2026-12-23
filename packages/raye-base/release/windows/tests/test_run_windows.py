@@ -105,10 +105,16 @@ class RunWindows(unittest.TestCase):
         helper = self.tmp / "workarea"
         self.script(helper, '#!/bin/sh\necho "workarea $*" >> "$FAKE_LOG"\n')
         self.env["RAYE_XWAYLAND_WORKAREA"] = str(helper)
+        self.script(self.system / "pgrep", "#!/bin/sh\nexit 1\n")
         self.run_it(str(self.exe))
         lines = self.log.read_text().splitlines()
         program = next(i for i, l in enumerate(lines) if "Some Tool.exe" in l)
         self.assertIn("workarea --apply-saved", lines[:program])
+        # X11 runs already: no program waits for this again
+        self.log.write_text("")
+        self.script(self.system / "pgrep", "#!/bin/sh\nexit 0\n")
+        self.run_it(str(self.exe))
+        self.assertNotIn("workarea", self.log.read_text())
 
     def test_a_program_starts_in_its_own_folder(self):
         sub = self.tmp / "Downloads"

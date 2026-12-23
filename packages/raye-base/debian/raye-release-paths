@@ -84,7 +84,7 @@ raye-system  release/snapshots/raye-snapshots-daily.service  usr/lib/systemd/sys
 raye-system  release/snapshots/raye-snapshots-daily.timer    usr/lib/systemd/system/raye-snapshots-daily.timer
 raye-system  release/drivers/raye-drivers                 usr/libexec/raye-drivers
 raye-system  release/drivers/raye-mesa-fresh              usr/bin/raye-mesa-fresh
-raye-system  release/drivers/raye-drivers.service         usr/lib/systemd/system/raye-drivers.service
+raye-system  release/drivers/raye-drivers.service         usr/lib/systemd/system/raye-drivers.service  no-start
 raye-system  release/drivers/raye-drivers-check.service   usr/lib/systemd/system/raye-drivers-check.service
 raye-system  release/drivers/50-raye-drivers.rules        usr/share/polkit-1/rules.d/50-raye-drivers.rules
 raye-system  release/drivers/raye-flatpak-gl              usr/libexec/raye-flatpak-gl
@@ -348,6 +348,8 @@ raye-desktop  release/notices/raye-notices-watch.service  usr/lib/systemd/user/r
 raye-desktop  release/notices/50-raye-connectivity  usr/lib/NetworkManager/dispatcher.d/50-raye-connectivity
 raye-desktop  release/drivers/raye-hw-notice          usr/libexec/raye-hw-notice
 raye-desktop  release/drivers/raye-hw-notice.service  usr/lib/systemd/user/raye-hw-notice.service
+raye-desktop  release/drivers/raye-graphics-notice.path     usr/lib/systemd/user/raye-graphics-notice.path
+raye-desktop  release/drivers/raye-graphics-notice.service  usr/lib/systemd/user/raye-graphics-notice.service
 raye-desktop  release/memory/raye-memory-notice           usr/libexec/raye-memory-notice
 raye-desktop  release/memory/raye-memory-notice@.service  usr/lib/systemd/user/raye-memory-notice@.service
 raye-desktop  release/memory/50-raye-memory-notice.conf   usr/lib/systemd/user/app-.service.d/50-raye-memory-notice.conf

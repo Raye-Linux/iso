@@ -100,6 +100,16 @@ class RunWindows(unittest.TestCase):
         self.assertEqual(r.returncode, rc, r.stderr)
         return [l.split("|") for l in self.log.read_text().splitlines()]
 
+    def test_x11_has_the_work_area_before_the_program_connects(self):
+        # Wine reads it once, as it connects; X11 may start only now
+        helper = self.tmp / "workarea"
+        self.script(helper, '#!/bin/sh\necho "workarea $*" >> "$FAKE_LOG"\n')
+        self.env["RAYE_XWAYLAND_WORKAREA"] = str(helper)
+        self.run_it(str(self.exe))
+        lines = self.log.read_text().splitlines()
+        program = next(i for i, l in enumerate(lines) if "Some Tool.exe" in l)
+        self.assertIn("workarea --apply-saved", lines[:program])
+
     def test_a_program_starts_in_its_own_folder(self):
         sub = self.tmp / "Downloads"
         sub.mkdir()

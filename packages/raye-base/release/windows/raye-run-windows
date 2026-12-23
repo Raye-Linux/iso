@@ -1004,6 +1004,12 @@ mark_game() {
     mkdir -p "$marks" 2>/dev/null && : > "$marks/$$" 2>/dev/null
 }
 
+# X11 starts with its first program, and Wine reads the work area once, as it
+# connects: have X11 up with the area in place first, or a window made as
+# large as possible would go under the taskbar
+area=${RAYE_XWAYLAND_WORKAREA:-/usr/libexec/raye-xwayland-workarea}
+[ ! -x "$area" ] || timeout 10 "$area" --apply-saved >/dev/null 2>&1
+
 if [ -n "$uninstall" ]; then
     # "C:\Program Files\X\uninst.exe" /S, or MsiExec.exe /X{...}
     case $uninstall in

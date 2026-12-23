@@ -1,0 +1,8 @@
+# Bluetooth starts by itself where an adapter is (systemd's 99-systemd.rules).
+# Ubuntu's file also starts it for any program that asks: without an adapter
+# systemd skips it and says nothing, and the program waits 25 seconds for an
+# answer. Nobody starts it by asking: the answer is an error, at once.
+[D-BUS Service]
+Name=org.bluez
+Exec=/bin/false
+User=root

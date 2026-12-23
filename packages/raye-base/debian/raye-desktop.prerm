@@ -11,6 +11,19 @@ if [ "$1" = remove ] && command -v ufw >/dev/null 2>&1 &&
     done
 fi
 
+# An older raye-desktop only knows <file>.ubuntu and stops on another name
+if [ "$1" = upgrade ] && dpkg --compare-versions "$2" lt 1.1.0~dev5; then
+    dpkg-divert --list | while read -r kind _ file _ to _ owner; do
+        case "$kind $owner $to" in
+            "diversion raye-desktop /etc/raye/autostart-aside/"*) ;;
+            *) continue ;;
+        esac
+        dpkg-divert --package raye-desktop --remove --no-rename --divert "$to" "$file"
+        [ ! -e "$DPKG_ROOT$to" ] || mv "$DPKG_ROOT$to" "$DPKG_ROOT$file.ubuntu"
+        dpkg-divert --package raye-desktop --add --no-rename --divert "$file.ubuntu" "$file"
+    done
+fi
+
 #DEBHELPER#
 
 exit 0

@@ -47,9 +47,18 @@ def test_iosched_rules_cover_nvme_ssd_and_hdd():
     # Non-NVMe SATA/eMMC SSDs get adios with mq-deadline fallback
     assert any('sd[a-z]*|mmcblk[0-9]*' in l and 'ATTR{queue/rotational}=="0"' in l and 'ATTR{queue/scheduler}="adios"' in l for l in lines)
     assert any('sd[a-z]*|mmcblk[0-9]*' in l and 'ATTR{queue/rotational}=="0"' in l and 'ATTR{queue/scheduler}="mq-deadline"' in l for l in lines)
-    # Rotational drives get adios with bfq fallback
-    assert any('ATTR{queue/rotational}=="1"' in l and 'ATTR{queue/scheduler}="adios"' in l for l in lines)
-    assert any('ATTR{queue/rotational}=="1"' in l and 'ATTR{queue/scheduler}="bfq"' in l for l in lines)
+    # Spinning disks get bfq, asked for by name: it is a module on our kernels
+    # and Ubuntu's, so the list of schedulers does not show it before
+    hdd = [l for l in lines if 'ATTR{queue/rotational}=="1"' in l]
+    assert len(hdd) == 1
+    assert 'ATTR{queue/scheduler}="bfq"' in hdd[0]
+    assert 'ATTR{queue/scheduler}==' not in hdd[0] and 'ATTR{queue/scheduler}!=' not in hdd[0]
+
+
+def test_usb_sticks_that_say_they_spin_are_left_alone():
+    rules = (TUNING / "60-raye-iosched.rules").read_text()
+    hdd = [l for l in rules.splitlines() if not l.startswith("#") and 'rotational}=="1"' in l]
+    assert all('ATTR{removable}=="0"' in l for l in hdd)
 
 
 def test_background_maintenance_dropins_run_at_idle_priority():

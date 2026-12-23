@@ -135,11 +135,10 @@ if [ ! -f "$iosched" ]; then
 else
 	# the rule lines, comments and continuations left out
 	body=$(grep -vE '^[[:space:]]*(#|$)' "$iosched")
-	if printf %s "$body" | grep -q 'ATTR{queue/rotational}=="1"' \
-		&& printf %s "$body" | grep -q 'ATTR{queue/scheduler}="bfq"'; then
-		pass "spinning disks get adios with bfq fallback"
+	if printf '%s\n' "$body" | grep 'ATTR{queue/rotational}=="1"' | grep -q 'ATTR{removable}=="0".*ATTR{queue/scheduler}="bfq"'; then
+		pass "spinning disks get bfq, USB sticks do not"
 	else
-		fail "60-raye-iosched.rules: rotational==1 -> adios with bfq fallback expected"
+		fail "60-raye-iosched.rules: rotational==1 and removable==0 -> bfq expected"
 	fi
 	# NVMe always uses none (direct multi-queue); SATA/eMMC SSD uses adios with mq-deadline fallback
 	if printf %s "$body" | grep -q 'KERNEL=="nvme\[0-9\]\*n\[0-9\]\*", ATTR{queue/scheduler}="none"' \

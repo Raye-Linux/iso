@@ -175,6 +175,13 @@ class Care(unittest.TestCase):
         self.assertEqual(self.history(), [("RAYE-UPD-04", "repaired")])
         self.assertIn("systemctl start --no-block raye-care.service", self.calls("systemctl"))
 
+    def test_the_repair_of_an_update_is_watched_too(self):
+        self.put("packages", "iF \n")
+        self.look()
+        self.assertTrue(self.calls("systemd-run"))
+        for call in self.calls("systemd-run"):
+            self.assertIn("--property=Wants=raye-care-watch@raye-care-packages.service", call)
+
     def test_an_update_that_ends_in_time_is_left_alone(self):
         self.hang(polls=12)
         self.watch()

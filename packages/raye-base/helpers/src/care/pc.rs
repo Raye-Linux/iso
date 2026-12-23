@@ -105,9 +105,11 @@ impl Pc {
     /// nothing), and has 15 minutes to finish.
     pub fn run_apart(&self, unit: &str, command: &[&str]) {
         const NEVER: u32 = 0;
+        // it may meet the same program that made the update hang
+        let watch = format!("--property=Wants=raye-care-watch@{unit}.service");
         let unit = format!("--unit={unit}");
         let mut args = vec![
-            "--quiet", "--wait", "--collect", &unit, "--property=KillMode=mixed", "--property=KillSignal=SIGCONT",
+            "--quiet", "--wait", "--collect", &unit, &watch, "--property=KillMode=mixed", "--property=KillSignal=SIGCONT",
             "--property=TimeoutStopSec=15min", "--",
         ];
         args.extend(command);

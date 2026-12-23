@@ -30,7 +30,7 @@ class Page(test_care.Care):
 
     def test_the_page_says_what_can_be_repaired(self):
         self.unit("NetworkManager", "failed", result="exit-code")
-        self.assertEqual(self.problems(), ["check network-service problem care-network admin"])
+        self.assertEqual(self.problems(), ["check network problem care-network admin"])
 
     def test_a_click_repairs_although_todays_tries_are_used(self):
         self.unit("NetworkManager", "failed", result="exit-code")

@@ -137,6 +137,12 @@ impl Pc {
         Unit { active: value("ActiveState"), enabled: value("UnitFileState") }
     }
 
+    /// The control group a unit runs in; None when it does not run.
+    pub fn group(&self, unit: &str) -> Option<String> {
+        let shown = self.systemctl(&["show", "--property=ControlGroup", "--value", unit], 20)?;
+        Some(shown.trim().to_owned()).filter(|group| group.starts_with('/') && group.len() > 1 && !group.contains(".."))
+    }
+
     /// A failed unit that is wanted. systemd starts a unit again a few times
     /// before it gives up, so a unit on its way is waited for.
     pub fn died(&self, name: &str) -> bool {
@@ -155,6 +161,10 @@ impl Pc {
         // it may have failed too often in a row: systemd then refuses
         self.systemctl(&["reset-failed", name], 20);
         self.systemctl(&["restart", name], 90);
+    }
+
+    pub fn start_soon(&self, name: &str) {
+        self.systemctl(&["start", "--no-block", name], 20);
     }
 
     pub fn start(&self, name: &str, seconds: u32) {

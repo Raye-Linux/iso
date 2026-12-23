@@ -1,0 +1,10 @@
+[Unit]
+Description=Free the update of %i when it hangs
+Documentation=https://github.com/Raye-Linux/handbook
+# beside the update to its very end, also at the start that installs and at
+# a shutdown that waits for it
+DefaultDependencies=no
+
+[Service]
+Type=exec
+ExecStart=/usr/libexec/raye-helper raye-care watch-update %i.service

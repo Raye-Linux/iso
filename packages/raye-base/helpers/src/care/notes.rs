@@ -77,6 +77,14 @@ impl Notes {
         }
     }
 
+    pub fn add_open(&self, code: &str) {
+        let mut open = self.open();
+        if !open.iter().any(|c| c == code) {
+            open.push(code.to_owned());
+        }
+        self.set_open(&open.iter().map(String::as_str).collect::<Vec<_>>());
+    }
+
     /// Repaired: nothing is left to say about it.
     pub fn close(&self, code: &str) {
         let open = self.open();

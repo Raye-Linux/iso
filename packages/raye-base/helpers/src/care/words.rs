@@ -27,7 +27,7 @@ pub const HISTORY_PAGE: &str = "system/troubleshoot";
 const DAY: u64 = 24;
 const WEEK: u64 = 7 * DAY;
 
-const MESSAGES: [Message; 11] = [
+const MESSAGES: [Message; 12] = [
     Message {
         code: "RAYE-START-01",
         hours: DAY,
@@ -111,6 +111,23 @@ const MESSAGES: [Message; 11] = [
             title: "Une mise à jour ne s'est pas terminée",
             body: "Raye n'a pas pu la réparer. Vos fichiers sont intacts. Vous pouvez l'annuler.",
             button: "Ouvrir Récupération",
+        },
+    },
+    Message {
+        code: "RAYE-UPD-04",
+        hours: DAY,
+        page: HISTORY_PAGE,
+        icon: "system-software-update",
+        window: false,
+        en: Text {
+            title: "An update is stuck",
+            body: "Raye tried to free it and couldn't. Save your work, then restart your PC.",
+            button: "Details",
+        },
+        fr: Text {
+            title: "Une mise à jour est bloquée",
+            body: "Raye n'a pas pu la débloquer. Enregistrez votre travail, puis redémarrez votre PC.",
+            button: "Détails",
         },
     },
     Message {

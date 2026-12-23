@@ -5,6 +5,7 @@
 //!
 //!   raye-care look           the system's checks, as root
 //!   raye-care start-count | start-repair | started   starts that fail (start.rs)
+//!   raye-care watch-update UNIT   frees an update that hangs (stuck.rs)
 //!   raye-care look-session   the checks of the person's session
 //!   raye-care check          one line for each check, for "Check my PC" in Settings
 //!   raye-care fix NAME...    the repairs a person asked for there
@@ -20,6 +21,7 @@ mod notes;
 mod page;
 mod pc;
 mod start;
+mod stuck;
 mod tell;
 mod words;
 
@@ -131,6 +133,7 @@ pub fn main(args: &[OsString]) -> ExitCode {
                 }
             }
         }
+        ["watch-update", unit] => stuck::watch(&Pc::system(root), unit),
         ["look-session"] => {
             let pc = Pc::session(root);
             if !live(&pc) {
@@ -145,7 +148,7 @@ pub fn main(args: &[OsString]) -> ExitCode {
         ["show", code, when] => return tell::show(code, when),
         ["words"] => words::print(),
         _ => {
-            eprintln!("usage: raye-care look | start-count | start-repair | started | look-session | check | fix NAME... | tell | show CODE | words");
+            eprintln!("usage: raye-care look | start-count | start-repair | started | watch-update UNIT | look-session | check | fix NAME... | tell | show CODE | words");
             return ExitCode::from(2);
         }
     }

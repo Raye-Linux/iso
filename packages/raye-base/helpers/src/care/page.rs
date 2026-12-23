@@ -25,7 +25,7 @@ const fn line(name: &'static str, check: Check, repair: &'static str) -> Line {
 const SYSTEM: [Line; 8] = [
     line("disk-health", checks::READ_ONLY, "copy-files"),
     line("disk-space", checks::NEARLY_FULL, "care-space"),
-    line("network-service", checks::NETWORK, "care-network"),
+    line("network", checks::NETWORK, "care-network"),
     line("network-names", checks::NAMES, "care-names"),
     line("clock", checks::CLOCK, "care-clock"),
     line("update-packages", checks::PACKAGES, "care-updates"),
@@ -33,7 +33,7 @@ const SYSTEM: [Line; 8] = [
     line("printer-stopped", checks::PRINTER, "care-printer"),
 ];
 const SESSION: [Line; 2] =
-    [line("audio-service", checks::SOUND, "care-sound"), line("taskbar", checks::TASKBAR, "care-taskbar")];
+    [line("sound", checks::SOUND, "care-sound"), line("taskbar", checks::TASKBAR, "care-taskbar")];
 
 pub fn check(system: &Pc, session: &Pc) {
     let all = SYSTEM.iter().map(|line| (system, line, "admin")).chain(SESSION.iter().map(|line| (session, line, "user")));

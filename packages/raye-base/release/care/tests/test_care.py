@@ -148,6 +148,45 @@ class Care(unittest.TestCase):
         self.look()
         self.assertEqual(self.history(), [])
 
+    # ------------------------------------------------- an update that hangs
+
+    def hang(self, polls):
+        """raye-update > apt-get > dpkg > foo.postinst > systemctl, which waits."""
+        self.put("group", "/system.slice/raye-update.service\n")
+        self.program("systemctl", 'case "$*" in *ControlGroup*) n=$(cat "$ROOT/polls"); [ "$n" -gt 0 ] || exit 0; '
+                                  'echo $((n-1)) > "$ROOT/polls"; cat "$ROOT/group" ;; esac')
+        self.put("polls", str(polls))
+        self.put("sys/fs/cgroup/system.slice/raye-update.service/cgroup.procs", "10\n11\n12\n13\n14\n")
+        for pid, parent, name in ((10, 1, "raye-update"), (11, 10, "apt-get"), (12, 11, "dpkg"),
+                                  (13, 12, "foo.postinst (x)"), (14, 13, "systemctl")):
+            self.put(f"proc/{pid}/stat", f"{pid} ({name}) S {parent} " + "0 " * 9 + "1 2 " + "0 " * 6 + f"{pid}00 0\n")
+            self.put(f"proc/{pid}/io", "rchar: 5\nwchar: 6\n")
+        self.program("kill", 'rm -r "$ROOT/proc/$2"; echo 10 > "$ROOT/sys/fs/cgroup/system.slice/raye-update.service/cgroup.procs"')
+
+    def watch(self):
+        done = subprocess.run([HELPER, "raye-care", "--test-root", str(self.root), "watch-update", "raye-update.service"],
+                              capture_output=True, text=True, timeout=30, env={"PATH": "/usr/bin:/bin"})
+        self.assertEqual(done.returncode, 0)
+
+    def test_an_update_that_hangs_is_freed_by_ending_what_dpkg_waits_for(self):
+        self.hang(polls=25)
+        self.watch()
+        self.assertEqual(self.calls("kill"), ["kill -TERM 14"])
+        self.assertEqual(self.history(), [("RAYE-UPD-04", "repaired")])
+        self.assertIn("systemctl start --no-block raye-care.service", self.calls("systemctl"))
+
+    def test_an_update_that_ends_in_time_is_left_alone(self):
+        self.hang(polls=12)
+        self.watch()
+        self.assertEqual((self.calls("kill"), self.history()), ([], []))
+
+    def test_an_update_that_nothing_frees_is_said(self):
+        self.hang(polls=400)
+        self.program("kill", "")
+        self.watch()
+        self.assertEqual(len(self.calls("kill")), 8)
+        self.assertEqual((self.history(), self.open()), ([("RAYE-UPD-04", "failed")], [("RAYE-UPD-04", "failed")]))
+
     # -------------------------------------------------------------- network
 
     def test_a_unit_that_still_tries_by_itself_is_waited_for(self):

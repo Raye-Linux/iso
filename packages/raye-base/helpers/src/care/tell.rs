@@ -7,6 +7,8 @@ use std::os::unix::process::CommandExt;
 use std::process::{Command, ExitCode};
 
 const HELPER: &str = "/usr/libexec/raye-helper";
+/// Long enough to read it and to photograph the code, in milliseconds.
+const ON_SCREEN: u32 = 30_000;
 
 /// Shows what is open and was not said lately. Each message waits for its
 /// button in a unit of its own, gone with the message.
@@ -65,7 +67,7 @@ pub fn show(code: &str, when: &str) -> ExitCode {
 
 fn notice(message: &Message, text: &words::Text, body: &str) -> Option<String> {
     let mut ask = Command::new("/usr/bin/notify-send");
-    ask.args(["--app-name=Raye", "--wait", &format!("--icon={}", message.icon), &format!("--action=do={}", text.button)]);
+    ask.args(["--app-name=Raye", "--wait", &format!("--expire-time={ON_SCREEN}"), &format!("--icon={}", message.icon), &format!("--action=do={}", text.button)]);
     if message.page != words::HISTORY_PAGE {
         ask.arg(format!("--action=details={}", if words::french() { "Détails" } else { "Details" }));
     }

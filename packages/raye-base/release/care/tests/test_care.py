@@ -415,6 +415,9 @@ class Care(unittest.TestCase):
             self.assertTrue(title and body and button, (code, lang))
             for word in ("service", "DNS", "/boot", "dpkg", "daemon", "partition", "sudo", "systemd", "kernel"):
                 self.assertNotIn(word.lower(), (title + " " + body).lower(), (code, lang))
+            # a notice has three lines, the last one is the code; DESK-01 is a window
+            if code != "RAYE-DESK-01":
+                self.assertLessEqual(len(body.replace("{when}", "22/12/2026 23:55")), 100, (code, lang))
         self.assertEqual({r[0] for r in rows if r[1] == "en"}, {r[0] for r in rows if r[1] == "fr"})
 
 

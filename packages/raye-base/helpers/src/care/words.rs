@@ -41,7 +41,7 @@ const MESSAGES: [Message; 11] = [
         },
         fr: Text {
             title: "Votre PC a eu du mal à démarrer",
-            body: "Il fonctionne de nouveau. Raye l'a vérifié avant l'ouverture de votre session. Vos fichiers sont intacts.",
+            body: "Il fonctionne de nouveau. Raye l'a vérifié. Vos fichiers sont intacts.",
             button: "Détails",
         },
     },
@@ -53,12 +53,12 @@ const MESSAGES: [Message; 11] = [
         window: false,
         en: Text {
             title: "Raye repaired your PC",
-            body: "It wouldn't start, so Raye went back to {when}. Your files are safe. Updates and apps added since were undone.",
+            body: "It wouldn't start, so Raye went back to {when}. Your files are safe, newer apps are gone.",
             button: "Details",
         },
         fr: Text {
             title: "Raye a réparé votre PC",
-            body: "Il ne démarrait plus. Raye est revenu au {when}. Vos fichiers sont intacts. Les ajouts faits depuis ont été annulés.",
+            body: "Raye est revenu au {when}. Vos fichiers sont intacts, pas les ajouts faits depuis.",
             button: "Détails",
         },
     },
@@ -70,12 +70,12 @@ const MESSAGES: [Message; 11] = [
         window: false,
         en: Text {
             title: "Your PC can't save anything right now",
-            body: "The disk reported errors, so Raye stopped writing to it to protect your files. Copy your important files to another drive, then restart.",
+            body: "Raye stopped writing to protect your files. Copy them to another drive, then restart.",
             button: "Open Storage",
         },
         fr: Text {
             title: "Votre PC ne peut plus rien enregistrer",
-            body: "Le disque a signalé des erreurs. Raye a arrêté d'y écrire pour protéger vos fichiers. Copiez vos fichiers importants sur un autre disque, puis redémarrez.",
+            body: "Raye n'écrit plus, pour protéger vos fichiers. Copiez-les ailleurs, puis redémarrez.",
             button: "Ouvrir Stockage",
         },
     },
@@ -87,12 +87,12 @@ const MESSAGES: [Message; 11] = [
         window: false,
         en: Text {
             title: "The next big update may not fit",
-            body: "The small part of the disk that starts your PC is almost full, and Raye couldn't make room. Your PC keeps working. Deleting your own files doesn't help here.",
+            body: "The small part that starts your PC is almost full. Your PC still works as usual.",
             button: "Details",
         },
         fr: Text {
             title: "La prochaine grosse mise à jour risque de ne pas tenir",
-            body: "La petite partie du disque qui démarre votre PC est presque pleine, et Raye n'a pas pu faire de place. Votre PC continue de fonctionner. Supprimer vos fichiers n'y change rien.",
+            body: "La partie qui démarre votre PC est presque pleine. Votre PC fonctionne toujours.",
             button: "Détails",
         },
     },
@@ -104,12 +104,12 @@ const MESSAGES: [Message; 11] = [
         window: false,
         en: Text {
             title: "An update didn't finish",
-            body: "Raye tried to finish it and couldn't. Your files are safe. You can go back to how your PC was before the update.",
+            body: "Raye tried to repair it and couldn't. Your files are safe. You can undo the update.",
             button: "Open Recovery",
         },
         fr: Text {
             title: "Une mise à jour ne s'est pas terminée",
-            body: "Raye a essayé de la terminer, sans succès. Vos fichiers sont intacts. Vous pouvez revenir à l'état d'avant la mise à jour.",
+            body: "Raye n'a pas pu la réparer. Vos fichiers sont intacts. Vous pouvez l'annuler.",
             button: "Ouvrir Récupération",
         },
     },
@@ -121,12 +121,12 @@ const MESSAGES: [Message; 11] = [
         window: false,
         en: Text {
             title: "Websites can't be found",
-            body: "Your PC is connected, but it can't find websites by their name. Raye tried to repair this and couldn't. Restarting your PC may help.",
+            body: "You are connected, but Raye couldn't repair this. Restarting your PC may help.",
             button: "Troubleshoot",
         },
         fr: Text {
             title: "Les sites web sont introuvables",
-            body: "Votre PC est connecté, mais il ne trouve pas les sites par leur nom. Raye a essayé de réparer, sans succès. Redémarrer votre PC peut aider.",
+            body: "Vous êtes connecté, mais Raye n'a pas pu réparer. Redémarrer le PC peut aider.",
             button: "Résoudre le problème",
         },
     },
@@ -155,12 +155,12 @@ const MESSAGES: [Message; 11] = [
         window: false,
         en: Text {
             title: "Your PC's clock may be wrong",
-            body: "Raye couldn't set the time by itself. Websites may refuse to open until the date and time are right.",
+            body: "Raye couldn't set the time. Websites may not open until the date and time are right.",
             button: "Check date and time",
         },
         fr: Text {
             title: "L'horloge de votre PC est peut-être fausse",
-            body: "Raye n'a pas pu régler l'heure tout seul. Des sites peuvent refuser de s'ouvrir tant que la date et l'heure ne sont pas justes.",
+            body: "Raye n'a pas pu régler l'heure. Des sites peuvent rester fermés d'ici là.",
             button: "Vérifier la date et l'heure",
         },
     },
@@ -172,12 +172,12 @@ const MESSAGES: [Message; 11] = [
         window: false,
         en: Text {
             title: "Printing has stopped",
-            body: "Raye tried to start it again and couldn't. Check that the printer is on, has paper and is connected.",
+            body: "Raye couldn't restart it. Check that the printer is on, connected and has paper.",
             button: "Open Printers",
         },
         fr: Text {
             title: "L'impression s'est arrêtée",
-            body: "Raye a essayé de la relancer, sans succès. Vérifiez que l'imprimante est allumée, qu'elle a du papier et qu'elle est connectée.",
+            body: "Vérifiez que l'imprimante est allumée, connectée et qu'elle a du papier.",
             button: "Ouvrir Imprimantes",
         },
     },

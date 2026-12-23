@@ -1,8 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The person is told when the NVIDIA card has no driver of its own, with
 one button: raye-drivers writes why, raye-hw-notice says it."""
+import os
 import pathlib
 import re
+import shutil
+import subprocess
+import time
 
 import pytest
 
@@ -24,6 +28,7 @@ def pc(hw, tmp_path, monkeypatch):  # noqa: F811
     hw.said = []
     monkeypatch.setattr(hw, "ask", lambda *a: hw.said.append(a))
     hw.restarts = []
+    hw.real_restart_notice = hw.restart_notice
     monkeypatch.setattr(hw, "restart_notice", lambda: hw.restarts.append(1))
 
     def problem(reason, boot=None):
@@ -80,6 +85,66 @@ def test_a_restart_is_asked_only_in_the_start_the_driver_came_in(pc):
     pc.problem("restart", boot="another-start")
     pc.look_graphics(pc.WORDS["en"], settled=True)
     assert pc.restarts == [1]
+
+
+def test_the_restart_notice_outlives_the_unit_that_starts_it(pc, monkeypatch):
+    # raye-restart-notice goes on in a child, and systemd ends every process
+    # of a unit with it: the notice needs a unit of its own that waits for it
+    ran = []
+    monkeypatch.setattr(pc.subprocess, "run", lambda cmd, **kw: ran.append(cmd))
+    pc.real_restart_notice()
+    [cmd] = ran
+    assert cmd[:2] == ["systemd-run", "--user"]
+    assert "--service-type=forking" in cmd
+    assert cmd[-3:] == ["raye-restart-notice", "--reason", "drivers"]
+
+
+@pytest.mark.skipif(os.geteuid() != 0 or not pathlib.Path("/run/systemd/system").exists() or not shutil.which("systemd-run"),
+                    reason="needs root and systemd")
+def test_restart_now_is_heard_in_a_real_unit(pc, tmp_path, monkeypatch):
+    # the real raye-restart-notice, an answer after a second, a stand-in for the restart
+    answered = tmp_path / "answered"
+    tools = tmp_path / "bin"
+    tools.mkdir()
+    for called, text in (("notify-send", f"sleep 1; echo now; echo yes > {answered}"), ("kwriteconfig6", ":"),
+                         ("busctl", ":"), ("systemctl", ":")):
+        (tools / called).write_text("#!/bin/sh\n" + text + "\n")
+        (tools / called).chmod(0o755)
+    notice = (HERE.parent / "notices/raye-restart-notice").read_text()
+    assert notice.count("\ndef main():\n") == 1 and "subprocess.run(RESTART" in notice
+    (tools / "raye-restart-notice").write_text(
+        notice.replace("\ndef main():\n", '\nRESTART = ["true"]\n\n\ndef main():\n'))
+    (tools / "raye-restart-notice").chmod(0o755)
+    ran = []
+    monkeypatch.setattr(pc.subprocess, "run", lambda cmd, **kw: ran.append(cmd))
+    pc.real_restart_notice()
+    monkeypatch.undo()
+    env = f"--setenv=PATH={tools}:/usr/bin:/bin"
+    cmd = [str(tools / w) if w == "raye-restart-notice" else w for w in ran[0] if w not in ("--user", "--no-block")]
+    if cmd[0] == "systemd-run":
+        cmd = [cmd[0], env, *cmd[1:]]
+    # called from a unit that ends at once, as raye-graphics-notice.service does
+    subprocess.run(["systemd-run", "--quiet", "--collect", "--wait", "--service-type=exec", env, *cmd], check=True)
+    for _ in range(40):
+        if answered.exists():
+            break
+        time.sleep(0.1)
+    assert answered.exists()
+
+
+def test_two_cards_that_need_different_drivers(pc, tmp_path):
+    # the other card works with NVIDIA's driver, so its module is loaded
+    dev = pci(tmp_path / "sys", "0000:00:02.0", "0x030000", driver="nvidia", child="drm/card1", vendor="0x10de")
+    (dev / "modalias").write_text("pci:v000010DEd00001C03sv00001043sd00008A00bc03sc00i00\n")
+    (pc.SYS / "module/nvidia").mkdir(parents=True)
+    pc.name = lambda dev: "RTX 5060" if "2D05" in dev.alias else "GTX 1060"
+    pc.problem("two")
+    for _ in range(2):
+        pc.look_graphics(pc.WORDS["en"], settled=False)
+    [(title, body, button, command)] = pc.said
+    assert "RTX 5060" in body and "RAYE-GPU-05" in body and "screen" in body
+    for words in pc.WORDS.values():
+        assert "{name}" in words["gpu_two_body"] and words["gpu_two_title"]
 
 
 def test_once_it_works_the_next_time_is_said_again(pc):

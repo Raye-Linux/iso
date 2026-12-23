@@ -32,7 +32,8 @@ PROBLEM = pathlib.Path("/var/lib/raye/drivers-problem")
 # the button of each reason: Settings page, word; the code a person can give
 OPEN_DRIVERS = ("update/drivers", "open_drivers")
 GRAPHICS = {"offline": ("network", "open_network", "RAYE-GPU-01"), "missing": (*OPEN_DRIVERS, "RAYE-GPU-02"),
-            "failed": (*OPEN_DRIVERS, "RAYE-GPU-03"), "old": (*OPEN_DRIVERS, "RAYE-GPU-04")}
+            "failed": (*OPEN_DRIVERS, "RAYE-GPU-03"), "old": (*OPEN_DRIVERS, "RAYE-GPU-04"),
+            "two": (*OPEN_DRIVERS, "RAYE-GPU-05")}
 HELP = "https://discord.gg/rayelinux"
 # the drivers Raye installs by itself get this long after the sign-in
 SETTLE_SECONDS = 300
@@ -68,6 +69,9 @@ WORDS = {
         "gpu_old_title": "Your graphics card uses the basic driver",
         "gpu_old_body": "NVIDIA no longer makes a driver for {name}. Raye uses the free one, some games may be slow. "
                         "There is nothing to do.",
+        "gpu_two_title": "Your graphics cards need different drivers",
+        "gpu_two_body": "{name} cannot use the driver of your other NVIDIA card. Raye kept the driver that works:"
+                        " connect your screen to the other card.",
         "open_network": "Open Network",
         "open_drivers": "Open Drivers",
     },
@@ -94,6 +98,9 @@ WORDS = {
         "gpu_old_title": "Votre carte graphique utilise le pilote de base",
         "gpu_old_body": "NVIDIA ne fait plus de pilote pour {name}. Raye utilise le pilote libre, certains jeux "
                         "peuvent être lents. Il n'y a rien à faire.",
+        "gpu_two_title": "Vos cartes graphiques ont besoin de pilotes différents",
+        "gpu_two_body": "{name} ne peut pas utiliser le pilote de votre autre carte NVIDIA. Raye a gardé le "
+                        "pilote qui fonctionne : branchez votre écran sur l'autre carte.",
         "open_network": "Ouvrir Réseau",
         "open_drivers": "Ouvrir Pilotes",
     },
@@ -120,6 +127,9 @@ WORDS = {
         "gpu_old_title": "Tu tarjeta gráfica usa el controlador básico",
         "gpu_old_body": "NVIDIA ya no hace controladores para {name}. Raye usa el libre y algunos juegos pueden ir "
                         "lentos. No tienes que hacer nada.",
+        "gpu_two_title": "Tus tarjetas gráficas necesitan controladores distintos",
+        "gpu_two_body": "{name} no puede usar el controlador de tu otra tarjeta NVIDIA. Raye conservó el que "
+                        "funciona: conecta la pantalla a la otra tarjeta.",
         "open_network": "Abrir Red",
         "open_drivers": "Abrir Controladores",
     },
@@ -147,6 +157,9 @@ WORDS = {
         "gpu_old_title": "Deine Grafikkarte nutzt den einfachen Treiber",
         "gpu_old_body": "NVIDIA macht für {name} keinen Treiber mehr. Raye nutzt den freien, manche Spiele können "
                         "langsam sein. Du musst nichts tun.",
+        "gpu_two_title": "Deine Grafikkarten brauchen verschiedene Treiber",
+        "gpu_two_body": "{name} kann den Treiber deiner anderen NVIDIA-Karte nicht nutzen. Raye hat den Treiber "
+                        "behalten, der funktioniert: Schließe den Bildschirm an die andere Karte an.",
         "open_network": "Netzwerk öffnen",
         "open_drivers": "Treiber öffnen",
     },
@@ -173,6 +186,9 @@ WORDS = {
         "gpu_old_title": "Sua placa de vídeo usa o driver básico",
         "gpu_old_body": "A NVIDIA não faz mais driver para {name}. O Raye usa o livre e alguns jogos podem ficar "
                         "lentos. Você não precisa fazer nada.",
+        "gpu_two_title": "Suas placas de vídeo precisam de drivers diferentes",
+        "gpu_two_body": "{name} não pode usar o driver da sua outra placa NVIDIA. O Raye manteve o driver que "
+                        "funciona: conecte a tela à outra placa.",
         "open_network": "Abrir Rede",
         "open_drivers": "Abrir Drivers",
     },
@@ -199,6 +215,9 @@ WORDS = {
         "gpu_old_title": "La tua scheda grafica usa il driver di base",
         "gpu_old_body": "NVIDIA non fa più driver per {name}. Raye usa quello libero e alcuni giochi possono essere "
                         "lenti. Non devi fare nulla.",
+        "gpu_two_title": "Le tue schede grafiche hanno bisogno di driver diversi",
+        "gpu_two_body": "{name} non può usare il driver dell'altra scheda NVIDIA. Raye ha tenuto il driver che "
+                        "funziona: collega lo schermo all'altra scheda.",
         "open_network": "Apri Rete",
         "open_drivers": "Apri Driver",
     },
@@ -227,6 +246,9 @@ WORDS = {
         "gpu_old_title": "A videokártya az alap illesztőprogramot használja",
         "gpu_old_body": "Az NVIDIA már nem készít illesztőprogramot ehhez: {name}. A Raye a szabad változatot "
                         "használja, egyes játékok lassúak lehetnek. Nincs teendője.",
+        "gpu_two_title": "A videokártyákhoz különböző illesztőprogram kell",
+        "gpu_two_body": "{name}: nem tudja használni a másik NVIDIA kártya illesztőprogramját. A Raye megtartotta"
+                        " a működőt: csatlakoztassa a képernyőt a másik kártyához.",
         "open_network": "Hálózat megnyitása",
         "open_drivers": "Illesztőprogramok megnyitása",
     },
@@ -253,6 +275,9 @@ WORDS = {
         "gpu_old_title": "Видеокарта работает с базовым драйвером",
         "gpu_old_body": "NVIDIA больше не выпускает драйвер для {name}. Raye использует свободный, некоторые игры "
                         "могут идти медленно. Делать ничего не нужно.",
+        "gpu_two_title": "Видеокартам нужны разные драйверы",
+        "gpu_two_body": "{name} не может использовать драйвер другой вашей карты NVIDIA. Raye оставил рабочий "
+                        "драйвер: подключите экран к другой карте.",
         "open_network": "Открыть «Сеть»",
         "open_drivers": "Открыть «Драйверы»",
     },
@@ -279,6 +304,9 @@ WORDS = {
         "gpu_old_title": "Відеокарта працює з базовим драйвером",
         "gpu_old_body": "NVIDIA більше не випускає драйвер для {name}. Raye використовує вільний, деякі ігри можуть "
                         "працювати повільно. Робити нічого не потрібно.",
+        "gpu_two_title": "Відеокартам потрібні різні драйвери",
+        "gpu_two_body": "{name} не може використовувати драйвер іншої вашої карти NVIDIA. Raye залишив робочий "
+                        "драйвер: підключіть екран до іншої карти.",
         "open_network": "Відкрити «Мережа»",
         "open_drivers": "Відкрити «Драйвери»",
     },
@@ -458,15 +486,18 @@ def ask(title, body, button, command):
 
 
 def restart_notice():
-    subprocess.run(["raye-restart-notice", "--reason", "drivers"], check=False)
+    # it goes on in a child that waits for the answer: in a unit of its own,
+    # or it would end with the unit of this program
+    subprocess.run(["systemd-run", "--user", "--quiet", "--collect", "--no-block", "--service-type=forking", "--",
+                    "raye-restart-notice", "--reason", "drivers"], check=False)
 
 
 def nvidia_card():
-    for path in entries(SYS / "bus/pci/devices"):
-        alias = read(path / "modalias")
-        if NVIDIA in alias and read(path / "class").startswith("0x03") and driver(path) != "vfio-pci":
-            return Device("graphics", path, alias)
-    return None
+    """The NVIDIA card of this PC, first of all one without NVIDIA's driver."""
+    cards = [Device("graphics", path, read(path / "modalias")) for path in entries(SYS / "bus/pci/devices")
+             if read(path / "class").startswith("0x03") and driver(path) != "vfio-pci"]
+    cards = [card for card in cards if NVIDIA in card.alias]
+    return min(cards, key=lambda card: driver(card.path) == "nvidia", default=None)
 
 
 def graphics_problem():
@@ -478,7 +509,9 @@ def graphics_problem():
     if reason == "restart":
         now = read(pathlib.Path("/proc/sys/kernel/random/boot_id"))
         return (card, reason) if boot == now else None
-    return None if (SYS / "module/nvidia").exists() else (card, reason)
+    # with two cards the driver runs, for the other one
+    working = driver(card.path) == "nvidia" if reason == "two" else (SYS / "module/nvidia").exists()
+    return None if working else (card, reason)
 
 
 def state_file(called):

@@ -2,8 +2,11 @@
 Description=Phone service, started by a phone that looks for this PC
 PartOf=graphical-session.target
 After=graphical-session.target
+# each call starts this once: many of them are not a failure
+StartLimitIntervalSec=0
 
 [Service]
 Type=exec
+NonBlocking=yes
 ExecStart=/usr/libexec/raye-start-if-needed kdeconnect-call
 Slice=background.slice

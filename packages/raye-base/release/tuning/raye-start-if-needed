@@ -38,6 +38,14 @@ kdeconnect)
     exec "$bin/kdeconnectd"
     ;;
 kdeconnect-call)
+    # Other computers with KDE Connect call too, at their sign-in and on every
+    # change of network: only a phone, a tablet or a caller nobody knows
+    # starts the service. One read is one packet; the last one read is empty.
+    wanted=
+    while packet=$(dd bs=65535 count=1 <&3 2>/dev/null) && [ -n "$packet" ]; do
+        printf '%s\n' "$packet" | grep -qv '"deviceType": *"\(desktop\|laptop\)"' && wanted=1
+    done
+    [ -n "$wanted" ] || exit 0
     # the service listens itself from here on and announces this PC as it
     # starts, which answers the call; the socket (3) is not for it to keep
     "$bin/systemctl" --user --no-block stop raye-phone.socket

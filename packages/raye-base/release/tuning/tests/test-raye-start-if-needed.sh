@@ -50,7 +50,20 @@ printf '[abc]\nname=Phone\n' > "$cfg/kdeconnect/trusted_devices"
 check "phone service: a phone is paired" started kdeconnect
 asked "phone service: nothing else listens beside it" ""
 rm "$cfg/kdeconnect/trusted_devices"
-check "phone service: a phone looks for this PC" started kdeconnect-call
+# who calls is in the packet; systemd hands the socket over as 3
+printf '{"body":{"deviceName":"PC","deviceType":"desktop"}}\n' > "$work/call"
+check "phone service: another computer on the network looks around" skipped kdeconnect-call 3< "$work/call"
+asked "phone service: the wait goes on" ""
+printf '{"body":{"deviceType": "laptop"}}\n' > "$work/call"
+check "phone service: a laptop looks around" skipped kdeconnect-call 3< "$work/call"
+printf '{"body":{"deviceType":"desktop"}}\n{"body":{"deviceName":"laptop","deviceType":"phone"}}\n' > "$work/call"
+check "phone service: a computer and a phone at once" started kdeconnect-call 3< "$work/call"
+rm -f "$work/systemctl.log"
+printf 'not json\n' > "$work/call"
+check "phone service: an unknown caller is given the benefit of the doubt" started kdeconnect-call 3< "$work/call"
+rm -f "$work/systemctl.log"
+printf '{"body":{"deviceName":"My phone","deviceType":"phone"}}\n' > "$work/call"
+check "phone service: a phone looks for this PC" started kdeconnect-call 3< "$work/call"
 asked "phone service: the wait ends, a second call cannot start it twice" "--user --no-block stop raye-phone.socket"
 
 check "alarms: Clock never used" skipped kclockd
@@ -121,6 +134,8 @@ has() { grep -qx "$2" "$units/$1" 2>/dev/null; }
 if has raye-phone.socket 'ListenDatagram=1716' && has raye-phone.socket 'PartOf=graphical-session.target' &&
         has raye-phone.service 'ExecStart=/usr/libexec/raye-start-if-needed kdeconnect-call' &&
         has raye-phone.service 'PartOf=graphical-session.target' &&
+        has raye-phone.service 'NonBlocking=yes' && has raye-phone.service 'StartLimitIntervalSec=0' &&
+        has raye-phone.socket 'TriggerLimitIntervalSec=0' && has raye-phone.socket 'PollLimitBurst=4' &&
         for u in socket service; do
             grep -qx "raye-desktop  release/tuning/user/raye-phone.$u  usr/lib/systemd/user/raye-phone.$u" \
                 "$here/../../../debian/raye-release-paths" || false

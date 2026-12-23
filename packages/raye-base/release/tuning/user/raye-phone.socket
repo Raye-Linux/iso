@@ -7,3 +7,7 @@ PartOf=graphical-session.target
 
 [Socket]
 ListenDatagram=1716
+# a flood of calls is slowed down, never the end of the wait
+TriggerLimitIntervalSec=0
+PollLimitIntervalSec=2s
+PollLimitBurst=4

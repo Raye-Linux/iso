@@ -10,6 +10,3 @@ Type=oneshot
 ExecStart=/usr/libexec/raye-helper raye-care start-repair
 # a package repair has no limit; without failed starts this ends at once
 TimeoutStartSec=infinity
-
-[Install]
-WantedBy=multi-user.target

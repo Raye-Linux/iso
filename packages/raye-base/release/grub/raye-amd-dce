@@ -74,10 +74,13 @@ case ${1-} in
 esac
 
 [ -e "$ENV" ] || exit 0
-have=$(grub-editenv "$ENV" list 2>/dev/null | sed -n 's/^raye_gfx_amd_dce=//p')
+
+# GRUB's tool empties the file before it writes it: one program at a time
+grubenv() { flock -w 30 "${ENV%/*}" grub-editenv "$ENV" "$@"; }
+have=$(grubenv list 2>/dev/null | sed -n 's/^raye_gfx_amd_dce=//p')
 if dce_display; then
-    [ "$have" = 1 ] || grub-editenv "$ENV" set raye_gfx_amd_dce=1 || true
+    [ "$have" = 1 ] || grubenv set raye_gfx_amd_dce=1 || true
 elif [ -n "$have" ]; then
-    grub-editenv "$ENV" unset raye_gfx_amd_dce || true
+    grubenv unset raye_gfx_amd_dce || true
 fi
 exit 0

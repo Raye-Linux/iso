@@ -305,10 +305,10 @@ setup_packages() {
 start_with() {
     n=0
     while [ $n -lt 5 ]; do
-        quietly grub-set-default "$1" || return 1
-        [ -z "${2:-}" ] || quietly grub-reboot "$2" || return 1
+        quietly flock -w 30 "$R/boot/grub" grub-set-default "$1" || return 1
+        [ -z "${2:-}" ] || quietly flock -w 30 "$R/boot/grub" grub-reboot "$2" || return 1
         sleep 1
-        env=$(grub-editenv "$R/boot/grub/grubenv" list 2>/dev/null)
+        env=$(flock -w 30 "$R/boot/grub" grub-editenv "$R/boot/grub/grubenv" list 2>/dev/null)
         if printf '%s\n' "$env" | grep -qxF "saved_entry=$1" &&
             { [ -z "${2:-}" ] || printf '%s\n' "$env" | grep -qxF "next_entry=$2"; }; then
             return 0

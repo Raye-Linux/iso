@@ -2,6 +2,8 @@
 Description=Tell the boot menu the graphics of this start-up work
 Documentation=file:///etc/grub.d/09_raye_graphics
 After=display-manager.service
+# these write the boot menu's state file too, without the lock
+After=grub2-common.service grub-initrd-fallback.service
 ConditionPathExists=/boot/grub/grubenv
 
 [Service]

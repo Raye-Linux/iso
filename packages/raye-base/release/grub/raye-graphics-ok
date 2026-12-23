@@ -45,8 +45,11 @@ UPDATE=${RAYE_SYSTEM_UPDATE:-/system-update}
 MAX_FAILED_TRIALS=2
 [ -e "$ENV" ] || exit 0
 
+# GRUB's tool empties the file before it writes it: one program at a time
+grubenv() { flock -w 30 "${ENV%/*}" grub-editenv "$ENV" "$@"; }
+
 envvar() {
-    grub-editenv "$ENV" list 2>/dev/null | sed -n "s/^$1=//p"
+    grubenv list 2>/dev/null | sed -n "s/^$1=//p"
 }
 
 # a graphical session of the sign-in screen or of a person is up
@@ -95,9 +98,9 @@ arm() {
     kernel=$(newest_kernel)
     [ -n "$kernel" ] || exit 0
     if [ "$(envvar raye_gfx_tried)" != "$kernel" ]; then
-        grub-editenv "$ENV" set raye_gfx_try=0 raye_gfx_tried="$kernel" || true
+        grubenv set raye_gfx_try=0 raye_gfx_tried="$kernel" || true
     elif [ "$level" = 2 ] && [ "$(envvar raye_gfx_tried1)" != "$kernel" ] && "$AMD_DCE"; then
-        grub-editenv "$ENV" set raye_gfx_try=1 raye_gfx_tried1="$kernel" || true
+        grubenv set raye_gfx_try=1 raye_gfx_tried1="$kernel" || true
     fi
     exit 0
 }
@@ -112,7 +115,7 @@ arm() {
 # a trial the boot menu saw cut short (a forced restart): count it
 if [ "$(envvar raye_gfx_trying)" = failed ]; then
     failed=$(envvar raye_gfx_try_fails)
-    grub-editenv "$ENV" set raye_gfx_trying= raye_gfx_try_fails=$(( ${failed:-0} + 1 )) || true
+    grubenv set raye_gfx_trying= raye_gfx_try_fails=$(( ${failed:-0} + 1 )) || true
 fi
 
 cmdline=" $(cat "$CMDLINE" 2>/dev/null) "
@@ -126,7 +129,7 @@ esac
 if [ -n "$tried" ]; then
     case $cmdline in
     *" nomodeset "*)
-        grub-editenv "$ENV" set raye_gfx_trying= || true
+        grubenv set raye_gfx_trying= || true
         tried= ;;
     esac
 fi
@@ -135,15 +138,16 @@ if [ -n "$tried" ]; then
     i=0
     while [ "$i" -lt "$TRIAL_TRIES" ]; do
         if session_up; then
-            exec grub-editenv "$ENV" set raye_gfx_level="$tried" raye_gfx_fails=0 \
+            grubenv set raye_gfx_level="$tried" raye_gfx_fails=0 \
                 raye_gfx_try= raye_gfx_trying= raye_gfx_try_fails=0
+            exit
         fi
         i=$((i + 1))
         sleep "${RAYE_GFX_WAIT:-5}"
     done
     # nothing drew: back to the level that works, at once
     failed=$(envvar raye_gfx_try_fails)
-    grub-editenv "$ENV" set raye_gfx_fails=0 raye_gfx_try= raye_gfx_trying= \
+    grubenv set raye_gfx_fails=0 raye_gfx_try= raye_gfx_trying= \
         raye_gfx_try_fails=$(( ${failed:-0} + 1 )) || exit 0
     exec ${RAYE_REBOOT:-systemctl reboot --check-inhibitors=no}
 fi
@@ -153,7 +157,8 @@ while [ "$i" -lt "$TRIES" ]; do
     if session_up; then
         # a start that drew on a fallback level: the shutdown may arm a trial
         : > "$SEEN" 2>/dev/null || true
-        exec grub-editenv "$ENV" set raye_gfx_fails=0
+        grubenv set raye_gfx_fails=0
+        exit
     fi
     i=$((i + 1))
     sleep "${RAYE_GFX_WAIT:-5}"

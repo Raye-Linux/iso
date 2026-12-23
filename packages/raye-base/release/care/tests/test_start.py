@@ -165,10 +165,10 @@ class Start(Fixture):
         self.starts(0)
         self.put("sessions", "1 1000 me seat0 1 user tty1 no -\n")
         self.put("var/log/raye/care/speed", "".join(f"{ms}\n" for ms in before))
-        self.put("units.txt", "Id=display-manager.service\nInactiveExitTimestampMonotonic=2000000\n"
+        self.put("units.txt", "Id=sddm.service\nInactiveExitTimestampMonotonic=2000000\n"
                  f"ActiveEnterTimestampMonotonic={seconds}000000\n")
         os.utime(self.root / "var/lib/dpkg/status", (GOOD - 50,) * 2)
-        self.program("systemctl", 'case "$*" in *Userspace*) echo 1000 ;; *" *"*) cat "$ROOT/units.txt" ;; esac')
+        self.program("systemctl", 'case "$*" in *Userspace*) echo 1000 ;; *display-manager*) echo sddm.service ;; *" *"*) cat "$ROOT/units.txt" ;; esac')
         self.look("started")
 
     def speed(self):

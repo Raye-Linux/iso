@@ -11,6 +11,7 @@ const KEPT: usize = 10;
 /// Fewer starts say nothing about what is usual.
 const ENOUGH: usize = 5;
 const MUCH_MS: u64 = 15_000;
+/// Another name for the one this PC has (sddm).
 const SCREEN: &str = "display-manager.service";
 
 /// Much slower than the middle one of the starts before.
@@ -48,8 +49,8 @@ fn units(said: &str) -> Vec<Unit> {
 
 /// From the first program to the sign-in screen, without the time a person
 /// took to type the password of the disk.
-fn took(units: &[Unit], first: u64) -> Option<u64> {
-    let screen = units.iter().find(|unit| unit.name == SCREEN)?.ready;
+fn took(units: &[Unit], screen: &str, first: u64) -> Option<u64> {
+    let screen = units.iter().find(|unit| unit.name == screen)?.ready;
     let typing: u64 = units.iter().filter(|u| u.name.starts_with("systemd-cryptsetup@")).map(|u| u.ready - u.began).sum();
     screen.checked_sub(first)?.checked_sub(typing)
 }
@@ -99,7 +100,9 @@ pub fn look(pc: &Pc, usual: bool) {
     let properties = "--property=Id,InactiveExitTimestampMonotonic,ActiveEnterTimestampMonotonic";
     let units = units(&pc.show(&[properties, "*"]));
     let first = pc.show(&["--property=UserspaceTimestampMonotonic", "--value"]).trim().parse::<u64>().unwrap_or(0) / 1000;
-    let Some(now) = took(&units, first) else { return };
+    let screen = pc.show(&["--property=Id", "--value", SCREEN]);
+    let screen = screen.trim();
+    let Some(now) = took(&units, screen, first) else { return };
     let file = pc.path("var/log/raye/care/speed");
     let mut all: Vec<u64> = lines(&file).iter().filter_map(|line| line.first()?.parse().ok()).collect();
     let twice = slow(&all, now) && all.split_last().is_some_and(|(last, before)| slow(before, *last));
@@ -109,7 +112,7 @@ pub fn look(pc: &Pc, usual: bool) {
     if write(&file, &rows).is_err() || !twice {
         return;
     }
-    let mut longest: Vec<&Unit> = units.iter().filter(|u| u.name.ends_with(".service") && u.name != SCREEN).collect();
+    let mut longest: Vec<&Unit> = units.iter().filter(|u| u.name.ends_with(".service") && u.name != screen).collect();
     longest.sort_by_key(|u| std::cmp::Reverse(u.ready - u.began));
     for unit in longest.iter().take(3) {
         eprintln!("raye-care: slow start of {now} ms: {} took {} ms", unit.name, unit.ready - unit.began);
@@ -141,11 +144,11 @@ mod tests {
 
     #[test]
     fn the_password_of_the_disk_is_not_the_start() {
-        let said = "Id=display-manager.service\nInactiveExitTimestampMonotonic=30000000\nActiveEnterTimestampMonotonic=31000000\n\n\
+        let said = "Id=sddm.service\nInactiveExitTimestampMonotonic=30000000\nActiveEnterTimestampMonotonic=31000000\n\n\
                     Id=systemd-cryptsetup@luks.service\nInactiveExitTimestampMonotonic=5000000\nActiveEnterTimestampMonotonic=25000000\n\n\
                     Id=never.service\nInactiveExitTimestampMonotonic=0\nActiveEnterTimestampMonotonic=0\n";
         let units = units(said);
         assert_eq!(units.len(), 2);
-        assert_eq!(took(&units, 2000), Some(9000));
+        assert_eq!(took(&units, "sddm.service", 2000), Some(9000));
     }
 }

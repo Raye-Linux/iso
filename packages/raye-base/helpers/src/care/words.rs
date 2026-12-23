@@ -53,12 +53,12 @@ const MESSAGES: [Message; 11] = [
         window: false,
         en: Text {
             title: "Raye repaired your PC",
-            body: "It didn't start any more, so Raye went back to how it was on {when}. Your files are all here. Updates and apps installed after that moment were undone.",
+            body: "It wouldn't start, so Raye went back to {when}. Your files are safe. Updates and apps added since were undone.",
             button: "Details",
         },
         fr: Text {
             title: "Raye a réparé votre PC",
-            body: "Il ne démarrait plus. Raye est revenu à son état du {when}. Tous vos fichiers sont là. Les mises à jour et les applications installées après ce moment ont été annulées.",
+            body: "Il ne démarrait plus. Raye est revenu au {when}. Vos fichiers sont intacts. Les ajouts faits depuis ont été annulés.",
             button: "Détails",
         },
     },

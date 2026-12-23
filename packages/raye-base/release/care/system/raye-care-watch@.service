@@ -7,4 +7,6 @@ DefaultDependencies=no
 
 [Service]
 Type=exec
+# its own slice would be stopped before the update it frees
+Slice=system.slice
 ExecStart=/usr/libexec/raye-helper raye-care watch-update %i.service

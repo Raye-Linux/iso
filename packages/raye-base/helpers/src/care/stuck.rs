@@ -12,9 +12,14 @@ use std::time::Duration;
 
 const AT_START: &str = "raye-update-install.service";
 const CODE: &str = "RAYE-UPD-04";
-const MINUTE: Duration = Duration::from_secs(60);
+/// Between two looks at the update, and at whether the PC shuts down.
+const LOOK: u32 = 60;
+const STEP: u32 = 10;
 /// Without any work done: no processor time, nothing read, nothing written.
-const STUCK_MINUTES: u32 = 15;
+const STUCK: u32 = 15 * 60;
+/// Somebody waits for the PC to go off: raye-care's own repairs get 75
+/// seconds there in all.
+const STUCK_AT_SHUTDOWN: u32 = 20;
 /// Looks, five seconds apart, until the update shows.
 const BEGINS: usize = 12;
 /// More than this and freeing it does not help.
@@ -36,10 +41,11 @@ struct Watch {
 }
 
 impl Watch {
-    /// One more minute; the program to end, when there is one.
-    fn minute(&mut self, now: &[Program]) -> Option<Program> {
+    /// `passed` seconds after the last look; the program to end, when one did
+    /// nothing for `limit` seconds.
+    fn look(&mut self, now: &[Program], passed: u32, limit: u32) -> Option<Program> {
         let waited = |p: &Program| match self.seen.get(&p.pid) {
-            Some((work, minutes)) if *work == p.work => minutes + 1,
+            Some((work, waited)) if *work == p.work => waited + passed,
             _ => 0,
         };
         self.seen = now.iter().map(|p| (p.pid, (p.work, waited(p)))).collect();
@@ -47,7 +53,7 @@ impl Watch {
         let last = now.iter().filter(|p| started_by_dpkg(p, now) && !now.iter().any(|child| child.parent == p.pid));
         // one that still works is a sign that the update does
         let waits: Vec<_> = last.map(|p| (p, self.seen[&p.pid].1)).collect();
-        if waits.iter().any(|(_, minutes)| *minutes < STUCK_MINUTES) {
+        if waits.iter().any(|(_, waited)| *waited < limit) {
             return None;
         }
         waits.into_iter().map(|(p, _)| p.clone()).next()
@@ -109,37 +115,48 @@ pub fn watch(pc: &Pc, unit: &str) {
         }
         pc.rest(Duration::from_secs(5));
     }
+    let mut passed = 0;
+    let mut down = pc.stopping();
     while let Some(now) = running(pc, unit) {
-        if let Some(stuck) = watch.minute(&now) {
-            if ended == MOST {
+        if down {
+            pc.run("plymouth", &["display-message", "--text=raye:finishing-updates"], 5);
+        }
+        if let Some(stuck) = watch.look(&now, passed, if down { STUCK_AT_SHUTDOWN } else { STUCK }) {
+            if ended == MOST && !down {
                 Notes::system(pc).remember(CODE, "failed");
                 Notes::system(pc).add_open(CODE);
                 return;
             }
             ended += 1;
-            eprintln!("raye-care: {unit}: {} did nothing for {STUCK_MINUTES} minutes, ending it", stuck.name);
-            end(pc, &stuck);
+            eprintln!("raye-care: {unit}: {} hangs, ending it", stuck.name);
+            end(pc, &stuck, if down { STEP / 2 } else { STEP * 2 });
         }
-        pc.rest(MINUTE);
+        passed = 0;
+        // a shutdown is noticed within one step
+        while passed < if down { STEP } else { LOOK } {
+            pc.rest(Duration::from_secs(STEP.into()));
+            passed += STEP;
+            down = down || pc.stopping();
+        }
     }
     if ended > 0 {
         Notes::system(pc).remember(CODE, "repaired");
         // whether the update is whole now is for the check of the packages;
         // an install at start is followed by a start, which looks too
-        if unit != AT_START {
+        if unit != AT_START && !down {
             pc.start_soon("raye-care.service");
         }
     }
 }
 
 /// Asked first, then made to. Only when it is still the same program.
-fn end(pc: &Pc, stuck: &Program) {
+fn end(pc: &Pc, stuck: &Program, patience: u32) {
     for signal in ["-TERM", "-KILL"] {
         if program(pc, stuck.pid).is_none_or(|p| p.work[0] != stuck.work[0]) {
             return;
         }
         pc.run("kill", &[signal, &stuck.pid.to_string()], 10);
-        pc.rest(Duration::from_secs(20));
+        pc.rest(Duration::from_secs(patience.into()));
     }
 }
 
@@ -156,30 +173,30 @@ mod tests {
     }
 
     fn minutes(watch: &mut Watch, all: &[Program], n: u32) -> Option<u32> {
-        (0..n).find_map(|_| watch.minute(all)).map(|p| p.pid)
+        (0..n).find_map(|_| watch.look(all, 60, STUCK)).map(|p| p.pid)
     }
 
     #[test]
     fn ends_the_last_program_after_the_limit_and_not_before() {
         let mut watch = Watch::default();
-        assert_eq!(minutes(&mut watch, &update(3), STUCK_MINUTES), None);
+        assert_eq!(minutes(&mut watch, &update(3), STUCK / 60), None);
         assert_eq!(minutes(&mut watch, &update(3), 1), Some(5));
     }
 
     #[test]
     fn a_little_work_starts_the_count_again() {
         let mut watch = Watch::default();
-        assert_eq!(minutes(&mut watch, &update(3), STUCK_MINUTES), None);
-        assert_eq!(minutes(&mut watch, &update(4), STUCK_MINUTES), None);
+        assert_eq!(minutes(&mut watch, &update(3), STUCK / 60), None);
+        assert_eq!(minutes(&mut watch, &update(4), STUCK / 60), None);
     }
 
     #[test]
     fn another_program_with_the_same_number_is_another_program() {
         let mut watch = Watch::default();
-        minutes(&mut watch, &update(3), STUCK_MINUTES);
+        minutes(&mut watch, &update(3), STUCK / 60);
         let mut next = update(3);
         next[4].work[0] += 1;
-        assert_eq!(watch.minute(&next), None);
+        assert_eq!(watch.look(&next, 60, STUCK), None);
     }
 
     #[test]
@@ -195,7 +212,14 @@ mod tests {
         for used in 0..99 {
             let mut all = update(3);
             all.push(p(7, 4, "zstd", used));
-            assert_eq!(watch.minute(&all), None);
+            assert_eq!(watch.look(&all, 60, STUCK), None);
         }
+    }
+    #[test]
+    fn at_a_shutdown_the_time_it_hung_before_counts() {
+        let mut watch = Watch::default();
+        assert_eq!(minutes(&mut watch, &update(3), 3), None);
+        assert_eq!(watch.look(&update(3), 10, STUCK_AT_SHUTDOWN).map(|p| p.pid), Some(5));
+        assert_eq!(watch.look(&update(4), 10, STUCK_AT_SHUTDOWN), None);
     }
 }

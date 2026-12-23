@@ -153,7 +153,8 @@ class Care(unittest.TestCase):
     def hang(self, polls):
         """raye-update > apt-get > dpkg > foo.postinst > systemctl, which waits."""
         self.put("group", "/system.slice/raye-update.service\n")
-        self.program("systemctl", 'case "$*" in *ControlGroup*) n=$(cat "$ROOT/polls"); [ "$n" -gt 0 ] || exit 0; '
+        self.put("state", "running\n")
+        self.program("systemctl", 'case "$*" in *SystemState*) cat "$ROOT/state" ;; *ControlGroup*) n=$(cat "$ROOT/polls"); [ "$n" -gt 0 ] || exit 0; '
                                   'echo $((n-1)) > "$ROOT/polls"; cat "$ROOT/group" ;; esac')
         self.put("polls", str(polls))
         self.put("sys/fs/cgroup/system.slice/raye-update.service/cgroup.procs", "10\n11\n12\n13\n14\n")
@@ -174,6 +175,34 @@ class Care(unittest.TestCase):
         self.assertEqual(self.calls("kill"), ["kill -TERM 14"])
         self.assertEqual(self.history(), [("RAYE-UPD-04", "repaired")])
         self.assertIn("systemctl start --no-block raye-care.service", self.calls("systemctl"))
+
+    def test_a_shutdown_does_not_wait_for_a_program_that_hangs(self):
+        self.hang(polls=6)
+        self.put("state", "stopping\n")
+        self.program("plymouth", "")
+        self.watch()
+        self.assertEqual(self.calls("kill"), ["kill -TERM 14"])
+        self.assertIn("plymouth display-message --text=raye:finishing-updates", self.calls("plymouth"))
+        # nothing new is started on the way down
+        self.assertEqual([c for c in self.calls("systemctl") if " start " in c], [])
+
+    def test_the_watcher_lives_on_during_a_shutdown(self):
+        unit = (pathlib.Path(__file__).parents[1] / "system/raye-care-watch@.service").read_text()
+        self.assertIn("\nDefaultDependencies=no\n", unit)
+        # the slice systemd makes for a unit with an @ is stopped first
+        self.assertIn("\nSlice=system.slice\n", unit)
+
+    def test_a_shutdown_leaves_a_program_that_works_alone(self):
+        self.hang(polls=3)
+        self.put("state", "stopping\n")
+        self.program("plymouth", "")
+        self.watch()
+        self.assertEqual(self.calls("kill"), [])
+
+    def test_a_repair_holds_a_shutdown_for_75_seconds_at_most(self):
+        self.put("packages", "iF \n")
+        self.look()
+        self.assertIn("--property=TimeoutStopSec=75s", self.calls("systemd-run")[0])
 
     def test_the_repair_of_an_update_is_watched_too(self):
         self.put("packages", "iF \n")

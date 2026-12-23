@@ -102,7 +102,8 @@ impl Pc {
 
     /// A long repair in a unit of its own: ending raye-care, or a shutdown,
     /// does not cut it in the middle: it is not told to stop (SIGCONT does
-    /// nothing), and has 15 minutes to finish.
+    /// nothing). A shutdown waits a little over a minute: by then the watcher
+    /// (stuck.rs) ended what hung, and the next start finishes the rest.
     pub fn run_apart(&self, unit: &str, command: &[&str]) {
         const NEVER: u32 = 0;
         // it may meet the same program that made the update hang
@@ -110,7 +111,7 @@ impl Pc {
         let unit = format!("--unit={unit}");
         let mut args = vec![
             "--quiet", "--wait", "--collect", &unit, &watch, "--property=KillMode=mixed", "--property=KillSignal=SIGCONT",
-            "--property=TimeoutStopSec=15min", "--",
+            "--property=TimeoutStopSec=75s", "--",
         ];
         args.extend(command);
         self.run("systemd-run", &args, NEVER);
@@ -137,6 +138,11 @@ impl Pc {
             shown.lines().find_map(|line| line.strip_prefix(key)?.strip_prefix('=')).unwrap_or_default().to_owned()
         };
         Unit { active: value("ActiveState"), enabled: value("UnitFileState") }
+    }
+
+    /// The PC is on its way down.
+    pub fn stopping(&self) -> bool {
+        self.show(&["--property=SystemState", "--value"]).trim() == "stopping"
     }
 
     /// The control group a unit runs in; None when it does not run.

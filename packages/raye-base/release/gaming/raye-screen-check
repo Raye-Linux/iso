@@ -80,7 +80,7 @@ def main():
     for name, sync in found:
         print(screen_line(name, sync))
     if not found:
-        print("Screens: run this in a terminal of the Plasma desktop, signed in")
+        print("Screens: run this in a terminal of the Raye desktop, signed in")
     allowed = run("kreadconfig6", "--file", "kwinrc", "--group", "Compositing",
                   "--key", "AllowTearing", "--default", "true").strip() != "false"
     cards = sorted(glob.glob("/dev/dri/card*"))

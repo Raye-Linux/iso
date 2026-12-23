@@ -13,4 +13,7 @@ fi
 [ -e "$runtime/scheduler" ] &&
     "$systemctl" --no-ask-password stop raye-game-scheduler.service 2>/dev/null
 rm -f "$runtime/effects" "$runtime/scheduler" "$runtime/active"
+# power-profiles-daemon just wrote its own processor setting (EPP) as the
+# hold ended; that unit waits two seconds, then puts back the one for mains
+"$systemctl" --user --no-block start raye-ac-epp-login.service 2>/dev/null
 exit 0

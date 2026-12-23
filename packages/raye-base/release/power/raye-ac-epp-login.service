@@ -1,5 +1,5 @@
 [Unit]
-Description=Re-apply AC CPU energy performance preference after login
+Description=Re-apply AC CPU energy performance preference after login or a game
 Documentation=https://github.com/Raye-Linux/handbook
 ConditionPathExistsGlob=/sys/devices/system/cpu/cpu*/cpufreq/energy_performance_preference
 PartOf=graphical-session.target

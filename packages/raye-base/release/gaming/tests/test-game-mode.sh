@@ -380,6 +380,11 @@ expect "waiting: a Windows game is seen when it starts" within 60 registered 520
 gone 520
 kill "$watcher"; wait "$watcher" 2>/dev/null || true
 
+# power-profiles-daemon writes its own processor setting when the hold of a
+# game ends: on mains, Raye's is put back, not only at the next sign-in
+run_start; run_end
+expect "end: the processor setting for mains is put back" has "$log" "systemctl --user --no-block start raye-ac-epp-login.service"
+
 # ------------------------------------------------------- damaged files
 rm -rf "$xrt/.flatpak" "$xrt/raye-game-mode"; mkdir -p "$xrt/.flatpak/600" "$xrt/raye-game-mode"
 head -c 300 /dev/urandom > "$xrt/.flatpak/600/info"

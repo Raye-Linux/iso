@@ -118,6 +118,18 @@ class TheTool(unittest.TestCase):
             self.assertIn("    shortVersion:        1.0 Beta Matterhorn\n", text)
             self.assertIn("    shortVersionedName:  Raye 1.0 Beta Matterhorn\n", text)
 
+    def test_a_finished_release_puts_its_name_in_brackets(self):
+        (self.iso / "VERSION").write_text("4.0\n")
+        rn.run(self.iso, write=True, stream=io.StringIO())
+        text = (self.iso / rn.RELEASE_DIR / "os-release").read_text()
+        self.assertIn('PRETTY_NAME="Raye Linux 4.0 (Moonbow)"\n', text)
+        self.assertIn('VERSION="4.0 (Moonbow)"\n', text)
+        self.assertIn('VERSION_ID="4.0"\n', text)
+        # package sources and other tools read these two: they stay Ubuntu's
+        self.assertIn("VERSION_CODENAME=resolute\n", text)
+        self.assertIn("UBUNTU_CODENAME=resolute\n", text)
+        self.assertIn("RELEASE=4.0\n", (self.iso / "tools/release.conf").read_text())
+
     def test_a_dev_version_only_changes_the_system(self):
         paths = ["../" + r + "/VERSION" for r in ("installer", "settings", "store", "handbook")]
         keep = {p: (self.iso / p).read_text() for p in ["tools/release.conf", *paths] if (self.iso / p).is_file()}
@@ -129,7 +141,7 @@ class TheTool(unittest.TestCase):
         # and the finished release takes the word away
         (self.iso / "VERSION").write_text("4.0\n")
         rn.run(self.iso, write=True, stream=io.StringIO())
-        self.assertEqual((self.iso / rn.RELEASE_DIR / "issue.net").read_text(), "Raye Linux 4.0\n")
+        self.assertEqual((self.iso / rn.RELEASE_DIR / "issue.net").read_text(), "Raye Linux 4.0 (Moonbow)\n")
         self.assertIn("RELEASE=4.0\n", (self.iso / "tools/release.conf").read_text())
 
     def test_a_hand_edit_is_caught(self):
@@ -156,7 +168,7 @@ class TheTool(unittest.TestCase):
         self.assertEqual(rn.shown("1.0 Beta 2", "Sundog"), "1.0 Beta Sundog")
         self.assertEqual(rn.shown("1.0 Beta", "Brocken"), "1.0 Beta Brocken")
         self.assertEqual(rn.shown("1.0 Beta 2", ""), "1.0 Beta 2")
-        self.assertEqual(rn.shown("1.1", "Crepuscule"), "1.1 Crepuscule")
+        self.assertEqual(rn.shown("1.1", "Crepuscule"), "1.1 (Crepuscule)")
 
     def test_an_unnamed_release_keeps_its_number(self):
         self.name("1.0 Beta 2:")

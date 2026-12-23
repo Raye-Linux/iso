@@ -104,7 +104,9 @@ full_release() {
     local release=$1 n
     n=$(awk -F: -v v="$release" '!/^#/ { k = $1; sub(/[ \t]+$/, "", k); if (k == v) { n = $2; sub(/#.*/, "", n); gsub(/[ \t]/, "", n); print n; exit } }' "$here/release-names")
     # a name takes the place of a beta's number ("1.0 Beta 2" named Sundog
-    # is "1.0 Beta Sundog"), as tools/release_name.py shown() says
+    # is "1.0 Beta Sundog") and stands in brackets on a finished release
+    # ("4.0 (Moonbow)"), as tools/release_name.py shown() says
+    case $release in *" Beta"*) ;; *) n=${n:+($n)} ;; esac
     if [ -n "$n" ]; then release=$(sed -E 's/( Beta) [0-9]+$/\1/' <<<"$release"); fi
     printf '%s%s\n' "$release" "${n:+ $n}"
 }
@@ -436,8 +438,8 @@ check_release() {
         err "release-names has no usable line for \"$version\""
     [ "$(python3 -B "$here/tools/release_name.py")" = "$release" ] ||
         err "release-names and tools/release_name.py disagree on \"$version\""
-    [[ $release =~ ^$number(\ Beta)?(\ [0-9]+|\ [A-Za-z]+)?$ ]] ||
-        err "the release of $number is not \"<number> [Beta] <number or name>\": \"$release\""
+    [[ $release =~ ^$number(\ Beta(\ [0-9]+|\ [A-Za-z]+)?|\ Dev|\ \([A-Za-z]+\))?$ ]] ||
+        err "the release of $number is not \"<number>\", \"<number> (Name)\" or \"<number> Beta <number or name>\": \"$release\""
     [ "$(field VERSION_ID "$rel/os-release")" = "$number" ] || err "os-release VERSION_ID is not $number"
     [ "$(field VERSION "$rel/os-release")" = "$release" ] || err "os-release VERSION is not \"$release\""
     [ "$(field PRETTY_NAME "$rel/os-release")" = "Raye Linux $release" ] ||

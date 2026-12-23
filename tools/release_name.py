@@ -84,9 +84,12 @@ def read_names(iso=ISO):
 def shown(version, name):
     """The release as people read it. A name takes the place of the beta's
     number: "1.0 Beta 2" named Sundog is "1.0 Beta Sundog", as "1.0 Beta"
-    named Brocken was "1.0 Beta Brocken". Without a name the number stays."""
+    named Brocken was "1.0 Beta Brocken". A finished release puts it in
+    brackets: "4.0 (Moonbow)". Without a name the number stays."""
     if not name:
         return version
+    if " Beta" not in version:
+        return f"{version} ({name})"
     without_number = re.sub(r"( Beta) \d+$", r"\1", version)
     return f"{without_number} {name}"
 

@@ -16,7 +16,8 @@ SYSTEMCTL = """
 last=; for a in "$@"; do last=$a; done
 unit="$ROOT/units/$last"
 case " $* " in
-*" show "*) [ -e "$unit" ] && cat "$unit" || printf 'LoadState=not-found\\nActiveState=inactive\\nUnitFileState=\\nResult=success\\n' ;;
+*" show "*) [ -e "$unit" ] && cat "$unit" || printf 'LoadState=not-found\\nActiveState=inactive\\nUnitFileState=\\nResult=success\\n'
+    [ ! -e "$unit.then" ] || mv "$unit.then" "$unit" ;;
 *" restart "*|*" start "*) [ -e "$ROOT/broken" ] && exit 1
     printf 'LoadState=loaded\\nActiveState=active\\nUnitFileState=enabled\\nResult=success\\n' > "$unit" ;;
 esac
@@ -148,6 +149,18 @@ class Care(unittest.TestCase):
         self.assertEqual(self.history(), [])
 
     # -------------------------------------------------------------- network
+
+    def test_a_unit_that_still_tries_by_itself_is_waited_for(self):
+        self.unit("NetworkManager", "failed", result="exit-code")
+        (self.root / "units/NetworkManager.service").rename(self.root / "units/NetworkManager.service.then")
+        self.unit("NetworkManager", "activating")
+        self.look()
+        self.repaired("RAYE-NET-02")
+
+    def test_a_unit_that_starts_for_long_is_left_alone(self):
+        self.unit("NetworkManager", "activating")
+        self.look()
+        self.assertEqual((self.history(), self.open()), ([], []))
 
     def test_net_02_a_failed_network_service_starts_again(self):
         self.unit("NetworkManager", "failed", result="exit-code")

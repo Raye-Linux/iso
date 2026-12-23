@@ -7,6 +7,9 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use std::{env, fs, thread};
 
+/// How often a unit that is still starting is looked at again.
+const ON_ITS_WAY: usize = 4;
+
 pub struct Pc {
     test: Option<PathBuf>,
     session: bool,
@@ -127,9 +130,17 @@ impl Pc {
         Unit { active: value("ActiveState"), enabled: value("UnitFileState") }
     }
 
-    /// A failed unit that is wanted.
+    /// A failed unit that is wanted. systemd starts a unit again a few times
+    /// before it gives up, so a unit on its way is waited for.
     pub fn died(&self, name: &str) -> bool {
-        let unit = self.unit(name);
+        let mut unit = self.unit(name);
+        for _ in 0..ON_ITS_WAY {
+            if unit.active != "activating" {
+                break;
+            }
+            self.rest(Duration::from_secs(5));
+            unit = self.unit(name);
+        }
         unit.failed() && unit.wanted()
     }
 

@@ -8,7 +8,9 @@
 # reported, it needs the key enrolment flow that comes later. Ubuntu's
 # OEM enablement packages are never pulled in.
 #
-# Exit 75 means "try again later" (no network yet).
+# Exit 75 means "try again later" (no network yet): the service does, a
+# minute later. What stands in the way goes to drivers-problem, and
+# raye-hw-notice tells the person.
 #
 # It looks once, and again when the graphics cards of the PC change (a new
 # card, a card moved to another PC): the cards it saw are kept in
@@ -34,6 +36,12 @@ panel_file=$state/drivers-nvidia-panel
 # stands in for NVIDIA's DKMS package). Until Raye has them for the driver
 # this PC needs, nothing is installed and the next start looks again.
 release=${RAYE_UNAME_R:-$(uname -r)}
+# why the NVIDIA card has no driver of its own yet, and the start it was
+# written in: offline, missing (Raye has none for it yet), failed, old
+# (NVIDIA dropped the card), restart (it is in, and works after a restart)
+problem_file=$state/drivers-problem
+# raye-hw-drivers or apt's daily run can hold the packages at the same start
+lock=DPkg::Lock::Timeout=600
 on_raye_kernel() { case $release in *-raye) return 0 ;; esac; return 1; }
 
 # the graphics cards of this PC, "vendor:device" one per line, sorted
@@ -48,6 +56,22 @@ cards() {
     done | sort -u
 }
 
+nvidia_cards() { cards | sed -n 's/^0x10de:0x//p'; }
+
+# The cards that only work with NVIDIA's open kernel modules, by device
+# number. NVIDIA, README of the 620.73.04 driver, chapter "Open Linux Kernel
+# Modules": "Blackwell and later are only supported by the open kernel
+# modules."
+#   https://download.nvidia.com/XFree86/Linux-x86_64/620.73.04/README/kernel_open.html
+# and Grace Hopper: "you must use the open-source GPU kernel modules"
+#   https://developer.nvidia.com/blog/nvidia-transitions-fully-towards-open-source-gpu-kernel-modules
+# The numbers are in NVIDIA's table of compatible GPUs: Grace Hopper is 2342
+# and 2348, Ada ends at 28f8, Blackwell starts at 2901, newer cards follow.
+#   https://github.com/NVIDIA/open-gpu-kernel-modules (README.md, 620.85.02)
+# Ubuntu's closed packages (580, 595) list these cards as well, so their
+# lists cannot tell.
+open_only_cards() { nvidia_cards | grep -E '^(2342|2348|2[9a-f][0-9a-f]{2}|[3-9a-f][0-9a-f]{3})$'; }
+
 record_cards() { mkdir -p "$state" && cards > "$hardware_file"; }
 
 cards_changed() {
@@ -59,14 +83,41 @@ nvidia_driver_installed() {
     dpkg-query -W -f='${db:Status-Abbrev} ${Package}\n' 'nvidia-driver-*' 2>/dev/null | grep -q '^ii  *nvidia-driver-'
 }
 
-retry_nvidia_skip() {
-    on_raye_kernel && grep -qs '^skipped nvidia-driver-' "$done_file" && ! nvidia_driver_installed
+# a closed driver on a card that only works with the open modules. An open
+# one next to it is fine: Ubuntu's nvidia-driver-620 is an empty package
+# that brings nvidia-driver-620-open
+wrong_driver() {
+    [ -n "$(open_only_cards)" ] && nvidia_driver_installed &&
+        ! dpkg-query -W -f='${db:Status-Abbrev} ${Package}\n' 'nvidia-driver-*' 2>/dev/null |
+            grep -q '^ii  *nvidia-driver-.*-open$'
 }
+
+# done, but worth another look: a driver skipped on Ubuntu's kernel, or
+# "nothing to install" (written before Raye 4.0 also when the PC had no
+# package lists yet, as after an installation without a network)
+retry_nvidia() {
+    if grep -qs '^skipped nvidia-driver-' "$done_file"; then on_raye_kernel || return 1
+    else grep -qsx 'nothing to install' "$done_file" && [ -n "$(nvidia_cards)" ] || return 1
+    fi
+    ! nvidia_driver_installed
+}
+
+# what the person has to know; nothing while a working driver is in
+tell() {
+    [ "$1" != restart ] && nvidia_driver_installed && ! wrong_driver && return
+    mkdir -p "$state" &&
+        { echo "$1"; cat /proc/sys/kernel/random/boot_id; } > "$problem_file.new" &&
+        mv "$problem_file.new" "$problem_file"
+}
+
+online() { getent hosts archive.ubuntu.com >/dev/null 2>&1; }
+later() { tell offline; exit 75; }
 
 if [ "${1:-}" = --needed ]; then
     [ -e "$done_file" ] || exit 0
     [ -e "$panel_file" ] && exit 0
-    retry_nvidia_skip && exit 0
+    retry_nvidia && exit 0
+    wrong_driver && exit 0
     # done before the cards were kept (Raye 1.0 Beta and older): keep them now
     if [ ! -e "$hardware_file" ]; then
         record_cards
@@ -78,9 +129,9 @@ fi
 
 # the NVIDIA Control Panel only, once
 if [ -e "$panel_file" ] && [ "${1:-}" != --again ]; then
-    getent hosts archive.ubuntu.com >/dev/null 2>&1 || exit 75
+    online || exit 75
     apt-get update -q || exit 75
-    DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends nvidia-settings || exit 1
+    DEBIAN_FRONTEND=noninteractive apt-get -o "$lock" install -y -q --no-install-recommends nvidia-settings || exit 1
     rm -f "$panel_file"
     exit 0
 fi
@@ -88,87 +139,121 @@ fi
 changed=
 cards_changed && changed=yes
 # --again: asked for from Raye Settings, look even if done once already
-if retry_nvidia_skip; then
+if retry_nvidia || wrong_driver; then
     rm -f "$done_file" || exit 1
 elif [ "${1:-}" != --again ] && [ -z "$changed" ] && [ -e "$done_file" ]; then
     exit 0
 fi
 command -v ubuntu-drivers >/dev/null || exit 0
 
-finish() { mkdir -p "$state"; echo "$1" > "$done_file"; record_cards; exit 0; }
+# finish <what was done> [what to tell]
+finish() {
+    mkdir -p "$state"
+    echo "$1" > "$done_file"
+    record_cards
+    rm -f "$problem_file"
+    [ -z "${2:-}" ] || tell "$2"
+    exit 0
+}
+
+# NVIDIA's is the only driver this script can bring
+[ -n "$(nvidia_cards)" ] || finish "nothing to install"
 
 # new cards on a PC that already has an NVIDIA driver: it stays, whichever
-# one it is (Settings > Raye Update > Drivers changes it)
-if [ -n "$changed" ] && [ "${1:-}" != --again ] && nvidia_driver_installed; then
+# one it is (Settings > Raye Update > Drivers changes it), unless the card
+# cannot work with it
+if [ -n "$changed" ] && [ "${1:-}" != --again ] && nvidia_driver_installed && ! wrong_driver; then
     finish "kept the installed NVIDIA driver"
 fi
 
-getent hosts archive.ubuntu.com >/dev/null 2>&1 || exit 75
+online || later
+# before ubuntu-drivers: without package lists it finds nothing
+apt-get update -q || later
+# apt-get update also ends well when it could fetch nothing
+apt-cache pkgnames nvidia-driver- | grep -q . || later
+if on_raye_kernel; then apt-cache pkgnames linux-modules-nvidia- | grep -q -- '-raye$' || later; fi
 
 devices=$(ubuntu-drivers devices 2>/dev/null)
-selection=$(printf '%s\n' "$devices" | awk '
-    /^== / { device++ }
-    $1 == "driver" && $2 == ":" && $NF == "recommended" &&
-    $3 ~ /^(nvidia-driver-[0-9]+(-open)?|bcmwl-kernel-source)$/ {
-        print device + 0, $3
-        exit
-    }')
-recommended=${selection#* }
-device=${selection%% *}
-[ -n "$recommended" ] || finish "nothing to install"
 
-if on_raye_kernel; then
-    case $recommended in
-    nvidia-driver-*) ;;
-    *)  echo "raye-drivers: $recommended would be built on this PC (DKMS), not installing it" >&2
-        finish "skipped $recommended (DKMS)" ;;
-    esac
-    apt-get update -q || exit 75
-    modules=linux-modules-nvidia-${recommended#nvidia-driver-}-raye
-    if ! apt-cache show "$modules" >/dev/null 2>&1; then
-        preferred=
-        case $recommended in *-open) preferred=-open ;; esac
-        fallback=$(printf '%s\n' "$devices" | awk -v target="$device" -v preferred="$preferred" '
-            /^== / { device++ }
-            device + 0 == target && $1 == "driver" && $2 == ":" &&
-            $3 ~ /^nvidia-driver-[0-9]+(-open)?$/ {
-                branch = substr($3, length("nvidia-driver-") + 1)
-                flavour = branch ~ /-open$/ ? "-open" : ""
-                print branch + 0, flavour == preferred ? 1 : 0, branch
-            }' | sort -k1,1nr -k2,2nr | while read -r number match branch; do
-                if apt-cache show "linux-modules-nvidia-$branch-raye" >/dev/null 2>&1; then
-                    echo "nvidia-driver-$branch"
-                    break
-                fi
-            done)
-        if [ -z "$fallback" ]; then
-            echo "raye-drivers: no Raye kernel modules for $recommended or its alternatives yet" >&2
-            exit 0
-        fi
-        echo "raye-drivers: selected $fallback because $recommended has no Raye kernel modules" >&2
-        recommended=$fallback
-        modules=linux-modules-nvidia-${recommended#nvidia-driver-}-raye
-    else
-        echo "raye-drivers: selected recommended $recommended with Raye kernel modules" >&2
-    fi
-    DEBIAN_FRONTEND=noninteractive apt-get install -y -q "$recommended" "$modules" nvidia-settings || exit 1
-    finish "installed $recommended $modules"
-fi
+# The drivers for the card, best first: the recommended one, then the newest
+# branch, then the kind (open or closed) of the recommended one. For a card
+# that only works with the open modules nothing else is in the list, and it
+# decides when the PC has another NVIDIA card too. The server drivers are
+# left out.
+candidates() {
+    printf '%s\n' "$devices" |
+        awk -v only="$(open_only_cards | tr 'a-f\n' 'A-F ')" '
+        BEGIN { n = split(only, ids, " ") }
+        /^== / { device++ }
+        $1 == "modalias" { for (i = 1; i <= n; i++) if (index($3, "v000010DEd0000" ids[i] "sv")) card[device] = 1 }
+        $1 == "driver" && $3 ~ /^nvidia-driver-[0-9]+(-open)?$/ {
+            name[++k] = $3
+            of[k] = device
+            if ($NF == "recommended") recommended[device] = $3
+        }
+        END {
+            for (i = 1; i <= device && !t; i++) if (n ? (i in card) : (i in recommended)) t = i
+            open = n || recommended[t] ~ /-open$/
+            for (i = 1; i <= k; i++) {
+                if (of[i] != t || (n && name[i] !~ /-open$/)) continue
+                branch = name[i]
+                sub(/^nvidia-driver-/, "", branch)
+                print (name[i] == recommended[t]) + 0, branch + 0, ((name[i] ~ /-open$/) == open) + 0, name[i]
+            }
+        }' | sort -k1,1nr -k2,2nr -k3,3nr | cut -d' ' -f4
+}
 
+# the signed kernel modules of driver $1 for the kernel in use: Raye's, or
 # "nvidia-driver-580, (kernel modules provided by linux-modules-nvidia-580-generic-hwe-26.04)"
-modules=$(ubuntu-drivers list 2>/dev/null |
-    sed -n "s/^$recommended, (kernel modules provided by \(.*\))\$/\1/p" | head -n 1)
-if [ -z "$modules" ]; then
-    echo "raye-drivers: $recommended has no signed modules, not installing it" >&2
-    finish "skipped $recommended (unsigned)"
+on_raye_kernel || signed=$(ubuntu-drivers list 2>/dev/null)
+modules_of() {
+    if on_raye_kernel; then
+        m=linux-modules-nvidia-${1#nvidia-driver-}-raye
+        apt-cache show "$m" >/dev/null 2>&1 && echo "$m"
+    else
+        printf '%s\n' "$signed" | sed -n "s/^$1, (kernel modules provided by \(.*\))\$/\1/p" | head -n 1
+    fi
+}
+
+list=$(candidates)
+driver=
+modules=
+for d in $list; do
+    modules=$(modules_of "$d")
+    [ -n "$modules" ] || continue
+    driver=$d
+    break
+done
+
+if [ -z "$list" ] && [ -z "$(open_only_cards)" ]; then
+    finish "no NVIDIA driver for this card" old
 fi
+if [ -z "$driver" ]; then
+    echo "raye-drivers: no signed kernel modules for" ${list:-this card} >&2
+    # Raye's own modules can come any day: the next start looks again
+    if on_raye_kernel || [ -z "$list" ]; then tell missing; exit 0; fi
+    finish "skipped $(echo "$list" | head -n 1) (unsigned)" missing
+fi
+echo "raye-drivers: selected $driver with $modules" >&2
+
+# a closed driver leaves together with its modules: two builds of nvidia.ko
+# must not stay side by side ("name-" asks apt to remove)
+old=
+if wrong_driver; then
+    old=$(dpkg-query -W -f='${db:Status-Abbrev} ${Package}\n' 'linux-modules-nvidia-*' 2>/dev/null |
+        sed -n 's/^ii  *\(linux-modules-nvidia-.*\)$/\1/p' | grep -v -e '-open-' -e '-open$' | sed 's/$/-/')
+fi
+
+# already in ("Check again" in Settings): nothing to restart for
+restart=restart
+dpkg-query -W -f='${db:Status-Abbrev} ${Package}\n' 'nvidia-driver-*' 2>/dev/null | grep -qx "ii  *$driver" && restart=
 
 # nvidia-settings is only a Recommends of the driver; it is the NVIDIA
 # Control Panel in Start
-panel=
-case $recommended in nvidia-driver-*) panel=nvidia-settings ;; esac
-
-apt-get update -q || exit 75
-# shellcheck disable=SC2086  # empty when there is no panel to add
-DEBIAN_FRONTEND=noninteractive apt-get install -y -q "$recommended" "$modules" $panel || exit 1
-finish "installed $recommended $modules"
+# shellcheck disable=SC2086  # $old is a list, often empty
+if ! DEBIAN_FRONTEND=noninteractive apt-get -o "$lock" install -y -q "$driver" "$modules" nvidia-settings $old; then
+    online || later
+    tell failed
+    exit 1
+fi
+finish "installed $driver $modules" "$restart"

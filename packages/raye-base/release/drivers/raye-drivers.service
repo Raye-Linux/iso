@@ -6,16 +6,22 @@ Description=Install the graphics driver this computer needs
 # and the sign-in screen comes first: looking for missing drivers took the
 # processors from it
 After=NetworkManager.service multi-user.target graphical.target
+# the tries are a minute apart: never stopped by the start limit
+StartLimitIntervalSec=0
 
 [Service]
-Type=oneshot
+# not oneshot: systemd never starts a oneshot unit again after SuccessExitStatus
+Type=exec
 # not done yet, the NVIDIA Control Panel to add, or new graphics cards:
 # anything else skips the unit at once, without waiting for the network
 ExecCondition=/usr/libexec/raye-drivers --needed
 ExecStartPre=-/usr/bin/nm-online -q -t 60
 ExecStart=/usr/libexec/raye-drivers
+# 75 = no network yet (a Wi-Fi network is often chosen long after the
+# sign-in): look again a minute later until it is there
 SuccessExitStatus=75
-TimeoutStartSec=20min
+RestartForceExitStatus=75
+RestartSec=1min
 
 [Install]
 WantedBy=multi-user.target

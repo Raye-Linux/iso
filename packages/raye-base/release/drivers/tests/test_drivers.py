@@ -24,6 +24,9 @@ nvidia-driver-595, (kernel modules provided by linux-modules-nvidia-595-generic-
 nvidia-driver-580, (kernel modules provided by linux-modules-nvidia-580-generic-hwe-26.04)
 """
 
+# apt-cache pkgnames: the package lists are there
+PKGNAMES = '#!/bin/sh\n[ $1 = pkgnames ] && { echo "$2"580-raye; exit 0; }\n'
+
 
 class PC:
     def __init__(self, tmp, cards=(("0x10de", "0x1c03"),), installed=""):
@@ -40,6 +43,7 @@ class PC:
         log = f'echo "$(basename "$0") $*" >> {self.log}\n'
         self.stub("getent", "#!/bin/sh\n" + log + "exit 0\n")
         self.stub("apt-get", "#!/bin/sh\n" + log + "exit 0\n")
+        self.stub("apt-cache", PKGNAMES + "exit 100\n")
         self.stub("ubuntu-drivers", "#!/bin/sh\n" + log +
                   f'case $1 in devices) cat {tmp}/devices ;; list) cat {tmp}/list ;; esac\n')
         (tmp / "devices").write_text(DEVICES)
@@ -172,7 +176,7 @@ RAYE = "7.0.14-44r4-raye"
 def raye_archive(pc, *packages):
     # apt-cache show: only the packages named here are in the archive
     names = " ".join(packages)
-    pc.stub("apt-cache", "#!/bin/sh\n" f'echo "$(basename "$0") $*" >> {pc.log}\n'
+    pc.stub("apt-cache", PKGNAMES + f'echo "$(basename "$0") $*" >> {pc.log}\n'
             f'for n in {names}; do [ "$2" = "$n" ] && exit 0; done\nexit 100\n')
 
 
@@ -229,7 +233,8 @@ def test_raye_falls_back_to_the_best_compatible_branch(tmp_path, devices, availa
     ("skipped nvidia-driver-595 (unsigned)", "", True),
     ("skipped nvidia-driver-595 (unsigned)", "ii  nvidia-driver-595\n", False),
     ("installed nvidia-driver-595", "", False),
-    ("nothing to install", "", False),
+    ("nothing to install", "ii  nvidia-driver-595\n", False),
+    ("no NVIDIA driver for this card", "", False),
 ])
 def test_raye_retries_only_old_nvidia_skips_without_an_installed_driver(tmp_path, done, installed, retry):
     pc = PC(tmp_path, installed=installed)

@@ -1,0 +1,16 @@
+== /sys/devices/pci0000:00/0000:01:00.0 ==
+modalias : pci:v000010DEd00002204sv00001043sd00008A00bc03sc00i00
+vendor   : NVIDIA Corporation
+model    : GA102 [GeForce RTX 3090]
+driver   : nvidia-driver-580-open - distro non-free
+driver   : nvidia-driver-620-server-open - distro non-free
+driver   : nvidia-driver-580 - distro non-free
+driver   : nvidia-driver-595-server-open - distro non-free
+driver   : nvidia-driver-580-server - distro non-free
+driver   : nvidia-driver-595-server - distro non-free
+driver   : nvidia-driver-620-open - distro non-free recommended
+driver   : nvidia-driver-580-server-open - distro non-free
+driver   : nvidia-driver-595 - distro non-free
+driver   : nvidia-driver-595-open - distro non-free
+driver   : xserver-xorg-video-nouveau - distro free builtin
+

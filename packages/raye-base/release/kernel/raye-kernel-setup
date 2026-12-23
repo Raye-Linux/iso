@@ -137,6 +137,27 @@ raye_nvidia_debs() {
 nvidia_meta() { echo "linux-modules-nvidia-$1-raye"; }
 nvidia_in_archive() { apt-cache show "$(nvidia_meta "$1")" >/dev/null 2>&1; }
 
+# The branches the Raye kernels here have modules for. The v3 kernel has
+# packages of its own. A package removed but not purged keeps its name here
+# and no file.
+nvidia_on_raye() {
+    for f in "$R"/var/lib/dpkg/info/linux-modules-nvidia-*-raye.list; do
+        case $f in *v3-raye.list) continue ;; esac
+        grep -qs '^/lib/modules/.*/nvidia' "$f" || continue
+        printf '%s\n' "${f##*/linux-modules-nvidia-}" |
+            sed -n 's/^\([0-9][0-9]*\(-server\)\{0,1\}\(-open\)\{0,1\}\)-.*/\1/p'
+    done | sort -u
+}
+
+# Those that came for one kernel only (an image that carried them, a package
+# put in by hand): without the package that follows the newest kernel, the
+# next one starts without NVIDIA's driver.
+nvidia_left_behind() {
+    for x in $(nvidia_on_raye); do
+        [ -e "$R/var/lib/dpkg/info/$(nvidia_meta "$x").list" ] || echo "$x"
+    done
+}
+
 # true when NVIDIA's driver is installed and the Raye kernel has no
 # modules for it: the switch would lose the driver
 nvidia_blocks() {
@@ -166,9 +187,21 @@ in_archive() { apt-cache show linux-raye >/dev/null 2>&1; }
 
 archive_packages() {
     echo linux-raye
-    for x in $(nvidia_branches); do
+    for x in $( { nvidia_branches; nvidia_on_raye; } | sort -u); do
         nvidia_in_archive "$x" && nvidia_meta "$x"
     done
+}
+
+# true when a computer on a Raye kernel gets the next one by an update, or
+# can not get it yet
+follows_updates() {
+    in_archive || return 0
+    behind=$(nvidia_left_behind)
+    for x in $behind; do
+        # the next kernel would start without the driver: better this one
+        nvidia_in_archive "$x" || return 0
+    done
+    [ -z "$behind" ] && [ -e "$R/var/lib/dpkg/info/linux-raye.list" ]
 }
 
 
@@ -611,10 +644,7 @@ switch-due)
         *-raye)
             # done when the key that signs the current kernel is in (or no
             # Secure Boot) and kernel updates already come with apt
-            if { ! secure_boot || enrolled; } &&
-                { [ -e "$R/var/lib/dpkg/info/linux-raye.list" ] || ! in_archive; }; then
-                due=no
-            fi
+            if { ! secure_boot || enrolled; } && follows_updates; then due=no; fi
             ;;
         esac
     fi

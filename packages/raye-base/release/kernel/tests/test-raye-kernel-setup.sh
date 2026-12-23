@@ -1085,6 +1085,62 @@ run status
 check 'out_is not-enrolled' "the Raye modules are not Ubuntu's prebuilt ones"
 teardown
 
+# a PC installed from an image that carried them: modules for one Raye kernel,
+# without the package that brings those of the next one
+raye_modules() {  # $1: branch, $2: kernel release
+    mkdir -p "$R/var/lib/dpkg/info"
+    echo "/lib/modules/$2/raye/nvidia/nvidia.ko" > "$R/var/lib/dpkg/info/linux-modules-nvidia-$1-$2.list"
+}
+setup "NVIDIA: Raye modules that would stay with the old kernel"
+echo "$raye" > "$CTL/uname"
+: > "$CTL/enrolled"; : > "$CTL/archive"
+: > "$CTL/archive-linux-modules-nvidia-580-open-raye"
+kernel_installed
+raye_modules 580-open "$raye"
+: > "$R/var/lib/dpkg/info/linux-raye.list"
+run switch-due
+check '[ $rc = 0 ] && out_is yes' "due: kernel updates come, the modules do not"
+run enroll
+check '[ $rc = 0 ] && called "install -y -q linux-raye linux-modules-nvidia-580-open-raye"' "the package that follows the kernel goes in"
+echo /usr/share/doc > "$R/var/lib/dpkg/info/linux-modules-nvidia-580-open-raye.list"
+run switch-due
+check '[ $rc = 1 ] && out_is no' "done once it is in: no loop"
+teardown
+
+setup "NVIDIA: an old Raye kernel put in by hand, with its modules"
+echo "$raye" > "$CTL/uname"
+: > "$CTL/enrolled"; : > "$CTL/archive"
+raye_modules 580-open "$raye"
+run switch-due
+check '[ $rc = 1 ] && out_is no' "not due while the archive has no modules for 580-open"
+: > "$CTL/archive-linux-modules-nvidia-580-open-raye"
+run switch-due
+check '[ $rc = 0 ] && out_is yes' "due once it has them"
+# the package that follows the kernel is in, at the old kernel's version:
+# named too, or 7.3 would start once without its modules
+kernel_installed
+echo /usr/share/doc > "$R/var/lib/dpkg/info/linux-modules-nvidia-580-open-raye.list"
+run switch-due
+check '[ $rc = 0 ] && out_is yes' "still due: linux-raye is not in"
+run enroll
+check '[ $rc = 0 ] && called "install -y -q linux-raye linux-modules-nvidia-580-open-raye"' "its modules come up with the kernel"
+teardown
+
+setup "NVIDIA: Raye modules that need nothing"
+echo "$raye" > "$CTL/uname"
+: > "$CTL/enrolled"; : > "$CTL/archive"
+: > "$CTL/archive-linux-modules-nvidia-580-open-raye"
+: > "$CTL/archive-linux-modules-nvidia-580-raye"
+raye_modules 580-open 7.3.8-r1v3-raye
+: > "$R/var/lib/dpkg/info/linux-raye.list"
+run switch-due
+check '[ $rc = 1 ] && out_is no' "the v3 kernel's modules have their own package"
+# removed, not purged: dpkg keeps the name and no file
+: > "$R/var/lib/dpkg/info/linux-modules-nvidia-580-$raye.list"
+run switch-due
+check '[ $rc = 1 ] && out_is no' "a driver taken out does not come back"
+teardown
+
 # ================================================ EAC v2 boot line, status
 eac_cfg=$here/../62-raye-eac.cfg
 eac_line() {  # $1: Secure Boot byte or "none", $2: GRUB_CMDLINE_LINUX before

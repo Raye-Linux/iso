@@ -4,6 +4,7 @@
 #   raye-ubuntu-mirrors            write the lists, move ubuntu.sources onto
 #                                  them (postinst, installer); safe to run again
 #   raye-ubuntu-mirrors --refresh  write the lists only (before each apt update)
+#   raye-ubuntu-mirrors --repair   only repair the source files, asks no server
 #
 # /etc/apt/mirrors/ubuntu.list and ubuntu-security.list are raye-system's
 # conffiles: they are never written here, or dpkg would ask about them at
@@ -46,11 +47,21 @@
 # archive.ubuntu.com and security.ubuntu.com; those lines move to the
 # lists as well. Lines naming any other server are the owner's choice and
 # stay as they are.
+#
+# An address no server can have (http://jp.//ubuntu.com, seen on a tester's
+# PC) is never written, wherever it came from: Ubuntu's own servers take its
+# place, in the lists and in ubuntu.sources.
+#
+# "add-apt-repository universe", which many guides start with, edits
+# <ID>.sources, and that is Raye's own archive: apt then says at each update
+# that it has no "universe" and that "main" is there twice. Ubuntu's parts
+# leave raye.sources again; ubuntu.sources has them all.
 set -e
 
 ROOT=${DPKG_ROOT:-}
 MIRRORS=$ROOT/etc/apt/mirrors
 SRC=$ROOT/etc/apt/sources.list.d/ubuntu.sources
+RAYE_SRC=$ROOT/etc/apt/sources.list.d/raye.sources
 STATE=$ROOT/var/lib/raye-system
 LISTS=${RAYE_APT_LISTS:-$ROOT/var/lib/apt/lists}
 ZONEINFO=${RAYE_ZONEINFO:-$ROOT/usr/share/zoneinfo}
@@ -93,6 +104,34 @@ LIST_TTL=86400
 MAX_EXTRA=8
 
 say() { echo "raye-ubuntu-mirrors: $*" >&2; }
+
+# awk: can a server have this address? strict: an address from the internet
+# (full name, http or https); otherwise one a person may write, such as a
+# server at home or a folder.
+URI_OK='
+    function host_ok(h, strict,    n, p, i) {
+        if (h ~ /^\[[0-9A-Fa-f:.]+\]$/) return !strict
+        n = split(h, p, ".")
+        if (n < 1 || (strict && (n < 2 || p[n] !~ /^[A-Za-z]/))) return 0
+        for (i = 1; i <= n; i++)
+            if (p[i] !~ /^[A-Za-z0-9_]([A-Za-z0-9_-]*[A-Za-z0-9_])?$/) return 0
+        return 1
+    }
+    function uri_ok(u, strict,    rest, cut, host, path) {
+        if (!strict && u ~ /^(file|copy):(\/\/)?\/[^\/]/) return 1
+        if (u !~ (strict ? "^https?://" : "^(tor[+])?(https?|ftp)://")) return 0
+        rest = substr(u, index(u, "://") + 3)
+        cut = index(rest, "/")
+        host = cut ? substr(rest, 1, cut - 1) : rest
+        path = cut ? substr(rest, cut) : "/"
+        if (path ~ /\/\// || path ~ /[^A-Za-z0-9._~%+:@=,\/-]/) return 0
+        if (!strict) sub(/^[^@]*@/, "", host)
+        sub(/:[0-9]+$/, "", host)
+        return host_ok(host, strict)
+    }'
+
+# The lines of stdin that are the address of a server on the internet.
+real_servers() { awk "$URI_OK"' uri_ok($0, 1)'; }
 
 # ------------------------------------------------------------ the country
 
@@ -272,7 +311,7 @@ country_list() {
         got=$(printf '%s\n' "$raw" | tr -d '\r' |
             sed -n 's#^\(https\{0,1\}://[A-Za-z0-9._:/~+-]*[A-Za-z0-9_~+-]\)/*$#\1/#p' |
             awk -F/ '$3 !~ /^(archive|security|[a-z][a-z])\.archive\.ubuntu\.com$/ && $3 != "security.ubuntu.com"' |
-            head -n "$MAX_EXTRA")
+            real_servers | head -n "$MAX_EXTRA")
         if [ -n "$got" ]; then
             mkdir -p "$STATE"
             printf '%s\n' "$got" > "$cache"
@@ -280,7 +319,7 @@ country_list() {
             touch "$cache"
         fi
     fi
-    [ -f "$cache" ] && cat "$cache"
+    [ -f "$cache" ] && real_servers < "$cache"
     return 0
 }
 
@@ -324,21 +363,29 @@ want_ranking() {
 # --------------------------------------------------------------- the lists
 
 # The servers of a conffile list, lowest priority first, one per line as
-# "<uri><TAB><other metadata>"; the shipped servers if the file is gone.
+# "<uri><TAB><other metadata>". Lines no server can have are left out; then,
+# or when nothing is left, the shipped servers ($2) come after the others.
 servers_of() {
-    if [ -f "$1" ] && grep -q '^[[:space:]]*[a-z]' "$1"; then
-        awk '
-            /^[[:space:]]*(#|$)/ { next }
-            {
-                uri = $1; prio = 1000000; meta = ""
-                for (i = 2; i <= NF; i++) {
-                    if ($i ~ /^priority:[0-9]+$/) { prio = substr($i, 10) + 0 }
-                    else meta = meta (meta == "" ? "" : " ") $i
-                }
-                printf "%d\t%d\t%s\t%s\n", prio, NR, uri, meta
-            }' "$1" | sort -n -k1,1 -k2,2 | cut -f3-
+    all=$([ ! -f "$1" ] || awk "$URI_OK"'
+        { sub(/\r$/, "") }
+        /^[[:space:]]*(#|$)/ { next }
+        {
+            uri = $1; prio = 1000000; meta = ""; ok = uri_ok(uri, 0)
+            for (i = 2; i <= NF; i++) {
+                if ($i ~ /^priority:[0-9]+$/) { prio = substr($i, 10) + 0 }
+                else if ($i !~ /^[a-z]+:/) { ok = 0 }
+                else meta = meta (meta == "" ? "" : " ") $i
+            }
+            if (ok && uri !~ /\/$/) uri = uri "/"
+            printf "%s\t%d\t%d\t%s\t%s\n", (ok ? "ok" : "bad"), prio, NR, uri, meta
+        }' "$1")
+    good=$(printf '%s\n' "$all" | grep '^ok' | sort -t "$(printf '\t')" -n -k2,2 -k3,3 | cut -f4-) || true
+    bad=$(printf '%s\n' "$all" | sed -n 's/^bad\t[0-9]*\t[0-9]*\t//p' | tr '\t\n' '  ')
+    [ -z "$bad" ] || say "left out of ${1#"$ROOT"}, not an address: $bad"
+    if [ -z "$good" ] || [ -n "$bad" ]; then
+        printf '%s\n%s\n' "$good" "$(printf '%s\n' "$2" | sed 's/$/\t/')" | awk -F'\t' '$1 != "" && !seen[$1]++'
     else
-        printf '%s\n' "$2" | sed 's/$/\t/'
+        printf '%s\n' "$good"
     fi
 }
 
@@ -380,6 +427,8 @@ write_list() {
         printf '%s\n' "$servers" | awk -F'\t' '
             $1 != "" { n++; printf "%s\tpriority:%d%s\n", $1, n, ($2 == "" ? "" : " " $2) }'
     } > "$tmp"
+    # a full disk can cut the file short: the list apt has stays
+    grep -q '^[a-z].*priority:' "$tmp" || { rm -f "$tmp"; return 0; }
     chmod 644 "$tmp"
     if cmp -s "$tmp" "$out"; then rm -f "$tmp"; else mv -f "$tmp" "$out"; fi
 }
@@ -409,6 +458,83 @@ write_lists() {
 
 # ------------------------------------------------------------ the sources
 
+# An address no server can have, in ubuntu.sources: that group reads the
+# list again, with every part of Ubuntu. Groups with a possible address are
+# a person's choice.
+repair_sources() {
+    [ -f "$SRC" ] || return 0
+    [ -s "$MIRRORS/ubuntu-nearby.list" ] && [ -s "$MIRRORS/ubuntu-security-nearby.list" ] || return 0
+    tmp=$SRC.dpkg-tmp
+    cp -p "$SRC" "$tmp"
+    awk "$URI_OK"'
+        function flush(    i, bad, security) {
+            for (i = 1; i <= n; i++) {
+                if (line[i] ~ /^URIs:/ && !possible(line[i])) bad = 1
+                if (line[i] ~ /^Suites:.*-security/ && line[i] !~ /-updates/) security = 1
+            }
+            for (i = 1; i <= n; i++) {
+                if (bad && line[i] ~ /^URIs:/)
+                    line[i] = "URIs: mirror+file:/etc/apt/mirrors/ubuntu" (security ? "-security" : "") "-nearby.list"
+                if (bad && line[i] ~ /^Components:/) line[i] = "Components: main restricted universe multiverse"
+                print line[i]
+            }
+            n = 0
+        }
+        function possible(text,    part, count, i) {
+            count = split(text, part, /[ \t\r]+/)
+            for (i = 2; i <= count; i++)
+                if (part[i] != "" && (part[i] ~ /^(tor[+])?(https?|ftp):/ || part[i] !~ /:/) && text !~ /cdrom:/ &&
+                    !uri_ok(part[i], 0)) return 0
+            return 1
+        }
+        /^[ \t\r]*$/ { flush(); print; next }
+        { line[++n] = $0 }
+        END { flush() }' "$SRC" > "$tmp" || { rm -f "$tmp"; return 0; }
+    if cmp -s "$tmp" "$SRC" || [ ! -s "$tmp" ]; then rm -f "$tmp"; return 0; fi
+    mkdir -p "$STATE"
+    cp -p "$SRC" "$STATE/ubuntu.sources.before-repair"
+    mv -f "$tmp" "$SRC"
+    say "ubuntu.sources had an address no server can have, repaired"
+}
+
+repair_raye_source() {
+    [ -f "$RAYE_SRC" ] || return 0
+    tmp=$RAYE_SRC.dpkg-tmp
+    cp -p "$RAYE_SRC" "$tmp"
+    awk '
+        function keep(text, drop,    part, count, i, out) {
+            count = split(text, part, /[ \t\r]+/); out = part[1]
+            for (i = 2; i <= count; i++) if (part[i] != "" && part[i] !~ drop) out = out " " part[i]
+            return out
+        }
+        function flush(    i, raye, added) {
+            for (i = 1; i <= n; i++) {
+                if (line[i] ~ /^URIs:.*\/etc\/apt\/mirrors\/raye\.list/) raye = 1
+                if (line[i] ~ /^# ?Added by software-properties/) added = 1
+            }
+            if (!(raye && added && seen)) {
+                printf "%s", gap
+                for (i = 1; i <= n; i++) {
+                    if (raye && line[i] ~ /^Components:.*(universe|restricted|multiverse)/)
+                        line[i] = keep(line[i], "^(universe|restricted|multiverse)$")
+                    if (raye && line[i] ~ /^Suites:/ && line[i] ~ /-(proposed|updates|security|backports)/)
+                        line[i] = keep(line[i], "-(proposed|updates|security|backports)$")
+                    print line[i]
+                }
+                if (raye) seen = 1
+            }
+            n = 0; gap = ""
+        }
+        /^[ \t\r]*$/ { if (n) flush(); gap = gap $0 "\n"; next }
+        { line[++n] = $0 }
+        END { if (n) flush() }' "$RAYE_SRC" > "$tmp" || { rm -f "$tmp"; return 0; }
+    if cmp -s "$tmp" "$RAYE_SRC" || ! grep -q '^Components: *main' "$tmp"; then rm -f "$tmp"; return 0; fi
+    mkdir -p "$STATE"
+    cp -p "$RAYE_SRC" "$STATE/raye.sources.before-repair"
+    mv -f "$tmp" "$RAYE_SRC"
+    say "raye.sources named parts of Ubuntu, repaired"
+}
+
 move_sources() {
     [ -f "$SRC" ] || return 0
     # older machines, one server per line; then the shipped mirror lists
@@ -432,7 +558,8 @@ move_sources() {
 }
 
 case "${1:-}" in
-    --refresh) write_lists ;;
-    "") write_lists; move_sources ;;
+    --refresh) write_lists; repair_sources; repair_raye_source ;;
+    --repair) repair_sources; repair_raye_source ;;
+    "") write_lists; repair_sources; repair_raye_source; move_sources ;;
     *) say "unknown option: $1"; exit 2 ;;
 esac

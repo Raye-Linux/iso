@@ -98,3 +98,25 @@ def test_remove_takes_the_copies_away(tmp_path, rules):
     trim(tmp_path)
     trim(tmp_path, "remove")
     assert not list(rules[1].iterdir())
+
+
+@pytest.mark.parametrize("args, stays", [
+    (["upgrade", "1.1.0~dev6"], False),   # back to a version without them
+    (["upgrade", "3.0.2"], True),
+    (["upgrade", "1.1.0~dev8"], True),
+    (["remove"], False),
+])
+def test_going_back_a_version_takes_the_copies_away(tmp_path, args, stays):
+    script = (BOOT.parents[1] / "debian/raye-system.postrm").read_text().replace("#DEBHELPER#", "")
+    tools = tmp_path / "bin"
+    tools.mkdir()
+    (tools / "dpkg-divert").write_text("#!/bin/sh\n")
+    (tools / "dpkg-divert").chmod(0o755)
+    rules = tmp_path / "etc/udev/rules.d"
+    rules.mkdir(parents=True)
+    (rules / "99-systemd.rules").write_text(MARK + SYSTEMD)
+    (rules / "40-vm-hotadd.rules").write_text("# mine\n")
+    subprocess.run(["sh", "-c", script, "postrm", *args], check=True,
+                   env={**os.environ, "DPKG_ROOT": str(tmp_path), "PATH": f"{tools}:{os.environ['PATH']}"})
+    assert (rules / "99-systemd.rules").exists() is stays
+    assert (rules / "40-vm-hotadd.rules").exists()

@@ -7,7 +7,20 @@ OS_PROBER=/etc/grub.d/30_os-prober
 OS_PROBER_OFF=/var/lib/raye-system/os-prober-off
 GUARD_ON_DEMAND=/var/lib/raye-system/upgrade-guard-on-demand
 
+# the shorter device rules (raye-udev-trim)
+drop_start_files() {
+    for f in 40-vm-hotadd 40-usb_modeswitch 77-mm-qdl-device-blacklist 99-systemd; do
+        f="$DPKG_ROOT/etc/udev/rules.d/$f.rules"
+        if head -n 1 "$f" 2>/dev/null | grep -q "^# Made by raye-udev-trim "; then rm -f "$f"; fi
+    done
+}
+
 #DEBHELPER#
+
+# back to a version that does not know these files: they would stay for good
+if [ "$1" = upgrade ] && dpkg --compare-versions "${2:-}" lt 1.1.0~dev7; then
+    drop_start_files
+fi
 
 case "$1" in
     remove|purge|disappear|abort-install)
@@ -16,11 +29,7 @@ case "$1" in
             [ "$kind" = diversion ] && [ "$owner" = raye-system ] || continue
             dpkg-divert --package raye-system --remove --rename --divert "$to" "$file"
         done
-        # the shorter device rules (raye-udev-trim)
-        for f in 40-vm-hotadd 40-usb_modeswitch 77-mm-qdl-device-blacklist 99-systemd; do
-            f="$DPKG_ROOT/etc/udev/rules.d/$f.rules"
-            if head -n 1 "$f" 2>/dev/null | grep -q "^# Made by raye-udev-trim "; then rm -f "$f"; fi
-        done
+        drop_start_files
         # remove managed amd64v3 apt config on package removal
         apt_v3_conf="$DPKG_ROOT/etc/apt/apt.conf.d/99enable-amd64v3"
         if [ -f "$apt_v3_conf" ] && grep -Fq "Managed by /usr/libexec/raye-apt-v3" "$apt_v3_conf" 2>/dev/null; then

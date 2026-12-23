@@ -50,10 +50,19 @@ fn in_words(when: &str) -> String {
     date.map(|out| String::from_utf8_lossy(&out.stdout).trim().to_owned()).unwrap_or_default()
 }
 
+/// The body with its date; a date that is not known is not left blank.
+fn filled(body: &str, when: &str, french: bool) -> String {
+    match (when.is_empty(), french) {
+        (false, _) => body.replace("{when}", when),
+        (true, false) => body.replace("{when}", "an earlier day"),
+        (true, true) => body.replace("au {when}", "à un jour précédent"),
+    }
+}
+
 pub fn show(code: &str, when: &str) -> ExitCode {
     let Some(message) = words::find(code) else { return ExitCode::from(2) };
     let text = message.text(words::french());
-    let body = format!("{}\n{}", text.body.replace("{when}", &in_words(when)), message.code);
+    let body = format!("{}\n{}", filled(text.body, &in_words(when), words::french()), message.code);
     let answer = if message.window { window(message, text, &body) } else { notice(message, text, &body) };
     let page = match answer.as_deref() {
         Some("do") => message.page,
@@ -84,4 +93,20 @@ fn window(message: &Message, text: &words::Text, body: &str) -> Option<String> {
         .status()
         .ok()?;
     done.success().then(|| "do".to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_body_never_shows_a_hole_for_the_date() {
+        let message = words::find("RAYE-START-02").unwrap();
+        for french in [false, true] {
+            let body = message.text(french).body;
+            assert!(filled(body, "22/12/26 23:55", french).contains("22/12/26 23:55"));
+            let unknown = filled(body, "", french);
+            assert!(!unknown.contains('{') && (unknown.contains("an earlier day") || unknown.contains("à un jour précédent")), "{unknown}");
+        }
+    }
 }

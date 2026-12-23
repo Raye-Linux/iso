@@ -1,3 +1,15 @@
+raye-base (1.1.0~dev5) resolute; urgency=medium
+
+  * Win+Shift+S puts the picture in the clipboard as soon as you let go of the
+    mouse.
+  * The Raye kernel gets its trial start back when that start was used to
+    install updates.
+  * On a PC without Bluetooth, programs that ask for it get their answer at
+    once instead of after 25 seconds.
+  * KDE Connect no longer starts twice at sign-in.
+
+ -- techoraye <techoraye@users.noreply.github.com>  Wed, 23 Dec 2026 04:27:51 +0000
+
 raye-base (1.1.0~dev4) resolute; urgency=medium
 
   * The desktop icons appear at once after sign-in on a PC without a modem.

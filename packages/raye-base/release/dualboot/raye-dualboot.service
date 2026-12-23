@@ -1,6 +1,8 @@
 [Unit]
 Description=Show "Restart to Windows" when Windows is installed
 ConditionPathIsDirectory=/sys/firmware/efi
+# the entry is for the desktop, the sign-in screen comes first
+After=display-manager.service
 
 [Service]
 Type=oneshot

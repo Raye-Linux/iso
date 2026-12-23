@@ -1,0 +1,4 @@
+interest-noawait /usr/lib/udev/rules.d/40-vm-hotadd.rules
+interest-noawait /usr/lib/udev/rules.d/40-usb_modeswitch.rules
+interest-noawait /usr/lib/udev/rules.d/77-mm-qdl-device-blacklist.rules
+interest-noawait /usr/lib/udev/rules.d/99-systemd.rules

@@ -1,0 +1,55 @@
+#!/bin/sh
+# Four rule files look at every device of the PC, more than a thousand at
+# each start, for something only a few can have. A copy in /etc/udev/rules.d,
+# made from the installed file, sends the others past it at once:
+#   40-vm-hotadd                  only memory and processors
+#   40-usb_modeswitch, 77-mm-qdl  only what hangs on a USB port
+#   99-systemd                    not the serial ports the kernel sets aside
+#                                 for cards that are not there, nor the loop
+#                                 devices without a file: systemd kept units
+#                                 for all of them, in every session as well
+# Run when raye-system is set up and each time one of these files changes.
+#   raye-udev-trim [remove]
+set -e
+from="${RAYE_ROOT:-$DPKG_ROOT}/usr/lib/udev/rules.d"
+to="${RAYE_ROOT:-$DPKG_ROOT}/etc/udev/rules.d"
+mark="# Made by raye-udev-trim from /usr/lib/udev/rules.d, do not edit"
+
+ours() { [ -f "$1" ] && head -n 1 "$1" | grep -qxF "$mark"; }
+
+# trim FILE LINE RULE: RULE goes after LINE, which must be there exactly once
+trim() {
+	copy="$to/$1"
+	# a file somebody made here stays theirs
+	if [ -e "$copy" ] || [ -L "$copy" ]; then ours "$copy" || return 0; fi
+	if [ "$action" = remove ] || [ "$(grep -cxF "$2" "$from/$1" 2>/dev/null)" != 1 ]; then
+		rm -f "$copy"
+		return 0
+	fi
+	mkdir -p "$to"
+	{
+		echo "$mark"
+		while IFS= read -r line || [ -n "$line" ]; do
+			printf '%s\n' "$line"
+			[ "$line" != "$2" ] || printf '%s\n' "$3"
+		done < "$from/$1"
+	} > "$copy.raye-new"
+	chmod 644 "$copy.raye-new"
+	mv -f "$copy.raye-new" "$copy"
+}
+
+action="$1"
+trim 40-vm-hotadd.rules \
+	'# On Hyper-V and Xen Virtual Machines we want to add memory and cpus as soon as they appear' \
+	'SUBSYSTEM!="memory|cpu", GOTO="vm_hotadd_end"'
+trim 40-usb_modeswitch.rules \
+	'ACTION!="add|change", GOTO="modeswitch_rules_end"' \
+	'DEVPATH!="*/usb*", GOTO="modeswitch_rules_end"'
+trim 77-mm-qdl-device-blacklist.rules \
+	'ACTION!="add|change", GOTO="mm_qdl_device_blacklist_end"' \
+	'DEVPATH!="*/usb*", GOTO="mm_qdl_device_blacklist_end"'
+trim 99-systemd.rules \
+	'ACTION=="remove", GOTO="systemd_end"' \
+	'SUBSYSTEM=="tty", KERNEL=="ttyS[0-9]*", DRIVERS=="serial8250", ATTR{type}=="0", GOTO="systemd_end"
+SUBSYSTEM=="block", KERNEL=="loop[0-9]*", ENV{DEVTYPE}=="disk", TEST!="loop/backing_file", GOTO="systemd_end"'
+exit 0

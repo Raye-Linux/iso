@@ -12,6 +12,13 @@ OS_PROBER_OFF=/var/lib/raye-system/os-prober-off
 # set once Ubuntu's upgrade guard was made to start with each upgrade run
 GUARD_ON_DEMAND=/var/lib/raye-system/upgrade-guard-on-demand
 
+if [ "$1" = configure ] || [ "$1" = triggered ]; then
+    # shorter device rules, made from the installed ones
+    if [ -x "$DPKG_ROOT/usr/libexec/raye-udev-trim" ]; then
+        "$DPKG_ROOT/usr/libexec/raye-udev-trim"
+    fi
+fi
+
 if [ "$1" = configure ]; then
     # netplan refuses to read a config other users can see
     chmod 600 "$DPKG_ROOT/etc/netplan/01-network-manager-all.yaml"

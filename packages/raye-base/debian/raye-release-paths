@@ -234,6 +234,7 @@ raye-system  release/boot/raye-preload              usr/share/initramfs-tools/sc
 raye-system  release/boot/raye-mounts.conf          usr/lib/systemd/system.conf.d/50-raye-mounts.conf
 # /etc comes before /usr/lib, so Flatpak's own file of this name stays as it is
 raye-system  release/boot/60-flatpak-system-only    etc/systemd/system-environment-generators/60-flatpak-system-only
+raye-system  release/boot/raye-udev-trim            usr/libexec/raye-udev-trim
 raye-system  release/boot/raye-slim-initramfs       usr/share/initramfs-tools/hooks/raye-slim-initramfs
 raye-system  release/boot/intel-microcode          etc/default/intel-microcode  divert
 raye-system  release/boot/raye-update-screen        usr/share/initramfs-tools/scripts/init-bottom/raye-update-screen

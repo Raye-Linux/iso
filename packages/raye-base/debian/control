@@ -102,7 +102,7 @@ Depends: raye-system (>= ${source:Version}), raye-theme, raye-community,
          firefox-l10n-fr, firefox-l10n-es-es, firefox-l10n-de, firefox-l10n-pt-br, firefox-l10n-it, firefox-l10n-uk,
          mesa-vulkan-drivers, va-driver-all, mesa-va-drivers, gstreamer1.0-libav,
          ubuntu-drivers-common, switcheroo-control, iio-sensor-proxy,
-         language-selector-common, at-spi2-core, orca,
+         language-selector-common, at-spi2-core, orca, speech-dispatcher-espeak-ng,
          systemd-coredump, libnotify-bin,
 # staged: the lines below wait for the Raye package they name. When it is
 # in the image (built by build.sh), replace the "#" of its line by a space.

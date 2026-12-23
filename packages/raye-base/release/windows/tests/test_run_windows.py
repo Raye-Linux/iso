@@ -110,6 +110,9 @@ class RunWindows(unittest.TestCase):
         lines = self.log.read_text().splitlines()
         program = next(i for i, l in enumerate(lines) if "Some Tool.exe" in l)
         self.assertIn("workarea --apply-saved", lines[:program])
+        # the "is opening" notice looks at the windows and would start X11
+        text = RUN.read_text()
+        self.assertLess(text.index('"$area" --apply-saved'), text.index("\nsay_opening\n"))
         # X11 runs already: no program waits for this again
         self.log.write_text("")
         self.script(self.system / "pgrep", "#!/bin/sh\nexit 0\n")

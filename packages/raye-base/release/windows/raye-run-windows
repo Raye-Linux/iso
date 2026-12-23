@@ -725,6 +725,13 @@ if [ -z "$space" ] && [ -z "$profile" ] && [ -n "$file" ] && [ -x "$plugin_kind"
     done
 fi
 export WINEPREFIX="${XDG_DATA_HOME:-$HOME/.local/share}/raye/windows/$slug"
+# X11 starts with its first program (the notice below looks at the windows),
+# and Wine reads the work area only once: have it in place first, or a window
+# made as large as possible would go under the taskbar. Once X11 runs it is there.
+area=${RAYE_XWAYLAND_WORKAREA:-/usr/libexec/raye-xwayland-workarea}
+if [ -z "$only_prepare" ] && [ -x "$area" ] && ! pgrep -x -u "$(id -u)" Xwayland >/dev/null 2>&1; then
+    timeout 2 "$area" --apply-saved >/dev/null 2>&1
+fi
 say_opening
 if [ -n "$space" ] && [ ! -d "$WINEPREFIX/drive_c" ]; then
     echo "raye-run-windows: there is no space $space" >&2
@@ -1003,14 +1010,6 @@ mark_game() {
     marks=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/raye-game-mode/windows
     mkdir -p "$marks" 2>/dev/null && : > "$marks/$$" 2>/dev/null
 }
-
-# X11 starts with its first program, and Wine reads the work area once, as it
-# connects: have X11 up with the area in place first, or a window made as
-# large as possible would go under the taskbar. Once X11 runs it is there.
-area=${RAYE_XWAYLAND_WORKAREA:-/usr/libexec/raye-xwayland-workarea}
-if [ -x "$area" ] && ! pgrep -x -u "$(id -u)" Xwayland >/dev/null 2>&1; then
-    timeout 2 "$area" --apply-saved >/dev/null 2>&1
-fi
 
 if [ -n "$uninstall" ]; then
     # "C:\Program Files\X\uninst.exe" /S, or MsiExec.exe /X{...}

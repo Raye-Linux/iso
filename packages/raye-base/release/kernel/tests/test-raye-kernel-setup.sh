@@ -985,7 +985,7 @@ teardown
 setup "a trial start that was lost is repeated once"
 rm "$CTL/sb"; add_local_debs; kernel_installed
 mkdir -p "$R/var/lib/raye-kernel"; echo other-boot > "$(state trial)"
-echo "Linux version $raye (build@host) #1" > "$CTL/journal"
+echo "Linux version 7.0.1-r1-raye (build@host) #1" > "$CTL/journal"
 run finish
 check '[ -e "$(state failed)" ]' "Ubuntu's kernel runs: failed"
 run switch-due
@@ -1001,6 +1001,17 @@ check '[ $rc = 0 ] && [ -e "$(state trial)" ]' "a person can always try again"
 echo other-boot > "$(state trial)"; echo "$raye" > "$CTL/uname"
 run finish
 check '[ -z "$(ls "$R/var/lib/raye-kernel")" ]' "it started: nothing left to remember"
+teardown
+
+setup "finish: GRUB does not keep the choice, the trial is not over"
+rm "$CTL/sb"; add_local_debs; kernel_installed
+mkdir -p "$R/var/lib/raye-kernel"; echo other-boot > "$(state trial)"
+echo "$raye" > "$CTL/uname"; echo 99 > "$CTL/lost-writes"
+run finish
+check '[ $rc != 0 ] && [ -e "$(state trial)" ] && [ ! -e "$(state failed)" ]' "asked again at the next start"
+echo 0 > "$CTL/lost-writes"
+run finish
+check '[ $rc = 0 ] && [ ! -e "$(state trial)" ] && grep -qx "saved_entry=0" "$CTL/grubenv"' "kept then"
 teardown
 
 setup "a Raye kernel that never started is not tried again"

@@ -532,8 +532,8 @@ try_once() {
 gave_up() {
     [ -f "$failed" ] || return 1
     [ ! -f "$retried" ] || return 0
-    v=$(newest raye)
-    [ -n "$v" ] && journalctl -q -n 1 -o cat --grep "^Linux version $v " _TRANSPORT=kernel 2>/dev/null |
+    # any Raye kernel: an update may have brought a newer one since
+    journalctl -q -n 1 -o cat --grep "^Linux version [^ ]*-raye " _TRANSPORT=kernel 2>/dev/null |
         grep -q . && return 1
     return 0
 }
@@ -719,15 +719,19 @@ finish)
             note "the trial boot is the next one"
             exit 0
         fi
-        rm -f "$trial"
+        # the answer first, the mark after it: the power can go in between
         case "$(uname -r)" in
         *-raye)
             # it started: it is now the kernel this computer boots
             # the menu's first line ("Raye Linux GNU/Linux") starts the
             # newest kernel: when that is this one, it is the default, so
             # the menu opens on it rather than inside "Advanced options"
-            default_to_running
-            rm -f "$retried"
+            if ! default_to_running; then
+                warn "the start menu did not keep the Raye kernel: asked again next start"
+                exit 1
+            fi
+            sync
+            rm -f "$trial" "$retried"
             rebind_tpm
             # the bindings no kernel uses any more go; Ubuntu's kernel is
             # the fallback and keeps one
@@ -739,6 +743,7 @@ finish)
         *)
             forget_tpm_keys
             : > "$failed"
+            rm -f "$trial"
             say "the Raye kernel did not start, staying on $(uname -r)"
             ;;
         esac

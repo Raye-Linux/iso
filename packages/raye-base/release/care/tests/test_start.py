@@ -190,9 +190,16 @@ class Start(Fixture):
         (self.root / "etc/fstab").chmod(0o644)
         self.times(100, [10_000] * 6 + [100_000])
         self.assertEqual((self.root / "etc/fstab").read_text(),
-                         "# mine\nUUID=1 / btrfs defaults 0 0\nUUID=gone none swap sw,nofail 0 0\n/swapfile none swap sw 0 0\n")
+                         "# mine\nUUID=1 / btrfs defaults 0 0\nUUID=gone none swap sw,nofail,x-systemd.device-timeout=10s 0 0\n/swapfile none swap sw 0 0\n")
         self.assertEqual((self.root / "etc/fstab").stat().st_mode & 0o777, 0o644)
         self.assertEqual((self.history(), self.slow_said()), ([("RAYE-START-03", "repaired")], []))
+
+    def test_nofail_alone_still_waits_and_a_time_set_by_the_person_stays(self):
+        mine = "UUID=lost2 none swap sw,x-systemd.device-timeout=40s 0 0\n"
+        self.put("etc/fstab", "UUID=gone none swap sw,nofail 0 0\n" + mine)
+        self.times(100, [10_000] * 6 + [100_000])
+        self.assertEqual((self.root / "etc/fstab").read_text(),
+                         "UUID=gone none swap sw,nofail,x-systemd.device-timeout=10s 0 0\n" + mine)
 
     def test_a_swap_drive_that_is_there_stays_as_it_is(self):
         self.put("etc/fstab", "UUID=1 / btrfs defaults 0 0\nUUID=here none swap sw 0 0\n")

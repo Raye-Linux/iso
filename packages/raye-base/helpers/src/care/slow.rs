@@ -55,8 +55,11 @@ fn took(units: &[Unit], screen: &str, first: u64) -> Option<u64> {
     screen.checked_sub(first)?.checked_sub(typing)
 }
 
+const TIMEOUT: &str = "x-systemd.device-timeout";
+
 /// Swap that is in the list but no longer on this PC: every start waits a
-/// minute and a half for it. "nofail" keeps the line, without the wait.
+/// minute and a half for it. The line stays, with a short
+/// wait: "nofail" alone only makes the loss no fault, systemd waits as long.
 fn no_wait_for_lost_swap(pc: &Pc) -> bool {
     let table = pc.read("etc/fstab");
     let new: Vec<String> = table.lines().map(|line| without_wait(pc, line).unwrap_or_else(|| line.to_owned())).collect();
@@ -73,7 +76,8 @@ fn no_wait_for_lost_swap(pc: &Pc) -> bool {
 fn without_wait(pc: &Pc, line: &str) -> Option<String> {
     let words: Vec<&str> = line.split_whitespace().collect();
     let [drive, _, "swap", options, ..] = words.as_slice() else { return None };
-    if drive.starts_with('#') || options.split(',').any(|o| o == "nofail" || o == "noauto") {
+    let has = |start: &str| options.split(',').any(|o| o.starts_with(start));
+    if drive.starts_with('#') || has("noauto") || has(TIMEOUT) {
         return None;
     }
     let place = match drive.split_once('=') {
@@ -85,7 +89,8 @@ fn without_wait(pc: &Pc, line: &str) -> Option<String> {
     };
     (!pc.path(&place).exists()).then(|| {
         let mut words = words.clone();
-        let options = format!("{options},nofail");
+        let nofail = if has("nofail") { "" } else { ",nofail" };
+        let options = format!("{options}{nofail},{TIMEOUT}=10s");
         words[3] = &options;
         words.join(" ")
     })

@@ -1,3 +1,16 @@
+raye-base (1.0.53) resolute; urgency=medium
+
+  * More recent laptops work by themselves: Raye adds firmware that
+    Ubuntu does not have yet (raye-firmware).
+  * Programs no longer wait 25 seconds for Bluetooth on a PC without an
+    adapter.
+  * KDE Connect no longer starts twice at sign-in.
+  * A screenshot is copied at once, and a selected area is taken when
+    you let go.
+  * A broken or impossible download server no longer stops updates.
+
+ -- techoraye <techoraye@users.noreply.github.com>  Wed, 23 Dec 2026 10:21:13 -0000
+
 raye-base (1.0.52) resolute; urgency=medium
 
   * A start of the Raye kernel that an update or a power cut took away is

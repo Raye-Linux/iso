@@ -528,13 +528,43 @@ class Shipped(unittest.TestCase):
     def test_units(self):
         boot = (HERE.parent / "raye-sleep-guard.service").read_text()
         self.assertIn("Before=display-manager.service", boot)
-        self.assertIn("ExecStart=/usr/libexec/raye-sleep-guard boot", boot)
-        self.assertIn("ExecStop=/usr/libexec/raye-sleep-guard shutdown", boot)
+        self.assertIn("ExecStart=/usr/libexec/raye-sleep-guard-quick boot", boot)
+        self.assertIn("ExecStop=/usr/libexec/raye-sleep-guard-quick shutdown", boot)
         user = (HERE.parent / "raye-sleep-notice.service").read_text()
         self.assertIn("ConditionPathExists=/var/lib/raye/sleep-guard/state.json", user)
         self.assertIn("raye-sleep-guard notice", user)
         policy = (HERE.parent / "org.raye.sleep-guard.policy").read_text()
         self.assertIn("/usr/libexec/raye-sleep-guard", policy)
+
+    def quick(self, step, vendor="LENOVO", product="ThinkPad T480", files=()):
+        """True when the quick look hands over to the whole check."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            for name, text in {g.DMI + "/sys_vendor": vendor + "\n", g.DMI + "/product_name": product + "\n",
+                               g.LIST: LIST.read_text(), **{f: "{}" for f in files}}.items():
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_text(text)
+            full = root / "full"
+            full.write_text('#!/bin/sh\necho "whole check: $1"\n')
+            full.chmod(0o755)
+            r = subprocess.run(["sh", str(HERE.parent / "raye-sleep-guard-quick"), step], text=True, capture_output=True,
+                               env={"PATH": "/usr/bin:/bin", "RAYE_SLEEP_ROOT": tmp, "RAYE_SLEEP_GUARD": str(full)})
+            self.assertEqual((r.returncode, r.stderr), (0, ""))
+            self.assertIn(r.stdout, ("", f"whole check: {step}\n"))
+            return bool(r.stdout)
+
+    def test_a_start_with_nothing_to_decide_does_not_load_the_whole_check(self):
+        self.assertFalse(self.quick("boot"))
+        self.assertFalse(self.quick("boot", "", ""))
+        self.assertFalse(self.quick("shutdown", files=[g.STATE]))
+
+    def test_every_trace_and_every_listed_pc_gets_the_whole_check(self):
+        for name in (g.MARK, g.WOKE, g.STATE, g.DROPIN, g.MODE_DROPIN):
+            self.assertTrue(self.quick("boot", files=[name]), name)
+        self.assertTrue(self.quick("shutdown", files=[g.WOKE]))
+        self.assertTrue(self.quick("boot", "Dell Inc.", "Latitude 5490"))
+        # the list trims what the firmware says
+        self.assertTrue(self.quick("boot", "Dell Inc. ", " Latitude 5490  "))
 
     def test_no_tpm_hook_comes_back(self):
         # 2026-11-19: letting the TPM go did not make the Latitude wake; the

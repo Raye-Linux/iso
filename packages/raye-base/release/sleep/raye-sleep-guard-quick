@@ -1,0 +1,28 @@
+#!/bin/sh
+# raye-sleep-guard for the start and the shutdown, asked only when there is
+# something to decide: the sign-in screen waits for it, and on nearly every
+# PC no sleep ever failed and its model is not in the list. In any doubt the
+# whole check runs.
+#   raye-sleep-guard-quick boot|shutdown
+root=${RAYE_SLEEP_ROOT:-}
+guard=${RAYE_SLEEP_GUARD:-/usr/libexec/raye-sleep-guard}
+state=$root/var/lib/raye/sleep-guard
+off=$root/run/systemd/sleep.conf.d
+case ${1:-} in
+boot)
+    for f in "$state/sleeping" "$state/woke" "$state/state.json" \
+             "$off/50-raye-sleep-guard.conf" "$off/40-raye-sleep-mode.conf"; do
+        [ -e "$f" ] && exec "$guard" boot
+    done
+    # without the spaces around it, as the whole check compares it
+    model=
+    { read -r model < "$root/sys/class/dmi/id/product_name"; } 2>/dev/null
+    [ -n "$model" ] || exit 0
+    while read -r line; do
+        case $line in *"$model"*) exec "$guard" boot ;; esac
+    done < "$root/usr/share/raye/sleep-guard/no-sleep.list"
+    exit 0 ;;
+shutdown)
+    [ -e "$state/woke" ] || exit 0 ;;
+esac
+exec "$guard" "$@"

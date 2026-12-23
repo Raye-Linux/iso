@@ -144,6 +144,7 @@ raye-system  release/cleanup/raye-cleanup.conf     usr/lib/tmpfiles.d/raye-clean
 # Sleep that never wakes up (point 135): marked before each sleep, judged
 # at the next start, turned off after two failures or on a known model.
 raye-system  release/sleep/raye-sleep-guard          usr/libexec/raye-sleep-guard
+raye-system  release/sleep/raye-sleep-guard-quick    usr/libexec/raye-sleep-guard-quick
 raye-system  release/sleep/raye-sleep-guard.hook     usr/lib/systemd/system-sleep/raye-sleep-guard
 raye-system  release/sleep/raye-sleep-guard.service  usr/lib/systemd/system/raye-sleep-guard.service
 raye-system  release/sleep/no-sleep.list             usr/share/raye/sleep-guard/no-sleep.list

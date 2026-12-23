@@ -1,3 +1,10 @@
+raye-base (1.1.0~dev4) resolute; urgency=medium
+
+  * The desktop icons appear at once after sign-in on a PC without a modem.
+  * The screen reader speaks: its voice was missing.
+
+ -- techoraye <techoraye@users.noreply.github.com>  Wed, 23 Dec 2026 01:17:52 +0000
+
 raye-base (1.1.0~dev3) resolute; urgency=medium
 
   * Old kernels only go when two that reached the desktop on this PC stay.

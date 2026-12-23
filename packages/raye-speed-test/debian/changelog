@@ -1,3 +1,11 @@
+raye-speed-test (1.1) resolute; urgency=medium
+
+  * Ctrl+C stops the test without an error text, and the kernel's profiling
+    limit is put back.
+  * The list of the start keeps the names of system services.
+
+ -- techoraye <techoraye@users.noreply.github.com>  Wed, 23 Dec 2026 16:32:52 +0000
+
 raye-speed-test (1.0) resolute; urgency=medium
 
   * First version: one command measures small workloads and program starts,

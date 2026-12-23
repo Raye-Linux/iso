@@ -1,3 +1,12 @@
+raye-base (1.1.0~dev8) resolute; urgency=medium
+
+  * A start with a swap drive that is gone waits 10 seconds for it, not 90.
+  * Going back to an older version takes this version's shorter device rules
+    away.
+  * Signing in no longer runs Ubuntu's settings migration again every time.
+
+ -- techoraye <techoraye@users.noreply.github.com>  Wed, 23 Dec 2026 16:32:51 +0000
+
 raye-base (1.1.0~dev7) resolute; urgency=medium
 
   * GeForce RTX 50 and newer cards only get NVIDIA's open driver, the one that

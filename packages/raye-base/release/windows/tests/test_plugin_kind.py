@@ -6,6 +6,7 @@ audio plugin, from its name, its version details and the folders it names.
 """
 import pathlib
 import shutil
+import random
 import subprocess
 import tempfile
 import unittest
@@ -115,6 +116,18 @@ class PluginKind(unittest.TestCase):
         self.assertEqual(self.kind("installer_x64.msi", b"\xd0\xcf\x11\xe0..ManufacturerTAL Software GmbH.."),
                          "yes")
         self.assertEqual(self.kind("tool.msi", b"\xd0\xcf\x11\xe0..ManufacturerContoso.."), "no")
+
+    def test_the_packed_files_of_an_msi_say_nothing(self):
+        packed = random.Random(1).randbytes(4 << 20)
+        self.assertEqual(self.kind("virtualdj.msi", b"\xd0\xcf\x11\xe0" + packed + b"..ManufacturerContoso Limited.."),
+                         "no")
+        self.assertEqual(self.kind("other.msi", b"\xd0\xcf\x11\xe0" + packed + b"..ManufacturerTAL Software GmbH.."),
+                         "yes")
+
+    def test_an_msi_with_its_tables_at_the_end(self):
+        packed = bytes(70 << 20)
+        self.assertEqual(self.kind("big.msi", b"\xd0\xcf\x11\xe0" + packed + b"..ManufacturerTAL Software GmbH.."), "yes")
+        self.assertEqual(self.kind("big2.msi", b"\xd0\xcf\x11\xe0" + packed + b"..ManufacturerContoso Limited.."), "no")
 
     def test_other_programs_are_no(self):
         self.assertEqual(self.kind("npp.8.7.Installer.x64.exe",

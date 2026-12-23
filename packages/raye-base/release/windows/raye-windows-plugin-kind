@@ -21,7 +21,7 @@ maybe  the installer's bytes name a plugin folder (Common Files\\VST3,
        the same folders, so this is a question for the person, not a choice.
 no     nothing of the above.
 
-Only the first 512 MB are read, and plugin folders are looked for in the
+Only the first 512 MB are read (and the end of an .msi), and plugin folders are looked for in the
 first 64 MB: version details and a setup's own script sit at the start of
 an .exe, and a sample library packed in a 20 GB installer says nothing more
 after that.
@@ -79,6 +79,21 @@ VENDOR_RE = re.compile(b"|".join(phrase(v) for v in VENDORS), re.IGNORECASE)
 # a name there has nothing before it to tell where it starts
 MSI_VENDOR_RE = re.compile(b"|".join(phrase(v, start=False) for v in VENDORS), re.IGNORECASE)
 FORMAT_RE = re.compile(phrase(["(?:" + "|".join(sorted(FORMATS)) + ")"], start=False), re.IGNORECASE)
+
+# the tables of an .msi are one long run of text; the files packed in it are
+# noise, where three letters such as VST turn up by chance in every megabyte.
+# The tables sit before those files or after them
+TEXT_RE = re.compile(rb"[\x20-\x7e]{24,}")
+TABLES_LIMIT = 16 << 20
+
+
+def msi_tables(path):
+    """The readable text at both ends of an .msi."""
+    with open(path, "rb") as fh:
+        ends = fh.read(TABLES_LIMIT)
+        fh.seek(max(fh.tell(), os.fstat(fh.fileno()).st_size - TABLES_LIMIT))
+        ends += b"\n" + fh.read(TABLES_LIMIT)
+    return b"\n".join(TEXT_RE.findall(ends))
 
 
 def utf16(text):
@@ -159,8 +174,11 @@ def kind(path):
         return "yes"
     # an .msi keeps its maker in its own tables, not in version details
     if path.lower().endswith(".msi"):
-        head = data[:64 << 20]
-        if MSI_VENDOR_RE.search(head) or FORMAT_RE.search(head):
+        try:
+            tables = msi_tables(path)
+        except OSError:
+            return "no"
+        if MSI_VENDOR_RE.search(tables) or FORMAT_RE.search(tables):
             return "yes"
     if WORDS & set(name + told) or folders(data):
         return "maybe"

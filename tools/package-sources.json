@@ -4,6 +4,8 @@
     "dolphin": "desktop",
     "konsole": "desktop",
     "kdeconnect": "desktop",
+    "kde-spectacle": "desktop",
+    "kpipewire": "desktop",
     "plasma-desktop": "desktop",
     "plasma-keyboard": "desktop",
     "plasma-workspace": "desktop",

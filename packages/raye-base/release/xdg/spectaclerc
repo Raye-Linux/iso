@@ -3,3 +3,9 @@
 # recording could stay on "Finishing the Recording" for hours. Not locked.
 [VideoSave]
 preferredVideoFormat=2
+
+# As in Windows: a screenshot is in the clipboard at once, ready to paste, and
+# a region is taken when the mouse button is let go.
+[General]
+clipboardGroup=PostScreenshotCopyImage
+useReleaseToCapture=true

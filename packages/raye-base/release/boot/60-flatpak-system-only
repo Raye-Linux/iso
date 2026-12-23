@@ -1,0 +1,15 @@
+#!/bin/sh
+# Same answer as "flatpak --print-updated-env --print-system-only" without starting Flatpak at every boot.
+# With extra system installations set up, Flatpak itself answers.
+real=${RAYE_FLATPAK_ENV:-/usr/lib/systemd/system-environment-generators/60-flatpak-system-only}
+[ -x "$real" ] || exit 0
+for f in "${RAYE_FLATPAK_CONF:-/etc/flatpak/installations.d}"/*.conf; do
+	[ -e "$f" ] && exec "$real"
+done
+dir=/var/lib/flatpak/exports/share
+dirs=${XDG_DATA_DIRS:-/usr/local/share/:/usr/share/}
+case ":$dirs:" in
+*":$dir:"* | *":$dir/:"*) ;;
+*) dirs=$dir:$dirs ;;
+esac
+echo "XDG_DATA_DIRS=$dirs"

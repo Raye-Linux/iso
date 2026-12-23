@@ -1,3 +1,21 @@
+raye-base (1.1.0~dev7) resolute; urgency=medium
+
+  * GeForce RTX 50 and newer cards only get NVIDIA's open driver, the one that
+    works with them.
+  * A PC installed without internet gets its graphics driver once it is
+    online.
+  * When an NVIDIA card has no driver of its own, a message says why, with one
+    button and a code.
+  * One broken package source no longer keeps a device driver out.
+  * Raye can check the PC on request, for "Check my PC" in Settings.
+  * An update that hangs is freed by ending the one program it waits for.
+  * A start that is far slower than usual is looked into, and a swap drive
+    that is gone is no longer waited for.
+  * The accent grave key can switch keyboard layouts both ways, and Shift
+    still types ~ or % on it.
+
+ -- techoraye <techoraye@users.noreply.github.com>  Wed, 23 Dec 2026 11:15:23 +0000
+
 raye-base (1.1.0~dev6) resolute; urgency=medium
 
   * Raye finds and repairs common problems by itself, and explains the ones it

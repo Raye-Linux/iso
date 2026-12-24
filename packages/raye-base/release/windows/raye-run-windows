@@ -319,7 +319,8 @@ case $(printf '%s' "$file" | lower) in
 esac
 
 profiles=${RAYE_WINDOWS_PROFILES_PATH:-/usr/share/raye/windows-profiles}
-name=$(basename "${file:-$target}")
+name=${file:-$target}
+name=${name##*/}
 lname=$(printf '%s' "$name" | lower)
 
 say() { kdialog --title "Raye Linux" --icon raye-eye "$@"; }
@@ -328,12 +329,19 @@ raye_wine=${RAYE_WINE_PREFIX:-/opt/raye-wine}
 engine=raye debug=off
 for conf in "${RAYE_WINDOWS_CONF:-/etc/raye/windows.conf}" \
             "${XDG_CONFIG_HOME:-$HOME/.config}/raye/windows.conf"; do
-    v=$(sed -n 's/^[[:space:]]*engine[[:space:]]*=[[:space:]]*\(system\|raye\)[[:space:]]*$/\1/p' \
-        "$conf" 2>/dev/null | tail -n 1)
-    [ -n "$v" ] && engine=$v
-    v=$(sed -n 's/^[[:space:]]*debug[[:space:]]*=[[:space:]]*\(on\|off\)[[:space:]]*$/\1/p' \
-        "$conf" 2>/dev/null | tail -n 1)
-    [ -n "$v" ] && debug=$v
+    [ -r "$conf" ] || continue
+    while read -r v || [ -n "$v" ]; do
+        case $v in
+            engine*=*|debug*=*) ;;
+            *) continue ;;
+        esac
+        set_to=${v#*=} v=${v%%=*}
+        v=${v%"${v##*[![:space:]]}"} set_to=${set_to#"${set_to%%[![:space:]]*}"}
+        case $v=$set_to in
+            engine=system|engine=raye) engine=$set_to ;;
+            debug=on|debug=off) debug=$set_to ;;
+        esac
+    done < "$conf"
 done
 case ${RAYE_WINDOWS_ENGINE:-} in system|raye) engine=$RAYE_WINDOWS_ENGINE ;; esac
 case ${RAYE_WINDOWS_DEBUG:-} in on|off) debug=$RAYE_WINDOWS_DEBUG ;; esac
@@ -545,8 +553,10 @@ needs_update() {
     inf=$(wine_inf)
     [ -n "$inf" ] || return 1
     # Wine writes it with a Windows line ending: drop the \r
-    [ "$(tr -d '\r' < "$WINEPREFIX/.update-timestamp" 2>/dev/null | cut -d' ' -f1)" != \
-      "$(stat -c %Y "$inf")" ]
+    made="" cr=$(printf '\r')
+    [ ! -r "$WINEPREFIX/.update-timestamp" ] ||
+        read -r made _ < "$WINEPREFIX/.update-timestamp"
+    [ "${made%"$cr"}" != "$(stat -c %Y "$inf")" ]
 }
 
 # find a profile whose patterns match the file name; a Start entry runs
@@ -576,9 +586,8 @@ done
 plugin_kind=${RAYE_WINDOWS_PLUGIN_KIND:-/usr/libexec/raye-windows-plugin-kind}
 spaces_dir=${XDG_DATA_HOME:-$HOME/.local/share}/raye/windows
 plugins_profile="" plugins_host="" asked=""
-for p in "$profiles"/*.profile; do
-    [ -f "$p" ] && grep -qx 'detect="plugins"' "$p" && { plugins_profile=$p; break; }
-done
+[ -n "$file" ] && [ -z "$space" ] &&
+    plugins_profile=$(grep -lxs 'detect="plugins"' "$profiles"/*.profile | head -n 1)
 if [ -n "$plugins_profile" ]; then
     plugins_host=$(sed -n 's/^space="\([a-z0-9-]*\)"$/\1/p' "$plugins_profile")
     [ -n "$plugins_host" ] && [ -f "$profiles/$plugins_host.profile" ] || plugins_host=""
@@ -616,19 +625,25 @@ if [ -n "$file" ] && [ -n "$profile" ]; then
     [ -n "$host" ] && [ -f "$profiles/$host.profile" ] && profile=$profiles/$host.profile
 fi
 if [ -n "$profile" ]; then
-    pname=$(sed -n 's/^name="\(.*\)"$/\1/p' "$profile")
-    verbs=$(sed -n 's/^verbs="\(.*\)"$/\1/p' "$profile")
-    env=$(sed -n 's/^env="\(.*\)"$/\1/p' "$profile")
-    native=$(sed -n 's/^native="\(.*\)"$/\1/p' "$profile")
-    title=$(sed -n 's/^title="\(.*\)"$/\1/p' "$profile")
-    opens=$(sed -n 's/^opens="\(.*\)"$/\1/p' "$profile")
-    files=$(sed -n 's/^files="\(.*\)"$/\1/p' "$profile")
-    game=$(sed -n 's/^game="\(yes\|launcher\)"$/\1/p' "$profile")
-    launcher=$(sed -n 's/^launcher="\(.*\)"$/\1/p' "$profile")
-    regdefaults=$(sed -n 's/^regdefaults="\(.*\)"$/\1/p' "$profile")
-    striptoolbar=$(sed -n 's/^striptoolbar="\(.*\)"$/\1/p' "$profile")
-    toolbarlabel=$(sed -n 's/^toolbarlabel="\(.*\)"$/\1/p' "$profile")
-    companion=$(sed -n 's/^companion="\([A-Za-z0-9_.-]*\.exe\)"$/\1/p' "$profile")
+    while IFS= read -r line || [ -n "$line" ]; do
+        case $line in *=\"*\") ;; *) continue ;; esac
+        v=${line#*=\"} v=${v%\"}
+        case ${line%%=*} in
+            name) pname=$v ;;
+            verbs) verbs=$v ;;
+            env) env=$v ;;
+            native) native=$v ;;
+            title) title=$v ;;
+            opens) opens=$v ;;
+            files) files=$v ;;
+            game) case $v in yes|launcher) game=$v ;; esac ;;
+            launcher) launcher=$v ;;
+            regdefaults) regdefaults=$v ;;
+            striptoolbar) striptoolbar=$v ;;
+            toolbarlabel) toolbarlabel=$v ;;
+            companion) case $v in *[!A-Za-z0-9_.-]*) ;; ?*.exe) companion=$v ;; esac ;;
+        esac
+    done < "$profile"
 fi
 
 # a game its own publisher keeps off this system: say so before anything
@@ -744,9 +759,16 @@ fi
 if [ "$engine" = raye ]; then
     gpu=$("$raye_wine/bin/raye-wine-gpu" --env --space "$WINEPREFIX" 2>/dev/null)
     [ -n "$gpu" ] || gpu=$("$raye_wine/bin/raye-wine-gpu" --env 2>/dev/null)
-    gpu_overrides=$(printf '%s\n' "$gpu" |
-        sed -n "s/^RAYE_WINE_OVERRIDES='\([A-Za-z0-9_.,;=-]*\)'\$/\1/p" | tail -n 1)
-    printf '%s\n' "$gpu" | grep -qx 'DXVK_ENABLE_NVAPI=1' && export DXVK_ENABLE_NVAPI=1
+    while IFS= read -r line; do
+        case $line in
+            DXVK_ENABLE_NVAPI=1) export DXVK_ENABLE_NVAPI=1 ;;
+            RAYE_WINE_OVERRIDES=\'*\')
+                line=${line#*\'} line=${line%\'}
+                case $line in *[!A-Za-z0-9_.,\;=-]*) ;; *) gpu_overrides=$line ;; esac ;;
+        esac
+    done <<GPU
+$gpu
+GPU
 fi
 
 stop_space() {
@@ -808,8 +830,11 @@ if [ "$debug" = on ]; then
     export WINEDEBUG="${WINEDEBUG:-fixme-all}"
 else
     export WINEDEBUG=-all
-    default_env=$(sed -n 's/^env="\(.*\)"$/\1/p' \
-        "${RAYE_WINDOWS_DEFAULT_PROFILE:-/usr/share/raye/windows/default.profile}" 2>/dev/null)
+    default_env="" default_profile=${RAYE_WINDOWS_DEFAULT_PROFILE:-/usr/share/raye/windows/default.profile}
+    [ ! -r "$default_profile" ] ||
+        while IFS= read -r line || [ -n "$line" ]; do
+            case $line in env=\"*\") line=${line#*\"} default_env="$default_env ${line%\"}" ;; esac
+        done < "$default_profile"
     # shellcheck disable=SC2163
     for kv in $default_env; do export "$kv"; done
 fi
@@ -917,7 +942,39 @@ fi
 # space made before an update, or copied from an older ready space, gets
 # them now. Nothing happens when its stamp already matches
 prepare=${RAYE_WINDOWS_PREPARE:-/usr/libexec/raye-windows-prepare}
-[ "$engine" = raye ] && [ -x "$prepare" ] && "$prepare" --look "$WINEPREFIX" >/dev/null 2>&1
+needs_tool=${RAYE_WINDOWS_NEEDS:-/usr/libexec/raye-windows-needs}
+prog=""
+case $target in
+    [Cc]:\\*) prog=$WINEPREFIX/drive_c$(printf '%s' "${target#??}" | sed 's#\\#/#g') ;;
+esac
+if [ -z "$target" ] && [ -n "$file" ]; then
+    case $lname in *.msi) ;; *) prog=$(realpath "$file") ;; esac
+fi
+# This check and the one for missing pieces below are skipped while nothing
+# they read has changed: .raye-checked holds the marks of those files from
+# the last start where both ended well with nothing left to do
+seen_files() {
+    set -- "$prepare" "$needs_tool" "$WINEPREFIX/.raye-components" "$WINEPREFIX/winetricks.log" \
+        "/usr/share/raye/windows/raye-day.reg" \
+        "/usr/share/raye/windows/raye-night.reg" \
+        "${XDG_CONFIG_HOME:-$HOME/.config}/kdeglobals" \
+        "${XDG_CONFIG_HOME:-$HOME/.config}/kwinoutputconfig.json"
+    [ -z "$prog" ] || set -- "$@" "$prog" "${prog%/*}" "${prog%.*}.runtimeconfig.json"
+    set -f
+    old_ifs=$IFS IFS=:
+    for d in ${XDG_CONFIG_DIRS:-/etc/xdg}; do set -- "$@" "$d/kdeglobals"; done
+    IFS=$old_ifs
+    set +f
+    stat -L --printf '%i.%.9Z.%s ' "$@" 2>/dev/null
+}
+seen="$engine ${XDG_SESSION_TYPE:-} $(seen_files)"
+checked="" was=""
+[ -s "$WINEPREFIX/.raye-look" ] && [ -f "$WINEPREFIX/.raye-checked" ] &&
+    IFS= read -r was < "$WINEPREFIX/.raye-checked"
+[ "$was" = "$seen" ] && checked=1
+look_ok=""
+[ -z "$checked" ] && [ "$engine" = raye ] && [ -x "$prepare" ] &&
+    "$prepare" --look "$WINEPREFIX" >/dev/null 2>&1 && look_ok=1
 strip_toolbar_panels || exit 1
 apply_registry_defaults || exit 1
 # what this program needs on top of the ready space. Some of these are
@@ -944,19 +1001,13 @@ fi
 # what the program itself imports and Windows has built in or a game
 # installs (Visual Basic 6, MFC 6, OpenAL, PhysX, a .NET runtime): added
 # before its first start. Offline, it is tried again ten minutes later
-needs_tool=${RAYE_WINDOWS_NEEDS:-/usr/libexec/raye-windows-needs}
-prog="" needs=""
-case $target in
-    [Cc]:\\*) prog=$WINEPREFIX/drive_c$(printf '%s' "${target#??}" | sed 's#\\#/#g') ;;
-esac
-if [ -z "$target" ] && [ -n "$file" ]; then
-    case $lname in *.msi) ;; *) prog=$(realpath "$file") ;; esac
-fi
+needs=""
 tried=$WINEPREFIX/.raye-needs-tried
 needs_rc=0
-if [ -n "$prog" ] && [ -f "$prog" ] && [ -x "$needs_tool" ] &&
+if [ -z "$checked" ] && [ -n "$prog" ] && [ -f "$prog" ] && [ -x "$needs_tool" ] &&
    [ -z "$(find "$tried" -mmin -10 2>/dev/null)" ]; then
-    needs=$("$needs_tool" "$prog" "$WINEPREFIX" 2>/dev/null)
+    needs=$("$needs_tool" "$prog" "$WINEPREFIX" 2>/dev/null) && [ -z "$needs" ] && [ -n "$look_ok" ] &&
+        printf '%s\n' "$seen" > "$WINEPREFIX/.raye-checked"
     # a verb Raye keeps its own file for (a newer .NET) is handed over as that file
     verbdir=${RAYE_WINDOWS_VERBS:-/usr/share/raye/windows-verbs}
     own=""

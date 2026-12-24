@@ -772,6 +772,76 @@ case $2 in 0x8*) echo 'WM_STATE:  not found.' ;; *) echo '		window state: Normal
         self.run_it("--space", "7-zip", "--run", r"C:\a.exe", RAYE_WINDOWS_PREPARE=str(fake))
         self.assertEqual((self.tmp / "prepare.log").read_text(), "--look %s\n" % prefix)
 
+    def checks(self, needs="", look_rc=0):
+        """A space with a program, and both checks writing down each call."""
+        prefix = self.make_space("7-zip")
+        exe = prefix / "drive_c/Seven/a.exe"
+        exe.parent.mkdir(parents=True)
+        exe.write_bytes(b"MZ")
+        env = self.needs_tool(needs)
+        look = self.tmp / "prepare"
+        self.script(look, '#!/bin/sh\necho look >> "%s"\necho same > "$2/.raye-look"\nexit %d\n'
+                    % (self.tmp / "needs.log", look_rc))
+        env["RAYE_WINDOWS_PREPARE"] = str(look)
+        env["XDG_SESSION_TYPE"] = "wayland"
+        return prefix, exe, env
+
+    def asked(self, env, **extra):
+        """Which of the two checks one start ran."""
+        log = self.tmp / "needs.log"
+        log.write_text("")
+        self.run_it("--space", "7-zip", "--run", r"C:\Seven\a.exe", **dict(env, **extra))
+        return ["look" if l == "look" else "needs" for l in log.read_text().splitlines()]
+
+    def test_a_start_with_nothing_new_repeats_no_check(self):
+        prefix, exe, env = self.checks()
+        self.assertEqual(self.asked(env), ["look", "needs"])
+        self.assertEqual(self.asked(env), [])
+
+    def test_whatever_a_check_reads_brings_it_back(self):
+        prefix, exe, env = self.checks()
+        config = self.home / ".config"
+        changes = {
+            "colours chosen": lambda: (config / "kdeglobals").write_text("[General]\n"),
+            "other colours": lambda: (config / "kdeglobals").write_text("[General]\nColorScheme=RayeDay\n"),
+            "colours back to the default": lambda: (config / "kdeglobals").unlink(),
+            "screen scale": lambda: (config / "kwinoutputconfig.json").write_text("[]"),
+            "stamp of the look lost": lambda: (prefix / ".raye-look").unlink(),
+            "an update of a check": lambda: os.utime(env["RAYE_WINDOWS_NEEDS"], (1, 1)),
+            "an updated program with an old date": lambda: (exe.write_bytes(b"MZ2"), os.utime(exe, (1, 1))),
+            "a file beside the program": lambda: (exe.parent / "b.dll").write_bytes(b"MZ"),
+            "its .NET version": lambda: (exe.parent / "a.runtimeconfig.json").write_text("{}"),
+            "a piece added to the space": lambda: (prefix / "winetricks.log").write_text("vb6run\n"),
+        }
+        self.asked(env)
+        for what, change in changes.items():
+            with self.subTest(what):
+                change()
+                self.assertEqual(self.asked(env), ["look", "needs"])
+                self.assertEqual(self.asked(env), [])
+        with self.subTest("another kind of session"):
+            self.assertEqual(self.asked(env, XDG_SESSION_TYPE="x11"), ["look", "needs"])
+
+    def test_a_check_that_did_not_end_well_is_repeated(self):
+        prefix, exe, env = self.checks(look_rc=1)
+        self.asked(env)
+        self.assertEqual(self.asked(env), ["look", "needs"])
+
+    def test_a_program_that_still_needs_a_piece_is_asked_again(self):
+        prefix, exe, env = self.checks(needs="openal")
+        self.asked(env)
+        self.assertEqual(self.asked(env), ["look", "needs"])
+
+    def test_settings_files_are_read_with_spaces_and_the_last_line_wins(self):
+        (self.home / ".config/raye").mkdir()
+        conf = self.home / ".config/raye/windows.conf"
+        for text, wine in (("engine=raye\n  engine = system  \n", self.system),
+                           ("engine=system\nengine=raye", self.raye / "bin"),
+                           ("#engine=system\nengine=systems\n", self.raye / "bin")):
+            with self.subTest(text):
+                conf.write_text(text)
+                self.assertEqual(self.run_it()[-1][0], str(wine / "wine"))
+
     def test_profile_registry_defaults_are_set_only_when_missing(self):
         self.profile("fl-studio", 'name="FL Studio"\nmatch="flstudio*"\n'
                                   'regdefaults="HKCU\\Software\\Wine\\Drivers|Graphics|x11;'

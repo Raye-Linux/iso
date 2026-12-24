@@ -49,6 +49,14 @@ def test_every_rebuilt_plasma_package_is_pinned():
     assert int(stanza["Pin-Priority"]) > 1000
 
 
+def test_ubuntus_powerdevil_does_not_bring_the_unlocked_screen_back():
+    power = {"powerdevil", "powerdevil-data", "powerdevil-dev", "libpowerdevilcore2"}
+    assert power <= set(raye_stanza()["Package"].split())
+    control = (HERE.parents[2] / "debian" / "control").read_text()
+    desktop = control.split("Package: raye-desktop\n", 1)[1].split("\nPackage:", 1)[0]
+    assert "powerdevil (>= 4:6.6.7-0ubuntu0.1+raye1)" in " ".join(desktop.split())
+
+
 def test_pin_names_the_origin_the_repo_publishes():
     if not PUBLISH.exists():
         pytest.skip("tools/publish-repo is not next to this package")

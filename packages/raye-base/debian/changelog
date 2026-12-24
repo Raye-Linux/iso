@@ -1,3 +1,10 @@
+raye-base (1.0.53.1) resolute; urgency=high
+
+  * The PC locks when the screen turns off by itself after a while, when
+    Settings says so. An update of Ubuntu does not undo it.
+
+ -- techoraye <techoraye@users.noreply.github.com>  Thu, 24 Dec 2026 15:22:44 -0000
+
 raye-base (1.0.53) resolute; urgency=medium
 
   * More recent laptops work by themselves: Raye adds firmware that

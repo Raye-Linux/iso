@@ -2,6 +2,8 @@ raye-base (1.1.0~dev9) resolute; urgency=medium
 
   * A Windows program that you remove with its own uninstaller leaves Start
     and the desktop too.
+  * raye-screen-check says in a terminal what your screens and graphics driver
+    do for smooth full-screen games.
 
  -- techoraye <techoraye@users.noreply.github.com>  Thu, 24 Dec 2026 03:09:18 +0000
 

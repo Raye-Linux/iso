@@ -400,6 +400,9 @@ class Shipped(unittest.TestCase):
 
     def test_the_first_look_comes_with_the_session_then_the_watch(self):
         unit = (NOTICES / "raye-notices.service").read_text()
+        # systemd refuses to end the desktop while a unit that ends with it is
+        # starting, and this one starts again and again: the sign-out would hang
+        self.assertNotIn("PartOf=", unit)
         self.assertIn("WantedBy=graphical-session.target", unit)
         self.assertIn("ExecStart=/usr/libexec/raye-notices", unit)
         self.assertIn("Type=oneshot", unit)

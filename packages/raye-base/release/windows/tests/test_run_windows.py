@@ -346,6 +346,29 @@ class RunWindows(unittest.TestCase):
                              "--name", "7-Zip", "--icon", "x")[-1]
         self.assertEqual(launch[3], r"C:\Program Files\7-Zip\Uninstall.exe /S")
 
+    def test_uninstaller_opened_by_hand_tidies_start(self):
+        self.make_space("tool")
+        self.script(self.system / "raye-windows", '#!/bin/sh\necho "scan|$*" >> "$FAKE_LOG"\n')
+        for exe in ("unins000.exe", "Uninstall.exe", "uninst.exe"):
+            self.log.write_text("")
+            lines = self.run_it("--space", "tool", "--run", "C:\\Tool\\" + exe)
+            self.assertEqual(lines[-1], ["scan", "scan tool"])
+            self.assertEqual(lines[-2][3], "C:\\Tool\\" + exe)
+        # any other program is just started, unless its folder is gone
+        self.log.write_text("")
+        self.assertIn(["scan", "scan tool"], self.run_it("--space", "tool", "--run", r"C:\Tool\tool.exe"))
+        self.log.write_text("")
+        (self.home / ".local/share/raye/windows/tool/drive_c/Tool").mkdir(parents=True)
+        self.assertNotIn(["scan", "scan tool"], self.run_it("--space", "tool", "--run", r"C:\Tool\tool.exe"))
+
+    def test_uninstaller_opened_by_hand_beside_a_process_that_stays(self):
+        self.make_space("tool")
+        self.script(self.system / "raye-windows", '#!/bin/sh\necho "scan|$*" >> "$FAKE_LOG"\n')
+        self.script(self.raye / "bin" / "wineserver",
+                    '#!/bin/sh\ngrep -q "^scan" "$FAKE_LOG" && exit 0\nexec sleep 2\n')
+        lines = self.run_it("--space", "tool", "--run", r"C:\Tool\unins000.exe", RAYE_WINDOWS_UNINSTALL_WAIT="0.2")
+        self.assertEqual(lines.count(["scan", "scan tool"]), 2)
+
     def test_uninstall_msi(self):
         self.make_space("tool")
         launch = self.run_it("--space", "tool", "--uninstall", "MsiExec.exe /X{1234}")[-1]

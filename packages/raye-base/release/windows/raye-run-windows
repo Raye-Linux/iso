@@ -1107,7 +1107,29 @@ if [ -n "$target" ]; then
             dir=$(printf '%s' "${target#??}" | sed 's/\\[^\\]*$//; s#\\#/#g')
             if [ -d "$WINEPREFIX/drive_c$dir" ]; then
                 cd "$WINEPREFIX/drive_c$dir" || exit 1
+            else
+                # its folder is gone: so are its Start entries, from now on
+                command -v raye-windows >/dev/null && raye-windows scan "$slug" >/dev/null 2>&1
             fi ;;
+    esac
+    # a program's own uninstaller, opened by hand from its folder: it goes on
+    # in a copy of itself, and the Start entries go once it is done. A space
+    # can keep a process of its own for good, so look while waiting too
+    case $(printf '%s' "${target##*\\}" | lower) in
+        unins[0-9]*.exe|uninst*.exe|*uninstall*.exe)
+            # shellcheck disable=SC2086
+            wine "$target" $targs
+            rc=$?
+            n=0
+            while :; do
+                timeout "${RAYE_WINDOWS_UNINSTALL_WAIT:-10}" "${WINESERVER:-wineserver}" -w
+                waited=$?
+                command -v raye-windows >/dev/null && raye-windows scan "$slug" >/dev/null 2>&1
+                n=$((n + 1))
+                [ "$waited" -eq 124 ] && [ "$n" -lt 30 ] || break
+            done
+            command -v raye-windows-programs >/dev/null && raye-windows-programs >/dev/null 2>&1
+            exit "$rc" ;;
     esac
     mark_game
     # a Wine program the profile runs beside this one, such as TikTok LIVE

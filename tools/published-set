@@ -1,0 +1,201 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""The published packages of one channel, checked, for an image that compiles nothing.
+
+  tools/published-set take  --suite resolute-dev --apt FOLDER --out SET [--public URL]
+  tools/published-set check --suite resolute-dev SET
+
+take   copies the newest version of every package of the suite out of the apt
+       tree FOLDER: SET/debs is what the image installs from, SET/kernel is the
+       Raye kernel it carries. With --public, FOLDER must hold the list that
+       the public server gives, so an old copy is refused.
+check  needs only SET. The list must carry Raye's signature, every file must be
+       the one the list names (size and SHA-256), and none may be missing or
+       extra: a file of an older build is an extra one. Also refused: a name of
+       config/published.list that the suite does not have, and a kernel that
+       was withdrawn. build.sh runs it before an image is made.
+"""
+import argparse
+import functools
+import hashlib
+import pathlib
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import urllib.request
+
+HERE = pathlib.Path(__file__).resolve().parent.parent
+KEYRING = HERE / "packages/raye-base/keyring/raye-archive-keyring.gpg"
+REQUIRED = HERE / "config/published.list"
+INDEX = "main/binary-amd64/Packages"
+WITHDRAWN = ("7.0.",)   # Raye kernels that may not go into an image again
+
+
+class Refused(Exception):
+    pass
+
+
+def signed_text(inrelease, keyring):
+    """The text of an InRelease that Raye's key signed."""
+    with tempfile.TemporaryDirectory() as tmp:
+        out = pathlib.Path(tmp) / "Release"
+        run = subprocess.run(["gpgv", "--keyring", str(pathlib.Path(keyring).resolve()),
+                              "--output", str(out), str(inrelease)], capture_output=True, text=True)
+        if run.returncode != 0 or not out.is_file():
+            raise Refused(f"{inrelease}: not signed by Raye\n{run.stderr.strip()}")
+        return out.read_text()
+
+
+def sha256(path):
+    with open(path, "rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+def read_index(folder, suite, keyring):
+    """The packages of the suite, from its signed list: {name: [stanza, newest first]}."""
+    release = signed_text(folder / "InRelease", keyring)
+    if f"Suite: {suite}" not in release.splitlines():
+        raise Refused(f"{folder}: the list is not the one of {suite}")
+    wanted = re.search(rf"^ ([0-9a-f]{{64}}) +\d+ {re.escape(INDEX)}$", release, re.M)
+    if not wanted or sha256(folder / "Packages") != wanted.group(1):
+        raise Refused(f"{folder}: Packages is not the file the signed list names")
+    index = {}
+    for block in (folder / "Packages").read_text().split("\n\n"):
+        fields = dict(line.split(": ", 1) for line in block.splitlines()
+                      if ": " in line and not line.startswith(" "))
+        if fields:
+            index.setdefault(fields["Package"], []).append(fields)
+    newest_first = functools.cmp_to_key(lambda a, b: compare(b["Version"], a["Version"]))
+    return {name: sorted(entries, key=newest_first) for name, entries in index.items()}
+
+
+def compare(a, b):
+    if a == b:
+        return 0
+    newer = subprocess.run(["dpkg", "--compare-versions", a, "gt", b]).returncode == 0
+    return 1 if newer else -1
+
+
+def required_names(path):
+    lines = (line.split("#")[0].strip() for line in pathlib.Path(path).read_text().splitlines())
+    return [line for line in lines if line]
+
+
+def is_kernel(name):
+    return name.startswith(("linux-", "raye-kernel-v3"))
+
+
+def kernel_files(index, names):
+    """The kernel packages named, and the exact ones they need."""
+    chosen, waiting = {}, [(name, None) for name in names]
+    while waiting:
+        name, version = waiting.pop()
+        entries = [e for e in index.get(name, []) if version in (None, e["Version"])]
+        if not entries:
+            raise Refused(f"{name}{' ' + version if version else ''}: a kernel package is not in the list")
+        entry = entries[0]
+        # one name twice: the version asked for exactly is the one that counts
+        if name in chosen and (version is None or chosen[name]["Version"] == version):
+            continue
+        chosen[name] = entry
+        for need in entry.get("Depends", "").split(","):
+            m = re.fullmatch(r"\s*(linux-[a-z0-9.+-]*-raye)(?: \(= ([^)]+)\))?\s*", need)
+            if m:
+                waiting.append(m.groups())
+    images = {n for n in chosen if re.fullmatch(r"linux-image-\d.*-raye", n)}
+    if len(images) != 1:
+        raise Refused(f"the image carries one Raye kernel, the list leads to {sorted(images) or 'none'}")
+    for name in images:
+        if name.removeprefix("linux-image-").startswith(WITHDRAWN):
+            raise Refused(f"{name}: this kernel was withdrawn")
+    return list(chosen.values())
+
+
+def wanted_files(index, required):
+    """{folder in the set: [stanza]}, or Refused with everything that is missing."""
+    missing = [name for name in required if name not in index]
+    if missing:
+        raise Refused("not in the list of this channel: " + ", ".join(missing))
+    return {"debs": [entries[0] for name, entries in sorted(index.items()) if not is_kernel(name)],
+            "kernel": kernel_files(index, [name for name in required if is_kernel(name)])}
+
+
+def file_name(entry):
+    return pathlib.PurePosixPath(entry["Filename"]).name
+
+
+def check(folder, suite, keyring=KEYRING, required=REQUIRED):
+    wanted = wanted_files(read_index(folder, suite, keyring), required_names(required))
+    wrong = []
+    for part, entries in wanted.items():
+        there = {p.name for p in (folder / part).glob("*")}
+        names = {file_name(e) for e in entries}
+        wrong += [f"{part}/{n}: missing" for n in sorted(names - there)]
+        wrong += [f"{part}/{n}: not what {suite} has now (an older or unknown file)"
+                  for n in sorted(there - names) if n != "Packages"]
+        for e in entries:
+            path = folder / part / file_name(e)
+            if path.is_file() and (path.stat().st_size != int(e["Size"]) or sha256(path) != e["SHA256"]):
+                wrong.append(f"{part}/{path.name}: not the published file")
+    if wrong:
+        raise Refused("\n".join(wrong))
+    return {part: len(entries) for part, entries in wanted.items()}
+
+
+def same_as_public(inrelease, url):
+    # the server turns Python's own name away
+    ask = urllib.request.Request(url, headers={"User-Agent": "raye-published-set", "Cache-Control": "no-cache"})
+    with urllib.request.urlopen(ask, timeout=30) as answer:
+        if answer.read() != inrelease.read_bytes():
+            raise Refused(f"{inrelease} is not the list the public server gives ({url})")
+
+
+def take(apt, suite, out, public=None, keyring=KEYRING, required=REQUIRED):
+    if out.exists():
+        raise Refused(f"{out} exists already: name a new folder")
+    lists = apt / "dists" / suite
+    if public:
+        same_as_public(lists / "InRelease", f"{public}/dists/{suite}/InRelease")
+    out.mkdir(parents=True)
+    shutil.copy2(lists / "InRelease", out / "InRelease")
+    shutil.copy2(lists / INDEX, out / "Packages")
+    wanted = wanted_files(read_index(out, suite, keyring), required_names(required))
+    for part, entries in wanted.items():
+        (out / part).mkdir()
+        for e in entries:
+            source = apt / e["Filename"]
+            if not source.is_file():
+                raise Refused(f"{source}: the list names it, the archive does not have it")
+            shutil.copy2(source, out / part / file_name(e))
+    return check(out, suite, keyring, required)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="command", required=True)
+    t, c = sub.add_parser("take"), sub.add_parser("check")
+    for p in (t, c):
+        p.add_argument("--suite", required=True)
+        p.add_argument("--keyring", type=pathlib.Path, default=KEYRING)
+        p.add_argument("--required", type=pathlib.Path, default=REQUIRED)
+    t.add_argument("--apt", type=pathlib.Path, required=True)
+    t.add_argument("--out", type=pathlib.Path, required=True)
+    t.add_argument("--public")
+    c.add_argument("set", type=pathlib.Path)
+    a = ap.parse_args()
+    try:
+        if a.command == "take":
+            counts = take(a.apt, a.suite, a.out, a.public, a.keyring, a.required)
+        else:
+            counts = check(a.set, a.suite, a.keyring, a.required)
+    except (Refused, OSError) as e:
+        print(f"published-set: {e}", file=sys.stderr)
+        return 1
+    print(f"ok: {counts['debs']} packages and {counts['kernel']} kernel packages, all as published on {a.suite}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

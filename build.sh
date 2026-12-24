@@ -22,6 +22,11 @@
 # layout and the desktop's own bindings, and the look-and-feel package no
 # longer does. Without them a new account starts with no taskbar, so the
 # build refuses to go on rather than make such an image.
+# PUBLISHED_SET=<folder> makes the image from the packages people already
+# have: tools/published-set takes and checks them, nothing is compiled, and
+# the folders above are not used.
+# IMAGE_SUITE=resolute-dev puts a test image on the Dev channel. Only a
+# version that ends in "Dev" may ask for it.
 #
 # What it does:
 #   1. builds the Raye .debs and publishes them in the signed apt repo
@@ -45,6 +50,9 @@ LOCAL_REPO=${LOCAL_REPO:-0}                 # 1: no aptly, packages go in straig
 DESKTOP_DEBS=${DESKTOP_DEBS:-}              # the Raye desktop packages, see above
 WINE_DEBS=${WINE_DEBS:-$src/wine/out}       # raye-wine, see above
 PROTON_DEBS=${PROTON_DEBS:-}                # raye-proton, see add_proton_debs
+PUBLISHED_SET=${PUBLISHED_SET:-}            # the published packages, see above
+IMAGE_SUITE=${IMAGE_SUITE:-resolute}        # the channel the image follows
+[ -z "$PUBLISHED_SET" ] || LOCAL_REPO=1
 # no cache running here: go to the mirror directly
 if [ -n "$PROXY" ] && ! curl -fs -o /dev/null --max-time 3 "$PROXY/acng-report.html"; then
     PROXY=""
@@ -88,6 +96,55 @@ volume=$(tr 'a-z. ' 'A-Z__' <<<"RAYE $version")
 
 say() { printf '\n\033[1;35m==>\033[0m %s\n' "$*"; }
 die() { printf 'build.sh: %s\n' "$*" >&2; exit 1; }
+
+# A release follows Stable. A test image may follow another channel, or the
+# desktops Setup offers cannot be added later from its Settings (3.0's test).
+check_image_suite() {
+    case "$IMAGE_SUITE" in
+        resolute) return 0 ;;
+        resolute-dev) ;;
+        *) die "IMAGE_SUITE is resolute or resolute-dev, not $IMAGE_SUITE" ;;
+    esac
+    case "$version" in
+        *" Dev") echo "test image, on the Dev channel" ;;
+        *) die "\"$version\" is a release: it follows Stable, not $IMAGE_SUITE" ;;
+    esac
+}
+
+# Everything the build needs is looked for before the first hour of work.
+check_inputs() {
+    local t missing="" dir
+    for t in dpkg-scanpackages mmdebstrap mksquashfs xorriso mkfs.vfat mmd mcopy zstd; do
+        command -v "$t" >/dev/null 2>&1 || missing="$missing $t"
+    done
+    if [ -n "$PUBLISHED_SET" ]; then
+        command -v gpgv >/dev/null 2>&1 || missing="$missing gpgv"
+    fi
+    [ -z "$missing" ] || die "not installed on this machine:$missing"
+    [ -z "$PUBLISHED_SET" ] || return 0
+    for dir in $(compiled_sources) "$src/update"; do
+        [ -d "$dir/debian" ] || die "$dir is missing: the image would be made without it"
+    done
+    for dir in "$here/packages/raye-firmware/upstream" "$here/packages/raye-scx/upstream"; do
+        [ -n "$(ls -A "$dir" 2>/dev/null)" ] || die "$dir is empty: run the fetch script beside it"
+    done
+    ls "$WINE_DEBS"/raye-wine_*.deb >/dev/null 2>&1 || die "no raye-wine in WINE_DEBS ($WINE_DEBS)"
+    ls "$PROTON_DEBS"/raye-proton_*.deb >/dev/null 2>&1 || die "no raye-proton in PROTON_DEBS ($PROTON_DEBS)"
+    [ -z "${KERNEL_DEBS:-}" ] || check_kernel_debs "$KERNEL_DEBS"
+}
+
+# install_system passes over a kernel package that is not there: a PC with
+# only a Broadcom Wi-Fi card would find itself without a network after Setup
+check_kernel_debs() {
+    local dir=$1 p
+    for p in 'linux-image-[0-9]*-raye' 'linux-headers-[0-9]*-raye' linux-raye linux-image-raye linux-headers-raye \
+        'linux-modules-nvidia-*-[0-9]*-raye' 'linux-modules-broadcom-sta-[0-9]*-raye' linux-modules-broadcom-wl-raye; do
+        compgen -G "$dir/${p}_*.deb" >/dev/null || die "KERNEL_DEBS has no $p package"
+    done
+    if compgen -G "$dir/linux-image-7.0.*-raye_*.deb" >/dev/null; then
+        die "KERNEL_DEBS holds a 7.0 kernel: it was withdrawn"
+    fi
+}
 
 # The Raye desktop packages are needed as soon as the look-and-feel package
 # has stopped carrying a default layout: from then on the shell package is
@@ -261,7 +318,26 @@ build_compiled() {
     mv "$devroot"/build/*.deb "$out/"
 }
 
+# The image from the published packages: checked here once more, so that
+# what is installed is what the signed list of the channel names.
+take_published() {
+    say "Taking the published packages of $IMAGE_SUITE"
+    local debs=$WORK/debs
+    "$here/tools/published-set" check --suite "$IMAGE_SUITE" "$PUBLISHED_SET" ||
+        die "the published packages in $PUBLISHED_SET cannot be used, see above"
+    rm -rf "${debs:?}"
+    mkdir -p "$debs"
+    cp "$PUBLISHED_SET"/debs/*.deb "$debs/"
+    KERNEL_DEBS=$PUBLISHED_SET/kernel
+    check_kernel_debs "$KERNEL_DEBS"
+    (cd "$debs" && dpkg-scanpackages --multiversion . /dev/null > Packages)
+}
+
 build_packages() {
+    if [ -n "$PUBLISHED_SET" ]; then
+        take_published
+        return
+    fi
     say "Building Raye packages"
     local debs=$WORK/debs pkgsrc=$WORK/pkgsrc
     rm -rf "${debs:?}" "${pkgsrc:?}"
@@ -643,6 +719,22 @@ install_system() {
     umount_chroot
 }
 
+# Raye builds some of Ubuntu's packages again. When Ubuntu publishes a newer
+# version, apt takes that one out of two that both fit, and the fix Raye made
+# (the lock of powerdevil, 2026-12-24) is gone from the image without a word.
+check_raye_versions() {
+    local debs=$WORK/debs name version have bad=0
+    [ -f "$debs/Packages" ] || return 0
+    while read -r name version; do
+        have=$(in_root dpkg-query -W -f='${db:Status-Abbrev} ${Version}' "$name" 2>/dev/null </dev/null) || continue
+        case "$have" in ii*) have=${have##* } ;; *) continue ;; esac
+        [ "$have" = "$version" ] ||
+            { echo "!! $name in the image is $have, Raye's is $version: build it again on top of the newer one"; bad=1; }
+    done < <(awk '/^Package:/{p=$2} /^Version:/{print p, $2}' "$debs/Packages" | sort -k1,1 -k2,2V |
+             awk '{v[$1]=$2} END{for (p in v) print p, v[p]}')
+    return "$bad"
+}
+
 check_image() {
     say "Checking the image"
     local bad=0 p
@@ -665,6 +757,8 @@ check_image() {
     done
     [ -f "$root/etc/netplan/01-network-manager-all.yaml" ] ||
         { echo "!! no netplan config, wired networks would stay unmanaged"; bad=1; }
+
+    check_raye_versions || bad=1
 
     # The first login. desktop_debs_needed() asks the SOURCE tree whether the
     # Raye desktop packages are needed; nothing until now asked the IMAGE whether
@@ -720,6 +814,12 @@ clean_image() {
     rm -f "${root:?}/$KERNEL_PIN"
     install -m644 "$here/packages/raye-base/release/apt/raye.sources" \
         "$root/etc/apt/sources.list.d/raye.sources"
+    if [ "$IMAGE_SUITE" = resolute-dev ]; then
+        in_root raye-update channel set dev --no-check
+        [ -f "$root/etc/apt/sources.list.d/raye-insider.sources" ] || die "the image is not on the Dev channel"
+    elif [ -e "$root/etc/apt/sources.list.d/raye-insider.sources" ]; then
+        die "a release image is on another channel than Stable"
+    fi
     in_root apt-get clean
     rm -rf "${root:?}"/var/lib/apt/lists/* "${root:?}"/tmp/* "${root:?}"/var/tmp/* \
            "${root:?}"/var/cache/apt/*.bin "${root:?}"/root/.bash_history
@@ -901,10 +1001,12 @@ make_iso() {
 
 [ "$(id -u)" = 0 ] || { echo "run me as root" >&2; exit 1; }
 mkdir -p "$WORK"
+check_image_suite
 
 case "${1:-all}" in
     packages) build_packages ;;
     all)
+        check_inputs
         build_packages
         bootstrap
         configure_apt

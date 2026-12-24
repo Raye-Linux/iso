@@ -1,0 +1,81 @@
+# Raye's packages an image cannot do without. tools/published-set stops when
+# one of them is not in the signed list of the channel, so nothing is left
+# out in silence. Kernel packages: the names without a version, the tool
+# follows them to the exact files.
+
+# Raye
+calamares-settings-raye
+grub-theme-raye
+libraye-archive0
+plymouth-theme-raye
+qml6-module-org-raye-account
+qml6-module-org-raye-setup
+raye-account
+raye-app-identity
+raye-archive
+raye-archive-keyring
+raye-calendar
+raye-clock
+raye-community
+raye-controlpanel
+raye-cursor-theme
+raye-desktop
+raye-files
+raye-firmware
+raye-firmware-pc
+raye-first-run
+raye-gaming
+raye-graphics
+raye-hyprland
+raye-icon-theme
+raye-kde-dolphin
+raye-kernel
+raye-plasma-standard
+raye-polkit-agent
+raye-proton
+raye-proton-on-demand
+raye-regedit
+raye-release
+raye-scan
+raye-scx
+raye-settings
+raye-shell
+raye-sound-theme
+raye-store
+raye-style
+raye-system
+raye-taskmanager
+raye-theme
+raye-update
+raye-windows-apps
+raye-windows-ui
+raye-wine
+raye-wine-compat
+raye-wine-gecko
+raye-wine-i386
+raye-wine-mono
+sddm-theme-raye
+xdg-desktop-portal-raye
+
+# Ubuntu's packages that Raye builds again
+kde-spectacle
+kdeconnect
+konsole
+libkf6iconthemes6
+libkpipewire6
+plasma-desktop
+plasma-desktop-data
+plasma-keyboard
+plasma-workspace
+plasma-workspace-data
+powerdevil
+powerdevil-data
+libpowerdevilcore2
+
+# The Raye kernel the image carries, NVIDIA and Broadcom Wi-Fi included
+linux-raye
+linux-modules-broadcom-wl-raye
+linux-modules-nvidia-580-raye
+linux-modules-nvidia-580-open-raye
+linux-modules-nvidia-595-open-raye
+linux-modules-nvidia-620-open-raye

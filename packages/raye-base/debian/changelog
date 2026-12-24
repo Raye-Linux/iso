@@ -4,6 +4,8 @@ raye-base (1.1.0~dev10) resolute; urgency=medium
     the same moment.
   * A Windows program starts sooner: checks with nothing new to read are
     skipped.
+  * Open and save dialogs, and programs that start at sign-in, are ready
+    sooner: the session no longer waits for the energy service.
 
  -- techoraye <techoraye@users.noreply.github.com>  Thu, 24 Dec 2026 13:55:25 +0000
 

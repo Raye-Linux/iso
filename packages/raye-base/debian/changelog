@@ -1,3 +1,12 @@
+raye-base (1.1.0~dev10) resolute; urgency=medium
+
+  * Signing out no longer hangs when the check of disk and battery starts at
+    the same moment.
+  * A Windows program starts sooner: checks with nothing new to read are
+    skipped.
+
+ -- techoraye <techoraye@users.noreply.github.com>  Thu, 24 Dec 2026 13:55:25 +0000
+
 raye-base (1.1.0~dev9) resolute; urgency=medium
 
   * A Windows program that you remove with its own uninstaller leaves Start

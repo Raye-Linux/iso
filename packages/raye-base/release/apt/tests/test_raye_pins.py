@@ -19,6 +19,10 @@ PLASMA = {"plasma-workspace", "plasma-workspace-data", "plasma-workspace-dev",
           "libkmpris6", "libkworkspace6-6", "libnotificationmanager1",
           "libtaskmanager6", "plasma-desktop", "plasma-desktop-data",
           "plasma-desktop-dev", "sddm-theme-breeze"}
+# powerdevil locks the session when the screen turns off after idle; Ubuntu's
+# own build does not
+POWER = {"powerdevil", "powerdevil-data", "powerdevil-dev", "libpowerdevilcore2"}
+CONTROL = HERE.parents[2] / "debian" / "control"
 
 
 def stanzas():
@@ -47,6 +51,12 @@ def test_every_rebuilt_plasma_package_is_pinned():
     assert PLASMA <= set(stanza["Package"].split())
     assert "raye-wine" in stanza["Package"].split()
     assert int(stanza["Pin-Priority"]) > 1000
+
+
+def test_ubuntus_powerdevil_does_not_bring_the_unlocked_screen_back():
+    assert POWER <= set(raye_stanza()["Package"].split())
+    desktop = CONTROL.read_text().split("Package: raye-desktop\n", 1)[1].split("\nPackage:", 1)[0]
+    assert "powerdevil (>= 4:6.6.7-0ubuntu0.1+raye1)" in " ".join(desktop.split())
 
 
 def test_pin_names_the_origin_the_repo_publishes():

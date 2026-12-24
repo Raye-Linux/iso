@@ -12,6 +12,7 @@
     "plasma-workspace": "desktop",
     "linux-*": "kernel",
     "raye-kernel-v3*": "kernel",
+    "powerdevil": "desktop",
     "raye-base": "iso",
     "raye-scx": "iso",
     "raye-speed-test": "iso",

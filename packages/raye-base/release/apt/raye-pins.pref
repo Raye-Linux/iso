@@ -29,8 +29,8 @@ Pin: release o=Ubuntu
 Pin-Priority: -10
 
 # Raye's own builds of Plasma carry its patches (Start menu, taskbar,
-# notification area). An Ubuntu update of the same packages, even a newer
+# notification area) and its lock when the screen turns off. An Ubuntu update of the same packages, even a newer
 # one, would drop them and hold back plasma-desktop: Raye's build wins.
-Package: plasma-workspace plasma-workspace-data plasma-workspace-dev plasma-session-wayland plasma-session-x11 libbatterycontrol6 libkfontinst6 libkfontinstui6 libklipper6 libklookandfeel6 libkmpris6 libkworkspace6-6 libnotificationmanager1 libtaskmanager6 plasma-desktop plasma-desktop-data plasma-desktop-dev sddm-theme-breeze raye-wine
+Package: plasma-workspace plasma-workspace-data plasma-workspace-dev plasma-session-wayland plasma-session-x11 libbatterycontrol6 libkfontinst6 libkfontinstui6 libklipper6 libklookandfeel6 libkmpris6 libkworkspace6-6 libnotificationmanager1 libtaskmanager6 plasma-desktop plasma-desktop-data plasma-desktop-dev sddm-theme-breeze powerdevil powerdevil-data powerdevil-dev libpowerdevilcore2 raye-wine
 Pin: release o=Raye
 Pin-Priority: 1001

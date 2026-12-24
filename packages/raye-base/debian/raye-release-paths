@@ -430,6 +430,8 @@ raye-desktop  release/xkb/rules/evdev.extras.xml  etc/xkb/rules/evdev.extras.xml
 raye-desktop  release/xdg/raye-vm-only  usr/libexec/raye-vm-only
 raye-desktop  release/xdg/autostart/vmware-user.desktop  etc/xdg/autostart/vmware-user.desktop  divert
 raye-desktop  release/xdg/autostart/spice-vdagent.desktop  etc/xdg/autostart/spice-vdagent.desktop  divert
+raye-desktop  release/tuning/user/plasma-powerdevil.service.d/raye-session-start.conf  usr/lib/systemd/user/plasma-powerdevil.service.d/raye-session-start.conf
+raye-desktop  release/tuning/user/plasma-plasmashell.service.d/raye-portals.conf  usr/lib/systemd/user/plasma-plasmashell.service.d/raye-portals.conf
 raye-desktop  release/tuning/user/speech-dispatcher.service.d/raye-idle.conf  usr/lib/systemd/user/speech-dispatcher.service.d/raye-idle.conf
 raye-desktop  release/tuning/user/plasma-gmenudbusmenuproxy.service.d/raye-idle.conf  usr/lib/systemd/user/plasma-gmenudbusmenuproxy.service.d/raye-idle.conf
 raye-desktop  release/tuning/user/plasma-xembedsniproxy.service.d/raye-idle.conf  usr/lib/systemd/user/plasma-xembedsniproxy.service.d/raye-idle.conf

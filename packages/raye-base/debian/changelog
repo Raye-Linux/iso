@@ -1,3 +1,10 @@
+raye-base (1.1.0~dev9) resolute; urgency=medium
+
+  * A Windows program that you remove with its own uninstaller leaves Start
+    and the desktop too.
+
+ -- techoraye <techoraye@users.noreply.github.com>  Thu, 24 Dec 2026 03:09:18 +0000
+
 raye-base (1.1.0~dev8) resolute; urgency=medium
 
   * A start with a swap drive that is gone waits 10 seconds for it, not 90.

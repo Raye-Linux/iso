@@ -1,0 +1,2 @@
+# mkinitramfs takes Raye's 3cpio, which notices a file that was cut
+PATH="/usr/libexec/raye-start-file:$PATH"

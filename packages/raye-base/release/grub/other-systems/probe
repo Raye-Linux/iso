@@ -1,0 +1,256 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""The filter between os-prober and Raye's start menu.
+
+    probe os-prober                 what os-prober finds, checked
+    probe linux-boot-prober DEVICE  the kernels of one system, checked
+    probe fixed DEVICE              exit 0 when the disk may be in the menu
+
+Only systems on the disk Raye starts from and on fixed internal disks are
+listed. What cannot be judged is left out, and nothing here ever makes the
+menu itself fail.
+"""
+import os
+import re
+import stat
+import subprocess
+import sys
+
+SYS = "/sys"
+SYSTEM_PATH = "/usr/sbin:/usr/bin:/sbin:/bin"
+PLAIN_NAMES = "/usr/libexec/raye-other-systems/names"
+OPEN_FOLDERS = ("/dev/shm/", "/dev/mqueue/", "/dev/fd/", "/dev/pts/")
+OWN_MOUNTS = ("/", "/boot", "/boot/efi")
+MAX_LINE = 8192
+MAX_DEPTH = 16
+
+PLAIN = r"[A-Za-z0-9/_.+~@%=,-]"
+DEVICE = re.compile(r"/dev/[A-Za-z0-9/_.+-]+")
+EFI_DEVICE = re.compile(r"(/dev/[A-Za-z0-9/_.+-]+)@/%s+" % PLAIN)
+FILE = re.compile(r"/%s+" % PLAIN)
+MOUNT_POINT = re.compile(r"/%s*" % PLAIN)
+MINIX_NAME = re.compile(r"[A-Za-z0-9 ._()-]+")
+KINDS = ("chain", "linux", "macosx", "hurd", "minix")
+
+# Words the start menu reads as one command: no sign that ends it, every
+# quote closed.
+VARIABLE = r"\$(?:[A-Za-z_][A-Za-z0-9_]*|\{[A-Za-z_][A-Za-z0-9_]*\})"
+ESCAPED = r"\\[\"'$!]"
+WORDS = re.compile(
+    r"(?:[^\\'\"`;{}|&<>$\x00-\x1f\x7f]|%s|%s"
+    r"|\"(?:[^\\\"`$\x00-\x1f\x7f]|%s|%s)*\""
+    r"|'[^'\\\x00-\x1f\x7f]*')*" % (VARIABLE, ESCAPED, VARIABLE, ESCAPED))
+
+# how a disk is attached, read from its path under /sys/devices
+INSIDE = re.compile(r"/(?:pci[0-9a-f]{4}:|platform/|LNXSYSTM:)")
+OUTSIDE = re.compile(r"/(?:virtual|usb\d+|session\d+|rport-[^/]*|fw\d+[^/]*|memstick\d*)/")
+
+
+# ------------------------------------------------------------------- disks
+
+def read(path):
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def block_name(device):
+    """The kernel's name of a block device, None for anything else."""
+    try:
+        info = os.stat(device)
+        if not stat.S_ISBLK(info.st_mode):
+            return None
+        number = "%d:%d" % (os.major(info.st_rdev), os.minor(info.st_rdev))
+        return os.path.basename(os.path.realpath("%s/dev/block/%s" % (SYS, number), strict=True))
+    except (OSError, ValueError):
+        return None
+
+
+def disks_below(name, depth=0):
+    """The /sys paths of the real disks a device is on; LVM, RAID and
+    encryption are followed down. Raises OSError when that is not known."""
+    if depth > MAX_DEPTH:
+        raise OSError("too deep")
+    path = os.path.realpath("%s/class/block/%s" % (SYS, name), strict=True)
+    if os.path.exists(path + "/partition"):
+        path = os.path.dirname(path)
+    slaves = path + "/slaves"
+    below = os.listdir(slaves) if os.path.isdir(slaves) else []
+    found = set()
+    for slave in below:
+        found |= disks_below(slave, depth + 1)
+    return found or {path}
+
+
+def attached_inside(path):
+    """A fixed device inside the PC, by the way it is attached."""
+    if not INSIDE.search(path + "/") or OUTSIDE.search(path + "/"):
+        return False
+    while len(path) > len(SYS):
+        if read(path + "/removable") in ("1", "removable"):
+            return False
+        path = os.path.dirname(path)
+    return True
+
+
+def fixed_disk(path):
+    if "/mmc_host/" in path:
+        # soldered flash is "MMC", a card in the reader is "SD"
+        return read(path + "/device/type") == "MMC" and attached_inside(path)
+    subsystem = re.match(r".*/nvme-subsystem/[^/]+", path)
+    if subsystem:
+        top = subsystem.group(0)
+        controllers = [os.path.realpath(os.path.join(top, n))
+                       for n in os.listdir(top) if re.fullmatch(r"nvme\d+", n)]
+        return bool(controllers) and all(attached_inside(c) for c in controllers)
+    return attached_inside(path)
+
+
+def mountinfo():
+    with open("/proc/self/mountinfo", encoding="utf-8", errors="surrogateescape") as f:
+        return parse_mountinfo(f.read())
+
+
+def parse_mountinfo(text):
+    """[(mount point, type, source)], in the order they were mounted."""
+    def plain(field):
+        return re.sub(r"\\([0-7]{3})", lambda m: chr(int(m.group(1), 8)), field)
+    found = []
+    for line in text.split("\n"):
+        left, dash, right = line.partition(" - ")
+        left, right = left.split(" "), right.split(" ")
+        if dash and len(left) > 5 and len(right) > 1:
+            found.append((plain(left[4]), right[0], plain(right[1])))
+    return found
+
+
+def own_disks():
+    sources = {point: source for point, _, source in mountinfo() if point in OWN_MOUNTS}
+    found = set()
+    for source in sources.values():
+        name = block_name(source)
+        if name:
+            found |= disks_below(name)
+    return found
+
+
+def fixed(device):
+    """True when a system on this device may be in the start menu."""
+    # everybody may write in /dev/shm: a link there can change at any time
+    if not DEVICE.fullmatch(device) or ".." in device or device.startswith(OPEN_FOLDERS):
+        return False
+    try:
+        name = block_name(device)
+        if not name:
+            return False
+        disks = disks_below(name)
+        own = own_disks()
+        return bool(disks) and all(d in own or fixed_disk(d) for d in disks)
+    except OSError:
+        return False
+
+
+# ------------------------------------------------------------------- lines
+
+def name_text(text):
+    return re.sub(r"[\\\x00-\x1f\x7f]", "", text)
+
+
+def system_line(line):
+    """One line of os-prober as it may go on, None to leave it out."""
+    fields = line.split(":")
+    if len(line) > MAX_LINE or len(fields) != 4:
+        return None
+    device, name, label, kind = fields
+    if kind == "efi":
+        match = EFI_DEVICE.fullmatch(device)
+        if not match or not fixed(match.group(1)):
+            return None
+    elif kind not in KINDS or not fixed(device):
+        return None
+    if kind == "minix" and not MINIX_NAME.fullmatch(name):
+        return None
+    return ":".join((device, name_text(name), name_text(label), kind))
+
+
+def words(text):
+    # the menu's script writes a space as ^ on the way and back again
+    return WORDS.fullmatch(text.replace("^", " ")) is not None
+
+
+def kernel_line(line):
+    """One line of linux-boot-prober as it may go on, None to leave it out."""
+    fields = line.split(":", 5)
+    if len(line) > MAX_LINE or len(fields) != 6:
+        return None
+    root, boot, label, kernel, initrd, params = fields
+    params = params.replace("\t", " ")
+    if not FILE.fullmatch(kernel) or not words(initrd) or not words(params):
+        return None
+    if re.search("single|recovery", params) and "'" in params:
+        return None  # these options are also written inside a quoted name
+    if not fixed(root) or not fixed(boot):
+        return None
+    return ":".join((root, boot, name_text(label), kernel, initrd, params))
+
+
+# ----------------------------------------------------------------- running
+
+def misleading(mounts):
+    """Mounts of a disk that os-prober would read wrongly: made by a program
+    of the person, or on a folder whose name is not plain."""
+    return [m for m in mounts if m[2].startswith("/dev/")
+            and (m[1] == "fuse" or m[1].startswith("fuse.") or not MOUNT_POINT.fullmatch(m[0]))]
+
+
+def hide_misleading_mounts():
+    """In this program's own view of the mounts only. False when one stays."""
+    for point, _, _ in reversed(misleading(mountinfo())):
+        subprocess.run(["umount", "--lazy", "--no-canonicalize", "--internal-only", "--",
+                        os.fsencode(point)], stderr=subprocess.DEVNULL, check=False)
+    return not misleading(mountinfo())
+
+
+def output_of(command, path):
+    done = subprocess.run(command, stdout=subprocess.PIPE, stdin=subprocess.DEVNULL,
+                          env=dict(os.environ, PATH=path), check=False)
+    return done.stdout.decode("utf-8", "surrogateescape").split("\n")
+
+
+def search(tool, args):
+    if tool == "linux-boot-prober":
+        if len(args) != 1 or not fixed(args[0]):
+            return
+        path, check = PLAIN_NAMES + ":" + SYSTEM_PATH, kernel_line
+    else:
+        args, path, check = [], SYSTEM_PATH, system_line
+    if not hide_misleading_mounts():
+        print("raye-other-systems: other systems are left out", file=sys.stderr)
+        return
+    for line in output_of(["/usr/bin/" + tool, *args], path):
+        kept = check(line)
+        if kept is not None:
+            sys.stdout.buffer.write((kept + "\n").encode("utf-8", "surrogateescape"))
+
+
+def main(argv):
+    os.environ["PATH"] = SYSTEM_PATH
+    tool, args = (argv[1] if len(argv) > 1 else ""), argv[2:]
+    if tool == "fixed":
+        return 0 if len(args) == 1 and fixed(args[0]) else 1
+    if tool == "inside" and args:
+        search(args[0], args[1:])
+    elif tool in ("os-prober", "linux-boot-prober"):
+        # a view of the mounts of its own; without one, nothing is listed
+        os.execv("/usr/bin/unshare", ["unshare", "--mount", "--", os.path.realpath(__file__), "inside", tool, *args])
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv))
+    except Exception as error:  # the menu goes on without other systems
+        print("raye-other-systems: %s" % error, file=sys.stderr)
+        sys.exit(1)

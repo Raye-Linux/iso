@@ -1,0 +1,2 @@
+#!/bin/sh
+exec /usr/libexec/raye-other-systems/probe os-prober "$@"

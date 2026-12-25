@@ -29,6 +29,7 @@ XInput, MSXML, .NET Framework through Mono) is already in every space.
 import json
 import mmap
 import os
+import re
 import struct
 import sys
 
@@ -37,6 +38,12 @@ MAX_SIZE = 1 << 30
 MAX_CONFIG = 1 << 20
 # what .NET writes in a program published as one file (SHA-256 of ".net core bundle\n")
 PACKED_MARK = bytes.fromhex("8b1202b96a612038727b930214d7a03213f5b9e6efae3318ee3b2dce24b36aae")
+# the runtime's own id with Microsoft's updater, which every WebView2 loader
+# looks for, the one built into a program too
+WEBVIEW2_ID = "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+WEBVIEW2 = "webview2"
+VERBS_DIR = os.environ.get("RAYE_WINDOWS_VERBS") or "/usr/share/raye/windows-verbs"
+MAX_DETAILS = 128 << 20  # an installer keeps its version details in this part
 IMPORT_VERBS = {
     "msvbvm60.dll": "vb6run",
     "msvbvm50.dll": "vb5run",
@@ -59,6 +66,7 @@ DOTNET = {
     "microsoft.netcore.app": {3: "dotnetcore3", 6: "dotnet6", 7: "dotnet7", 8: "dotnet8",
                               9: "dotnet9", 10: "dotnetdesktop10", 11: "dotnetdesktop11"},
 }
+FIRST_X64_ONLY = 10      # Raye's own files for .NET 10 and 11 are the 64-bit ones
 
 
 class PE:
@@ -168,7 +176,98 @@ def _packed_config(exe):
         return ""
 
 
-def _dotnet_verbs(exe):
+def _version(text):
+    return tuple(int(n) for n in re.findall(r"\d+", text.split("-")[0]))
+
+
+def _folders(path):
+    try:
+        with os.scandir(path) as found:
+            return [e.name for e in found if e.is_dir()]
+    except OSError:
+        return []
+
+
+def _space_has_dotnet(space, bits, name, version):
+    """Whether the space holds this .NET, or a later one of the same number,
+    whoever installed it."""
+    if not space:
+        return False
+    programs = "Program Files (x86)" if bits == 32 else "Program Files"
+    shared = os.path.join(space, "drive_c", programs, "dotnet", "shared", name)
+    asked = _version(version)
+    return any(v[:1] == asked[:1] and v >= asked for v in map(_version, _folders(shared)))
+
+
+def _holds(folder, name, depth):
+    """Whether a file of this name (lower case) is in folder, or in the
+    folders below it, depth levels down."""
+    for here, below, files in os.walk(folder):
+        if name in (f.lower() for f in files):
+            return True
+        level = os.path.relpath(here, folder).count(os.sep) + (here != folder)
+        if level >= depth:
+            below[:] = []
+    return False
+
+
+def _names_webview2(exe):
+    try:
+        with open(exe, "rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as data:
+            return len(data) <= MAX_SIZE and any(
+                data.find(WEBVIEW2_ID.encode(form)) >= 0 for form in ("utf-16-le", "ascii"))
+    except (OSError, ValueError):
+        return False
+
+
+def _webview2(exe, imports, here, space):
+    folder = os.path.dirname(os.path.abspath(exe))
+    loader = "webview2loader.dll"
+    asks = (loader in imports or loader in here
+            or any(_holds(os.path.join(folder, "runtimes", r, "native"), loader, 0)
+                   for r in _folders(os.path.join(folder, "runtimes")))
+            or _names_webview2(exe))
+    if not asks or _holds(folder, "msedgewebview2.exe", 2):
+        return False
+    return not (space and _holds(os.path.join(
+        space, "drive_c", "Program Files (x86)", "Microsoft", "EdgeWebView", "Application"),
+        "msedgewebview2.exe", 1))
+
+
+def _detail(data, key):
+    """One of the version details of a Windows program, or ''."""
+    m = re.search(re.escape(key.encode("utf-16-le")) + rb"(?:\x00\x00)+((?:[^\x00]\x00){1,120})", data)
+    return m.group(1).decode("utf-16-le", "replace") if m else ""
+
+
+def runtime(path):
+    """(name, whether Raye brings it by itself) for Microsoft's own .NET or
+    WebView2 installer, None for any other file."""
+    try:
+        with open(path, "rb") as f:
+            size = min(os.fstat(f.fileno()).st_size, MAX_DETAILS)
+            with mmap.mmap(f.fileno(), size, access=mmap.ACCESS_READ) as data:
+                maker, product = _detail(data, "CompanyName"), _detail(data, "ProductName")
+    except (OSError, ValueError):
+        return None
+    if not maker.startswith("Microsoft"):
+        return None
+    name = os.path.basename(path).lower()
+    if name.startswith("microsoftedgewebview2"):
+        return "WebView2", os.path.isfile(os.path.join(VERBS_DIR, WEBVIEW2 + ".verb"))
+    m = (re.match(r"(windowsdesktop|dotnet|aspnetcore)-runtime-(\d+)\.[\d.]+.*-win-(x64|x86|arm64)", name)
+         or re.match(r"microsoft (windows desktop|\.net|asp\.net core)[a-z ]* runtime - (\d+)\.[\d.]+.*\((x64|x86|arm64)\)",
+                     product.lower()))
+    if not m:
+        return None
+    kind, major, arch = m.group(1).replace(" ", ""), int(m.group(2)), m.group(3)
+    verb = DOTNET["microsoft.windowsdesktop.app"].get(major)
+    brings = bool(verb) and kind in ("windowsdesktop", "dotnet", ".net") and (
+        arch == "x64" or arch == "x86" and major < FIRST_X64_ONLY)
+    return ".NET %d" % major, brings
+
+
+def _dotnet_verbs(exe, bits=64, space=None):
     stem, _ = os.path.splitext(exe)
     try:
         with open(stem + ".runtimeconfig.json", encoding="utf-8-sig") as f:
@@ -194,7 +293,7 @@ def _dotnet_verbs(exe):
         except ValueError:
             continue
         verb = DOTNET.get(name, {}).get(major)
-        if verb:
+        if verb and not _space_has_dotnet(space, bits, str(fw["name"]), str(fw["version"])):
             found[name] = verb
     # the desktop runtime brings the base one with it
     if "microsoft.windowsdesktop.app" in found:
@@ -234,13 +333,23 @@ def needs(exe, space=None):
             verb = IMPORT_VERBS.get(dll)
             if verb and not any(s in here for s in SHIPPED.get(verb, ())):
                 verbs.add(verb)
-    verbs |= _dotnet_verbs(exe)
+    main = read_pe(exe)
+    if main:
+        verbs |= _dotnet_verbs(exe, main.bits, space)
+        if _webview2(exe, main.imports, here, space):
+            verbs.add(WEBVIEW2)
     return sorted(verbs - _space_has(space))
 
 
 def main(argv):
+    if len(argv) == 3 and argv[1] == "--runtime":
+        told = runtime(argv[2])
+        if told:
+            print("%s|%s" % (told[0], "yes" if told[1] else "no"))
+        return 0
     if len(argv) not in (2, 3):
-        print("usage: raye-windows-needs PROGRAM.exe [SPACE]", file=sys.stderr)
+        print("usage: raye-windows-needs PROGRAM.exe [SPACE]\n"
+              "       raye-windows-needs --runtime INSTALLER.exe", file=sys.stderr)
         return 2
     found = needs(argv[1], argv[2] if len(argv) == 3 else None)
     if found:

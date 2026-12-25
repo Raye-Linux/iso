@@ -42,6 +42,7 @@ import sys
 
 RECORD = ".raye-place"
 REGFILE = ".raye-place.reg"
+USUAL = ".raye-usual.reg"
 LETTERS = "pqrstuvw"
 FORBIDDEN = re.compile(r'[\\:*?"<>|\x00-\x1f]')
 SYSTEM = ("/proc", "/sys", "/dev", "/run", "/boot", "/usr", "/etc", "/var")
@@ -281,16 +282,21 @@ def link_drive(space, record):
 def write_registry(space, record):
     path = record["windows"]
     path = (path + "\\" if path.endswith(":") else path).replace("\\", "\\\\")
+    write_folders(os.path.join(space, REGFILE), path, path, '"%s"' % path)
+    # and the way back: Microsoft's own pieces (.NET) go to the usual folders,
+    # because the 32-bit and the 64-bit one would overwrite each other in one
+    write_folders(os.path.join(space, USUAL), "C:\\\\Program Files", "C:\\\\Program Files (x86)", "-")
+
+
+def write_folders(target, path, path32, person):
     lines = ["Windows Registry Editor Version 5.00", ""]
-    for root in (HKLM, HKLM + "Wow6432Node\\"):
-        lines.append("[%s%s]" % (root, VERSION))
-        lines += ['"%s"="%s"' % (name, path)
-                  for name in ("ProgramFilesDir", "ProgramFilesDir (x86)", "ProgramW6432Dir")]
-        lines.append("")
+    for root, own in ((HKLM, path), (HKLM + "Wow6432Node\\", path32)):
+        lines += ["[%s%s]" % (root, VERSION), '"ProgramFilesDir"="%s"' % own,
+                  '"ProgramFilesDir (x86)"="%s"' % path32, '"ProgramW6432Dir"="%s"' % path, ""]
     lines += ["[HKEY_CURRENT_USER\\Software\\%s\\Explorer\\User Shell Folders]" % VERSION,
-              '"%s"="%s"' % (USER_PROGRAMS, path), ""]
+              '"%s"=%s' % (USER_PROGRAMS, person), ""]
     # UTF-16, as Windows writes it: a folder's name may have any letter
-    with open(os.path.join(space, REGFILE), "w", encoding=reg_encoding(path), newline="") as f:
+    with open(target, "w", encoding=reg_encoding(path), newline="") as f:
         f.write("\r\n".join(lines))
 
 

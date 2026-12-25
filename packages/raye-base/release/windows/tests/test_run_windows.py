@@ -822,6 +822,30 @@ case $2 in 0x8*) echo 'WM_STATE:  not found.' ;; *) echo '		window state: Normal
         with self.subTest("another kind of session"):
             self.assertEqual(self.asked(env, XDG_SESSION_TYPE="x11"), ["look", "needs"])
 
+    def test_a_program_on_another_drive_is_checked_the_same_way(self):
+        prefix, _, env = self.checks()
+        disk = self.tmp / "disk"
+        exe = disk / "Seven/a.exe"
+        exe.parent.mkdir(parents=True)
+        exe.write_bytes(b"MZ")
+        (prefix / "dosdevices").mkdir(exist_ok=True)
+        (prefix / "dosdevices/p:").symlink_to(disk)
+        log = self.tmp / "needs.log"
+
+        def start():
+            log.write_text("")
+            self.run_it("--space", "7-zip", "--run", r"P:\Seven\a.exe", **env)
+            return log.read_text()
+        self.assertIn("Seven/a.exe|", start())
+        self.assertEqual(start(), "")
+        (exe.parent / "a.runtimeconfig.json").write_text("{}")
+        self.assertIn("Seven/a.exe|", start())
+
+    def test_a_piece_raye_cannot_bring_yet_is_left_out(self):
+        env = self.needs_tool("vb6run webview2")
+        self.run_it(**env)
+        self.assertEqual((self.tmp / "tricks").read_text(), "-q vb6run\n")
+
     def test_a_check_that_did_not_end_well_is_repeated(self):
         prefix, exe, env = self.checks(look_rc=1)
         self.asked(env)
@@ -990,7 +1014,7 @@ case $2 in 0x8*) echo 'WM_STATE:  not found.' ;; *) echo '		window state: Normal
     def needs_tool(self, answer, rc=0):
         """A raye-windows-needs that writes down what it was asked about."""
         tool = self.tmp / "needs"
-        self.script(tool, '#!/bin/sh\necho "$1|$2" >> "%s"\n[ -n "%s" ] && echo "%s"\nexit 0\n'
+        self.script(tool, '#!/bin/sh\n[ "$1" != --runtime ] || exit 0\necho "$1|$2" >> "%s"\n[ -n "%s" ] && echo "%s"\nexit 0\n'
                     % (self.tmp / "needs.log", answer, answer))
         private = self.tmp / "private"
         private.mkdir(exist_ok=True)

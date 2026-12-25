@@ -251,6 +251,69 @@ class Needs(unittest.TestCase):
             self.assertEqual(self.needs(self.packed(config, at=at)), [])
         self.assertEqual(self.needs(self.packed(config, version=1)), [])
 
+    def desktop(self, version="8.0.0", bits=64):
+        exe = self.exe("kernel32.dll", bits=bits)
+        (self.app / "Tool.runtimeconfig.json").write_text(json.dumps({"runtimeOptions": {"framework": {
+            "name": "Microsoft.WindowsDesktop.App", "version": version}}}))
+        return exe
+
+    def runtime(self, version, folder="Program Files", name="Microsoft.WindowsDesktop.App"):
+        (self.space / "drive_c" / folder / "dotnet/shared" / name / version).mkdir(parents=True)
+
+    def test_dotnet_the_person_installed_in_the_space_is_not_fetched_again(self):
+        exe = self.desktop("8.0.4")
+        self.runtime("8.0.11")
+        self.assertEqual(self.needs(exe), [])
+
+    def test_an_older_or_another_dotnet_does_not_do(self):
+        exe = self.desktop("8.0.4")
+        self.runtime("8.0.2")
+        self.runtime("9.0.1")
+        self.runtime("8.0.11", name="Microsoft.NETCore.App")
+        self.assertEqual(self.needs(exe), ["dotnetdesktop8"])
+
+    def test_a_32_bit_program_needs_the_32_bit_dotnet(self):
+        exe = self.desktop(bits=32)
+        self.runtime("8.0.11")
+        self.assertEqual(self.needs(exe), ["dotnetdesktop8"])
+        self.runtime("8.0.11", folder="Program Files (x86)")
+        self.assertEqual(self.needs(exe), [])
+
+    def test_a_program_with_the_webview2_loader_beside_it(self):
+        exe = self.exe("kernel32.dll", bits=64)
+        self.assertEqual(self.needs(exe), [])
+        (self.app / "WebView2Loader.dll").write_bytes(b"MZ")
+        self.assertEqual(self.needs(exe), ["webview2"])
+
+    def test_a_dotnet_program_keeps_the_loader_in_runtimes(self):
+        exe = self.exe("kernel32.dll", bits=64)
+        loader = self.app / "runtimes/win-x64/native/WebView2Loader.dll"
+        loader.parent.mkdir(parents=True)
+        loader.write_bytes(b"MZ")
+        self.assertEqual(self.needs(exe), ["webview2"])
+
+    def test_a_program_with_the_loader_built_in(self):
+        for text in (self.mod.WEBVIEW2_ID.encode(), self.mod.WEBVIEW2_ID.encode("utf-16-le")):
+            exe = self.app / "Tool.exe"
+            exe.write_bytes(pe(["kernel32.dll"], bits=64) + text)
+            self.assertEqual(self.needs(exe), ["webview2"])
+
+    def test_webview2_already_in_the_space(self):
+        exe = self.exe("webview2loader.dll", bits=64)
+        self.assertEqual(self.needs(exe), ["webview2"])
+        edge = self.space / "drive_c/Program Files (x86)/Microsoft/EdgeWebView/Application/143.0.1.2"
+        edge.mkdir(parents=True)
+        self.assertEqual(self.needs(exe), ["webview2"])
+        (edge / "msedgewebview2.exe").write_bytes(b"MZ")
+        self.assertEqual(self.needs(exe), [])
+
+    def test_a_program_that_brings_its_own_webview2(self):
+        exe = self.exe("webview2loader.dll", bits=64)
+        own = self.app / "Runtime/143.0.1.2"
+        own.mkdir(parents=True)
+        (own / "msedgewebview2.exe").write_bytes(b"MZ")
+        self.assertEqual(self.needs(exe), [])
+
     def test_broken_runtimeconfig_is_ignored(self):
         exe = self.exe("kernel32.dll", bits=64)
         (self.app / "Tool.runtimeconfig.json").write_text("{not json")
@@ -277,6 +340,45 @@ class Needs(unittest.TestCase):
         r = subprocess.run([sys.executable, "-I", str(NEEDS), str(self.tmp / "nope.exe")],
                            capture_output=True, text=True, timeout=30)
         self.assertEqual((r.returncode, r.stdout), (0, ""))
+
+
+class Runtimes(unittest.TestCase):
+    """Microsoft's own installers, known from their version details."""
+
+    def setUp(self):
+        self.tmp = pathlib.Path(tempfile.mkdtemp(prefix="needs-"))
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+
+    def runtime(self, name, product="", company="Microsoft Corporation"):
+        def text(key, value):
+            return (key + "\0\0" + value + "\0").encode("utf-16-le")
+        path = self.tmp / name
+        path.write_bytes(pe(["kernel32.dll"]) + text("CompanyName", company) + text("ProductName", product))
+        return subprocess.run([sys.executable, "-I", str(NEEDS), "--runtime", str(path)],
+                              capture_output=True, text=True, check=True).stdout.strip()
+
+    def test_dotnet(self):
+        for name, product, told in (
+                ("windowsdesktop-runtime-8.0.11-win-x64.exe", "Microsoft Windows Desktop Runtime - 8.0.11 (x64)", ".NET 8|yes"),
+                ("windowsdesktop-runtime-8.0.11-win-x86 (1).exe", "", ".NET 8|yes"),
+                ("renamed.exe", "Microsoft Windows Desktop Runtime - 9.0.1 (x64)", ".NET 9|yes"),
+                ("dotnet-runtime-6.0.36-win-x64.exe", "", ".NET 6|yes"),
+                # Raye has no 32-bit file for these, and nothing for ASP.NET
+                ("windowsdesktop-runtime-10.0.1-win-x86.exe", "", ".NET 10|no"),
+                ("windowsdesktop-runtime-8.0.11-win-arm64.exe", "", ".NET 8|no"),
+                ("aspnetcore-runtime-8.0.11-win-x64.exe", "", ".NET 8|no")):
+            with self.subTest(name):
+                self.assertEqual(self.runtime(name, product), told)
+
+    def test_webview2(self):
+        for name in ("MicrosoftEdgeWebview2Setup.exe", "MicrosoftEdgeWebView2RuntimeInstallerX64.exe",
+                     "MicrosoftEdgeWebview2Setup (2).exe"):
+            self.assertIn(self.runtime(name), ("WebView2|yes", "WebView2|no"))
+
+    def test_other_files_are_not_runtimes(self):
+        self.assertEqual(self.runtime("windowsdesktop-runtime-8.0.11-win-x64.exe", company="Someone"), "")
+        self.assertEqual(self.runtime("dotnet-sdk-8.0.400-win-x64.exe", "Microsoft .NET SDK 8.0.400 (x64)"), "")
+        self.assertEqual(self.runtime("setup.exe", "Microsoft Edge"), "")
 
 
 if __name__ == "__main__":

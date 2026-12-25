@@ -260,6 +260,93 @@ class Running(Place):
         self.assertTrue(self.tool.exists())
 
 
+class Pieces(Place):
+    """Microsoft's own pieces keep the usual folders: the 32-bit and the
+    64-bit .NET would overwrite each other in one picked folder."""
+
+    def order(self):
+        return [("usual" if ".raye-usual.reg" in l else "place" if ".raye-place.reg" in l else
+                 "tricks" if l.startswith("tricks") else "setup" if "runtime.exe" in l or "setup.exe" in l else "")
+                for l in self.log.read_text().splitlines()]
+
+    def test_dotnet_is_added_with_the_usual_folders(self):
+        env = self.needs_tool("dotnetdesktop8")
+        self.script(self.tmp / "private/winetricks", '#!/bin/sh\necho "tricks $*" >> "$FAKE_LOG"\n')
+        self.answers("no", str(self.games), "yes")
+        self.run_it(str(self.setup), **env)
+        order = [o for o in self.order() if o]
+        at = order.index("tricks")
+        self.assertEqual(order[at - 1:at + 2], ["usual", "tricks", "place"], order)
+        usual = (self.space / ".raye-usual.reg").read_text()
+        self.assertIn('"ProgramFilesDir"="C:\\\\Program Files"', usual)
+        self.assertIn('"ProgramFilesDir"="C:\\\\Program Files (x86)"', usual)
+
+    def test_a_space_with_the_usual_folder_is_left_alone(self):
+        env = self.needs_tool("dotnetdesktop8")
+        self.answers("yes")
+        self.run_it(str(self.setup), **env)
+        self.assertNotIn("usual", self.order())
+
+
+class Runtimes(Place):
+    """Microsoft's .NET or WebView2 installer, opened by hand."""
+
+    def setUp(self):
+        super().setUp()
+        self.file = self.tmp / "runtime.exe"
+        self.file.write_bytes(b"MZ")
+        into = self.system / "raye-windows-install-into"
+        self.script(into, '#!/bin/sh\necho "into $*" >> "$FAKE_LOG"\n')
+
+    def told(self, answer):
+        tool = self.tmp / "needs"
+        self.script(tool, '#!/bin/sh\n[ "$1" = --runtime ] && echo "%s"\nexit 0\n' % answer)
+        self.env["RAYE_WINDOWS_NEEDS"] = str(tool)
+
+    def test_raye_says_it_brings_it_and_makes_no_space(self):
+        self.told(".NET 8|yes")
+        self.run_it(str(self.file))
+        self.assertEqual(self.commands(), [])
+        self.assertIn("Raye adds .NET 8 by itself", self.asked()[0])
+        self.assertFalse((self.spaces / "runtime").exists())
+
+    def test_with_programs_there_it_can_go_into_one(self):
+        self.told(".NET 8|yes")
+        self.make_space("7-zip")
+        self.answers("no")
+        self.run_it(str(self.file))
+        self.assertNotIn("into", self.log.read_text())
+        self.answers("yes")
+        self.run_it(str(self.file))
+        self.assertIn("into %s" % self.file, self.log.read_text())
+
+    def test_what_raye_does_not_bring_is_said_as_it_is(self):
+        self.told("WebView2|no")
+        self.run_it(str(self.file))
+        self.assertNotIn("by itself", self.asked()[0])
+        self.assertIn("WebView2", self.asked()[0])
+        self.assertEqual(self.commands(), [])
+
+    def test_the_store_and_install_into_are_not_asked(self):
+        self.told(".NET 8|yes")
+        self.make_space("7-zip")
+        self.run_it("--space", "7-zip", "--setup", str(self.file))
+        self.assertEqual(self.asked(), [])
+        self.assertIn(str(self.file), self.commands())
+        self.log.write_text("")
+        self.run_it(str(self.file), RAYE_WINDOWS_SETTLE="1")
+        self.assertEqual(self.asked(), [])
+
+    def test_in_a_picked_folder_it_still_uses_the_usual_folders(self):
+        self.answers("no", str(self.games), "yes")
+        self.run_it(str(self.setup))
+        self.log.write_text("")
+        self.told(".NET 8|yes")
+        self.run_it("--space", "good-tool-setup", "--setup", str(self.file))
+        order = [o for o in Pieces.order(self) if o]
+        self.assertEqual(order[-3:], ["usual", "setup", "place"])
+
+
 class Landing(Place):
     def test_an_installer_that_chose_for_itself_is_said(self):
         self.answers("no", str(self.games), "yes")

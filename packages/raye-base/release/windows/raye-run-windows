@@ -165,6 +165,42 @@ msg() {
         hu.store_native) echo "A(z) %s Raye-re is elérhető, és az a változat jobban fut. Megnyitja a Store-ban?" ;;
         ru.store_native) echo "%s есть и для Raye, и эта версия работает лучше. Открыть её в Store?" ;;
         uk.store_native) echo "%s є і для Raye, і ця версія працює краще. Відкрити її в Store?" ;;
+        en.runtime_self) echo "Raye adds %s by itself when a Windows program needs it. You don't need to install it." ;;
+        fr.runtime_self) echo "Raye ajoute %s tout seul quand un programme Windows en a besoin. Vous n'avez pas à l'installer." ;;
+        es.runtime_self) echo "Raye añade %s por sí mismo cuando un programa de Windows lo necesita. No hace falta instalarlo." ;;
+        de.runtime_self) echo "Raye fügt %s selbst hinzu, wenn ein Windows-Programm es braucht. Sie müssen es nicht installieren." ;;
+        pt.runtime_self) echo "O Raye adiciona %s sozinho quando um programa do Windows precisa. Você não precisa instalar." ;;
+        it.runtime_self) echo "Raye aggiunge %s da solo quando un programma Windows ne ha bisogno. Non serve installarlo." ;;
+        hu.runtime_self) echo "A Raye magától hozzáadja ezt, ha egy Windows-programnak szüksége van rá: %s. Nem kell telepítenie." ;;
+        ru.runtime_self) echo "Raye сам добавляет %s, когда это нужно программе Windows. Устанавливать ничего не нужно." ;;
+        uk.runtime_self) echo "Raye сам додає %s, коли це потрібно програмі Windows. Установлювати нічого не треба." ;;
+        en.runtime_choose) echo "%s only works for the program whose space it goes into. Choose that program." ;;
+        fr.runtime_choose) echo "%s ne sert qu'au programme dont l'espace le reçoit. Choisissez ce programme." ;;
+        es.runtime_choose) echo "%s solo sirve al programa en cuyo espacio se instala. Elige ese programa." ;;
+        de.runtime_choose) echo "%s hilft nur dem Programm, in dessen Bereich es kommt. Wählen Sie dieses Programm." ;;
+        pt.runtime_choose) echo "%s só serve ao programa em cujo espaço é instalado. Escolha esse programa." ;;
+        it.runtime_choose) echo "%s serve solo al programma nel cui spazio viene installato. Scegli quel programma." ;;
+        hu.runtime_choose) echo "A(z) %s csak annak a programnak használ, amelyiknek a terébe kerül. Válassza ki azt a programot." ;;
+        ru.runtime_choose) echo "%s работает только для той программы, в чьё пространство устанавливается. Выберите эту программу." ;;
+        uk.runtime_choose) echo "%s працює лише для тієї програми, у чий простір установлюється. Виберіть цю програму." ;;
+        en.runtime_first) echo "%s goes into a program's space. Install the program that needs it first, then open this file again." ;;
+        fr.runtime_first) echo "%s va dans l'espace d'un programme. Installez d'abord le programme qui en a besoin, puis rouvrez ce fichier." ;;
+        es.runtime_first) echo "%s va en el espacio de un programa. Instala primero el programa que lo necesita y vuelve a abrir este archivo." ;;
+        de.runtime_first) echo "%s kommt in den Bereich eines Programms. Installieren Sie zuerst das Programm, das es braucht, und öffnen Sie dann diese Datei erneut." ;;
+        pt.runtime_first) echo "%s vai para o espaço de um programa. Instale primeiro o programa que precisa dele e abra este arquivo de novo." ;;
+        it.runtime_first) echo "%s va nello spazio di un programma. Installa prima il programma che ne ha bisogno, poi riapri questo file." ;;
+        hu.runtime_first) echo "A(z) %s egy program terébe kerül. Előbb telepítse a programot, amelyiknek szüksége van rá, majd nyissa meg újra ezt a fájlt." ;;
+        ru.runtime_first) echo "%s устанавливается в пространство программы. Сначала установите программу, которой это нужно, затем снова откройте этот файл." ;;
+        uk.runtime_first) echo "%s установлюється в простір програми. Спочатку встановіть програму, якій це потрібно, потім знову відкрийте цей файл." ;;
+        en.choose_program) echo "Choose a program…" ;;
+        fr.choose_program) echo "Choisir un programme…" ;;
+        es.choose_program) echo "Elegir un programa…" ;;
+        de.choose_program) echo "Programm wählen…" ;;
+        pt.choose_program) echo "Escolher um programa…" ;;
+        it.choose_program) echo "Scegli un programma…" ;;
+        hu.choose_program) echo "Program kiválasztása…" ;;
+        ru.choose_program) echo "Выбрать программу…" ;;
+        uk.choose_program) echo "Вибрати програму…" ;;
         en.preparing) echo "Preparing %s…" ;;
         fr.preparing) echo "Préparation de %s…" ;;
         es.preparing) echo "Preparando %s…" ;;
@@ -771,6 +807,29 @@ if [ -z "$space" ] && [ -z "$profile" ] && [ -n "$file" ] && [ -x "$plugin_kind"
         slug=$base-$n
     done
 fi
+# Microsoft's own .NET or WebView2 installer: in a space named after it no
+# program would ever see it. Say so before anything starts, and offer the
+# space of a program. The Store and a quiet setup know what they do
+needs_tool=${RAYE_WINDOWS_NEEDS:-/usr/libexec/raye-windows-needs}
+runtime=""
+if [ -n "$file" ] && [ -x "$needs_tool" ]; then
+    case $lname in *.exe) runtime=$("$needs_tool" --runtime "$file" 2>/dev/null) ;; esac
+    case $runtime in *"|yes"|*"|no") ;; *) runtime="" ;; esac
+fi
+if [ -n "$runtime" ] && [ -z "$space$setup_args${RAYE_WINDOWS_SETTLE:-}" ] && command -v kdialog >/dev/null; then
+    t=$(msg runtime_choose)
+    [ "${runtime##*|}" = no ] || t=$(msg runtime_self)
+    some=""
+    for d in "$spaces_dir"/[!.]*/drive_c; do [ ! -d "$d" ] || some=1; done
+    if [ -z "$some" ]; then
+        [ "${runtime##*|}" = yes ] || t=$(msg runtime_first)
+        say --msgbox "$(printf "$t" "${runtime%|*}")"
+    elif say --yes-label "$(msg choose_program)" --no-label "$(msg close)" \
+             --yesno "$(printf "$t" "${runtime%|*}")"; then
+        exec raye-windows-install-into "$file"
+    fi
+    exit 0
+fi
 export WINEPREFIX="${XDG_DATA_HOME:-$HOME/.local/share}/raye/windows/$slug"
 # which Linux folder a new program goes to. The Store shows its own page
 # (it sets RAYE_WINDOWS_SETTLE), a quiet setup asks nothing, and the DAW
@@ -995,7 +1054,6 @@ fi
 # space made before an update, or copied from an older ready space, gets
 # them now. Nothing happens when its stamp already matches
 prepare=${RAYE_WINDOWS_PREPARE:-/usr/libexec/raye-windows-prepare}
-needs_tool=${RAYE_WINDOWS_NEEDS:-/usr/libexec/raye-windows-needs}
 drive_root() {
     case $1 in
         [Cc]:*) printf '%s' "$WINEPREFIX/drive_c" ;;
@@ -1047,15 +1105,23 @@ if [ -n "$verbs" ] && [ -f "$WINEPREFIX/.raye-components" ]; then
     done
     verbs=${keep# }
 fi
+# Microsoft's pieces go to the usual folders, also in a space whose programs
+# go to a folder the person picked
+folders() {
+    [ -f "$WINEPREFIX/.raye-place.reg" ] && [ -f "$WINEPREFIX/.raye-usual.reg" ] || return 0
+    hidden_setup wine regedit /S "$WINEPREFIX/.raye-$1.reg"
+}
 if [ -n "$fresh" ] && [ -n "$verbs" ]; then
     settle=1
     notice
+    folders usual
     # shellcheck disable=SC2086  # one winetricks verb per word
     if command -v xvfb-run >/dev/null; then
         env -u WAYLAND_DISPLAY timeout 20m xvfb-run -a winetricks -q $verbs </dev/null >/dev/null 2>&1
     else
         hidden timeout 20m winetricks -q $verbs </dev/null
     fi
+    folders place
 fi
 # what the program itself imports and Windows has built in or a game
 # installs (Visual Basic 6, MFC 6, OpenAL, PhysX, a .NET runtime): added
@@ -1071,6 +1137,8 @@ if [ -z "$checked" ] && [ -n "$prog" ] && [ -f "$prog" ] && [ -x "$needs_tool" ]
     verbdir=${RAYE_WINDOWS_VERBS:-/usr/share/raye/windows-verbs}
     own=""
     for v in $needs; do
+        # nothing brings this one yet: the program starts without it
+        [ "$v" != webview2 ] || [ -f "$verbdir/$v.verb" ] || continue
         if [ -f "$verbdir/$v.verb" ]; then own="$own $verbdir/$v.verb"; else own="$own $v"; fi
     done
     needs=${own# }
@@ -1078,6 +1146,7 @@ fi
 if [ -n "$needs" ]; then
     settle=1
     notice
+    folders usual
     if command -v xvfb-run >/dev/null; then
         # shellcheck disable=SC2086  # one winetricks verb per word
         if env -u WAYLAND_DISPLAY timeout 20m xvfb-run -a winetricks -q $needs </dev/null >/dev/null 2>&1; then
@@ -1095,6 +1164,7 @@ if [ -n "$needs" ]; then
             needs_rc=4
         fi
     fi
+    folders place
 fi
 
 # the set-up processes have no display: let them all end, so the program
@@ -1263,6 +1333,7 @@ cd "$(dirname "$file")" || exit 1
 # give its programs their Start entries then
 pending=$WINEPREFIX/.raye-setup-pending
 date +%s > "$pending" 2>/dev/null
+[ -z "$runtime" ] || folders usual
 # shellcheck disable=SC2086  # the setup's switches, one per word
 # a .reg (a plugin's licence or folder) is imported into the space, quietly
 case "$lname" in
@@ -1280,6 +1351,7 @@ if [ -n "${WINESERVER:-}" ] &&
     "$WINESERVER" -k
     timeout 20 "$WINESERVER" -w
 fi
+[ -z "$runtime" ] || folders place
 # a setup nothing could tell was a plugin may still have put one in, in a
 # space of its own where the DAW never looks (a ready space has none of
 # these folders). Asked once, and only about a space this setup made: on

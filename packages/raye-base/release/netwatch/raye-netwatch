@@ -18,6 +18,7 @@ memory, which wake when one is mounted.
 """
 import argparse
 import concurrent.futures
+import ctypes
 import os
 import pwd
 import re
@@ -27,9 +28,12 @@ import sys
 import time
 
 MOUNTINFO = os.environ.get("RAYE_NETWATCH_MOUNTINFO", "/proc/self/mountinfo")
-UMOUNT = os.environ.get("RAYE_NETWATCH_UMOUNT", "/usr/bin/umount")
+UMOUNT = os.environ.get("RAYE_NETWATCH_UMOUNT", "")
 NOTIFY = os.environ.get("RAYE_NETWATCH_NOTIFY", "")
 DEAD_FILE = os.environ.get("RAYE_NETWATCH_DEAD_FILE", "")
+
+# umount2(2)
+MNT_FORCE, MNT_DETACH, UMOUNT_NOFOLLOW = 1, 2, 8
 
 INTERVAL = 10
 MISSES = 3
@@ -152,13 +156,44 @@ def write_state(path, counts):
     os.replace(tmp, path)
 
 
-def detach(mount_point, fstype):
-    cmd = [UMOUNT, "-l"]
-    if fstype.startswith("nfs"):
-        cmd.append("-f")
-    cmd += ["-c", mount_point]
+def open_folder(path):
+    """A descriptor for the folder, reached without following a link."""
+    folder = os.open("/", os.O_PATH | os.O_DIRECTORY | os.O_CLOEXEC)
     try:
-        return subprocess.run(cmd, capture_output=True, timeout=20).returncode == 0
+        for name in path.split("/"):
+            if name in ("", "."):
+                continue
+            inner = os.open(name, os.O_PATH | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=folder)
+            os.close(folder)
+            folder = inner
+    except OSError:
+        os.close(folder)
+        raise
+    return folder
+
+
+def umount(mount_point, force):
+    """Lazily. The folders on the way can belong to a person, who can put a
+    link there since the table was read: another drive must not go instead."""
+    parent, name = os.path.split(mount_point)
+    if name in ("", ".", ".."):
+        return False
+    folder = open_folder(parent)
+    try:
+        flags = MNT_DETACH | UMOUNT_NOFOLLOW | (MNT_FORCE if force else 0)
+        target = os.fsencode("/proc/self/fd/%d/%s" % (folder, name))
+        return ctypes.CDLL(None, use_errno=True).umount2(target, flags) == 0
+    finally:
+        os.close(folder)
+
+
+def detach(mount_point, fstype):
+    force = fstype.startswith("nfs")
+    try:
+        if UMOUNT:
+            cmd = [UMOUNT, "-l", *(["-f"] if force else []), "-c", mount_point]
+            return subprocess.run(cmd, capture_output=True, timeout=20).returncode == 0
+        return umount(mount_point, force)
     except (OSError, subprocess.SubprocessError):
         return False
 

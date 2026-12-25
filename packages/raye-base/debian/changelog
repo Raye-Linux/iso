@@ -1,3 +1,12 @@
+raye-base (1.0.48.1.1) resolute; urgency=medium
+
+  * When the start partition runs full during an update, the file the PC
+    starts from stays whole. It was cut short before, and the PC could stop
+    starting.
+  * A new kernel that did not fit there never becomes the one that starts.
+
+ -- techoraye <techoraye@users.noreply.github.com>  Fri, 25 Dec 2026 05:38:47 +0000
+
 raye-base (1.0.48.1) resolute; urgency=medium
 
   * The Broadcom Wi-Fi driver is only installed for a card that does not

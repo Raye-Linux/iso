@@ -36,6 +36,7 @@ def run(tmp, parts, esps, own="/dev/sda1", prober="", efi=True, env=None):
     rows = "\n".join(" ".join(p) for p in parts)
     write(bin_ / "lsblk", "#!/bin/sh\ncat <<'R'\n%s\nR\n" % rows)
     write(bin_ / "findmnt", "#!/bin/sh\necho %s\n" % own)
+    write(bin_ / "raye-disk-check", "#!/bin/sh\ncase \"$1 $2\" in \"fixed $PLUGGED\") exit 1 ;; \"fixed \"*) exit 0 ;; esac\nexit 2\n")
     write(bin_ / "os-prober", "#!/bin/sh\necho prober >> \"$TRACE\"\ncat <<'R'\n%s\nR\n" % prober)
     root = tmp / "esps"
     for node, files in esps.items():
@@ -46,6 +47,7 @@ def run(tmp, parts, esps, own="/dev/sda1", prober="", efi=True, env=None):
         sysefi.mkdir(exist_ok=True)
     e = dict(os.environ, PATH="%s:%s" % (bin_, os.environ["PATH"]),
              RAYE_OTHER_ESPS=str(root), RAYE_OTHER_EFI=str(sysefi), TRACE=str(tmp / "trace"),
+             RAYE_OTHER_CHECK="raye-disk-check", PLUGGED="/dev/none",
              GRUB_TIMEOUT="0", GRUB_DISABLE_OS_PROBER="false")
     e.update(env or {})
     out = subprocess.run(["sh", str(SCRIPT)], env=e, capture_output=True, text=True, timeout=30)
@@ -161,6 +163,24 @@ def test_the_menu_is_valid_grub(tmp_path):
         subprocess.run([check, str(cfg)], check=True)
 
 
+def test_a_folder_with_unusual_signs_is_left_out(tmp_path):
+    parts = raye_alone() + [("/dev/sda4", ESP, "vfat", "BBBB", "")]
+    esp = {"EFI/fedora/shimx64.efi": "x", "EFI/x'{true;};set raye_test=1;menuentry 'y/shimx64.efi": "x",
+           "EFI/a b/shimx64.efi": "x", "EFI/a$b/grubx64.efi": "x"}
+    out = run(tmp_path, parts, {"/dev/sda1": RAYE_ESP, "/dev/sda4": esp})
+    assert len(entries(out)) == 1 and "fedora" in entries(out)[0]
+    assert "raye_test" not in out
+
+
+def test_a_plugged_in_disk_is_not_read(tmp_path):
+    parts = raye_alone() + [("/dev/sdb1", ESP, "vfat", "BBBB", "")]
+    esps = {"/dev/sda1": RAYE_ESP, "/dev/sdb1": {"EFI/fedora/shimx64.efi": "x"}}
+    assert entries(run(tmp_path / "a", parts, esps, env={"PLUGGED": "/dev/sdb1"})) == []
+    # no answer about the disk is a no
+    assert entries(run(tmp_path / "b", parts, esps, env={"RAYE_OTHER_CHECK": "/nowhere"})) == []
+    assert len(entries(run(tmp_path / "c", parts, esps))) == 1
+
+
 def test_shipped_after_os_prober():
     lines = [l.split() for l in PATHS.read_text().splitlines() if "32_raye_other_systems" in l]
     assert lines == [["raye-system", "release/grub/32_raye_other_systems", "etc/grub.d/32_raye_other_systems"]]
@@ -183,12 +203,13 @@ def run_mounting(tmp, umount_fails=False):
     write(bin_ / "lsblk", "#!/bin/sh\ncat <<'R'\n%s\nR\n" % rows)
     write(bin_ / "findmnt", "#!/bin/sh\ncase \" $* \" in *\" -S \"*) exit 1 ;; esac\necho /dev/sda1\n")
     write(bin_ / "os-prober", "#!/bin/sh\nexit 0\n")
+    write(bin_ / "raye-disk-check", "#!/bin/sh\nexit 0\n")
     write(bin_ / "mount", '#!/bin/sh\nfor t; do d=$s; s=$t; done\ncp -r "$DISK/${d##*/}/." "$t/"\n'
                           'echo "$t" > "$t/.mounted"\necho "mount $t" >> "$TRACE"\n')
     write(bin_ / "umount", '#!/bin/sh\necho "umount $1" >> "$TRACE"\n[ -z "$BUSY" ] || exit 32\n'
                            'find "$1" -mindepth 1 -delete\n')
     e = dict(os.environ, PATH="%s:%s" % (bin_, os.environ["PATH"]), DISK=str(disk),
-             RAYE_OTHER_EFI=str(tmp), TRACE=str(tmp / "trace"), TMPDIR=str(tmp),
+             RAYE_OTHER_EFI=str(tmp), RAYE_OTHER_CHECK="raye-disk-check", TRACE=str(tmp / "trace"), TMPDIR=str(tmp),
              GRUB_TIMEOUT="0", GRUB_DISABLE_OS_PROBER="false", BUSY="1" if umount_fails else "")
     e.pop("RAYE_OTHER_ESPS", None)
     out = subprocess.run(["sh", str(SCRIPT)], env=e, capture_output=True, text=True, timeout=30)

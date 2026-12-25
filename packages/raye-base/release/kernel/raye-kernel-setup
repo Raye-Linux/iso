@@ -232,6 +232,24 @@ entry_id() {
 # shellcheck disable=SC2012  # kernel file names are plain
 # shellcheck disable=SC2046
 newest() { newest_release $(ls "$R"/boot/vmlinuz-*-"$1" 2>/dev/null | sed 's|.*/vmlinuz-||'); }
+# Ubuntu's newest kernel whose start file is there and whole: a full /boot
+# leaves a new kernel without one, and it cannot start. The newest when none
+# has one that can be read.
+# shellcheck disable=SC2012  # kernel file names are plain
+newest_that_starts() {
+    whole=
+    for k in $(ls "$R"/boot/vmlinuz-*-generic 2>/dev/null | sed 's|.*/vmlinuz-||'); do
+        [ -s "$R/boot/initrd.img-$k" ] || continue
+        if [ -x "$R/usr/libexec/raye-start-file/raye-start-file-check" ]; then
+            # 3: cut; anything else: the check itself could not run
+            quietly "$R/usr/libexec/raye-start-file/raye-start-file-check" "$R/boot/initrd.img-$k"
+            [ $? -ne 3 ] || continue
+        fi
+        whole="$whole $k"
+    done
+    # shellcheck disable=SC2086  # one release per word
+    if [ -n "$whole" ]; then newest_release $whole; else newest generic; fi
+}
 # the menu's first line starts the kernel GRUB sorts on top (sort -V over
 # every kernel): true when that is the one running now
 # shellcheck disable=SC2012  # kernel file names are plain
@@ -467,7 +485,7 @@ try_once() {
     if [ -e "$R/boot/vmlinuz-$run" ] && [ "$run" != "$(newest raye)" ]; then
         old=$(entry_id "$run")
     fi
-    [ -n "$old" ] || old=$(entry_id "$(newest generic)")
+    [ -n "$old" ] || old=$(entry_id "$(newest_that_starts)")
     new=$(entry_id "$(newest raye)")
     if [ -z "$sub" ] || [ -z "$old" ] || [ -z "$new" ]; then
         warn "the start menu has no entry for both kernels: nothing tried"

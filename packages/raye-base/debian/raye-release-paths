@@ -243,6 +243,7 @@ raye-system  release/boot/raye-slim-initramfs       usr/share/initramfs-tools/ho
 raye-system  release/boot/start-file/3cpio           usr/libexec/raye-start-file/3cpio
 raye-system  release/boot/start-file/raye-start-file-check  usr/libexec/raye-start-file/raye-start-file-check
 raye-system  release/boot/start-file/raye-start-file  usr/share/initramfs-tools/conf-hooks.d/raye-start-file
+raye-system  release/boot/start-file/64-raye-start-file.cfg  etc/default/grub.d/64-raye-start-file.cfg
 raye-system  release/boot/intel-microcode          etc/default/intel-microcode  divert
 raye-system  release/boot/raye-update-screen        usr/share/initramfs-tools/scripts/init-bottom/raye-update-screen
 raye-system  release/boot/raye-binfmt-needed        usr/libexec/raye-binfmt-needed

@@ -3,6 +3,8 @@ raye-base (1.1.0~dev12) resolute; urgency=medium
   * When the start partition is full, an update no longer replaces the file
     the PC starts from with a cut one. The good file stays and the PC still
     starts.
+  * A kernel that did not fit in the start partition never becomes the one
+    that starts: the PC keeps starting with the previous one.
 
  -- techoraye <techoraye@users.noreply.github.com>  Fri, 25 Dec 2026 02:53:31 +0000
 

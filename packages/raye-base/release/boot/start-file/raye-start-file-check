@@ -1,0 +1,85 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Reads an initramfs to its end. Exit code 3: it is cut or damaged."""
+import subprocess
+import sys
+
+CUT = 3
+CPIO_MAGIC = (b"070701", b"070702")
+ZSTD_MAGIC = b"\x28\xb5\x2f\xfd"
+HEADER = 110
+NAME_SIZE = slice(94, 102)
+FILE_SIZE = slice(54, 62)
+
+
+class Cut(Exception):
+    """The file ends too early or holds something else than an archive."""
+
+
+def exactly(f, size):
+    data = f.read(size)
+    if len(data) != size:
+        raise Cut("it ends too early")
+    return data
+
+
+def skip_archive(f, end):
+    """Move past one uncompressed archive, its TRAILER entry included."""
+    while True:
+        header = exactly(f, HEADER)
+        if header[:6] not in CPIO_MAGIC:
+            raise Cut("an entry is damaged")
+        try:
+            name_size, size = int(header[NAME_SIZE], 16), int(header[FILE_SIZE], 16)
+        except ValueError:
+            raise Cut("an entry is damaged") from None
+        name = exactly(f, name_size)
+        f.seek(-f.tell() % 4, 1)
+        f.seek(size + -size % 4, 1)
+        if f.tell() > end:
+            raise Cut("it ends too early")
+        if name == b"TRAILER!!!\0":
+            return
+
+
+def skip_padding(f):
+    while (byte := f.read(1)) == b"\0":
+        pass
+    if byte:
+        f.seek(-1, 1)
+
+
+def check(path):
+    with open(path, "rb") as f:
+        end = f.seek(0, 2)
+        f.seek(0)
+        if not end:
+            raise Cut("it is empty")
+        while f.tell() < end:
+            magic = f.read(6)
+            f.seek(-len(magic), 1)
+            if magic.startswith(ZSTD_MAGIC):
+                # an unbuffered position for the program that reads on
+                with open(path, "rb", buffering=0) as rest:
+                    rest.seek(f.tell())
+                    if subprocess.run(["zstd", "-q", "-d", "-c"], stdin=rest,
+                                      stdout=subprocess.DEVNULL, check=False).returncode:
+                        raise Cut("its compressed part ends too early")
+                return
+            if magic not in CPIO_MAGIC:
+                return      # another compression: nothing known against it
+            skip_archive(f, end)
+            skip_padding(f)
+
+
+def main():
+    try:
+        check(sys.argv[1])
+    except Cut as e:
+        print(f"raye-start-file: {sys.argv[1]} is not whole, {e}", file=sys.stderr)
+        return CUT
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

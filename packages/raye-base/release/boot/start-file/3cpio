@@ -1,0 +1,23 @@
+#!/bin/bash
+# In front of Ubuntu's 3cpio, for mkinitramfs only. 3cpio 0.14 reports
+# success when zstd could not write everything, on a full /boot for example,
+# and update-initramfs then puts the cut start file over the good one: the PC
+# no longer starts. Here the end of the write is watched, then the file is
+# read back; an error keeps the good file in place.
+
+# the tests point these at their own programs
+real=${RAYE_3CPIO:-/usr/bin/3cpio}
+check=${RAYE_START_FILE_CHECK:-/usr/libexec/raye-start-file/raye-start-file-check}
+
+[ "$1" = --create ] || exec "$real" "$@"
+
+"$real" "$@" | cat
+status=("${PIPESTATUS[@]}")
+[ "${status[1]}" -eq 0 ] || exit "${status[1]}"
+[ "${status[0]}" -eq 0 ] || exit "${status[0]}"
+
+file=$(readlink -f /proc/$$/fd/1)
+[ -f "$file" ] && [ -r "$check" ] || exit 0
+python3 -I "$check" "$file"
+# 3 means cut; anything else means that the check itself could not run
+[ $? -ne 3 ]

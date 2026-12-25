@@ -201,6 +201,9 @@ raye-system  release/boot/raye-greeter-back         usr/libexec/raye-greeter-bac
 raye-system  release/boot/raye-greeter-back@.service  usr/lib/systemd/system/raye-greeter-back@.service  no-start
 raye-system  release/boot/raye-realpath             usr/share/initramfs-tools/hooks/raye-realpath
 raye-system  release/boot/raye-slim-initramfs       usr/share/initramfs-tools/hooks/raye-slim-initramfs
+raye-system  release/boot/start-file/3cpio           usr/libexec/raye-start-file/3cpio
+raye-system  release/boot/start-file/raye-start-file-check  usr/libexec/raye-start-file/raye-start-file-check
+raye-system  release/boot/start-file/raye-start-file  usr/share/initramfs-tools/conf-hooks.d/raye-start-file
 raye-system  release/boot/intel-microcode          etc/default/intel-microcode  divert
 raye-system  release/boot/raye-update-screen        usr/share/initramfs-tools/scripts/init-bottom/raye-update-screen
 raye-system  release/boot/raye-binfmt-needed        usr/libexec/raye-binfmt-needed

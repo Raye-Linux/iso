@@ -10,11 +10,12 @@ grep -q 'compiled_sources() {.*packages/raye-scx' "$here/build.sh" || fail "buil
 grep -qE '^ +raye-scx,$' "$here/packages/raye-base/debian/control" || fail "raye-gaming does not depend on raye-scx"
 
 g=$here/packages/raye-base/release/gaming
-grep -q '^ExecStart=/usr/bin/scx_lavd$' "$g/raye-game-scheduler.service" || fail "unit does not run scx_lavd"
+grep -q '^ExecStart=/usr/bin/scx_lavd --performance$' "$g/raye-game-scheduler.service" || fail "unit does not run scx_lavd for performance"
 grep -q '^RuntimeMaxSec=6h$' "$g/raye-game-scheduler.service" || fail "unit has no six hour limit"
 grep -q '^Restart=no$' "$g/raye-game-scheduler.service" || fail "unit restarts"
-grep -q '^start=systemctl --no-ask-password start raye-game-scheduler.service$' "$g/gamemode.ini" || fail "gamemode start line"
-grep -q '^end=systemctl --no-ask-password stop raye-game-scheduler.service$' "$g/gamemode.ini" || fail "gamemode end line"
+grep -q '^start=systemctl --user --no-block start raye-game-mode.service$' "$g/gamemode.ini" || fail "gamemode start line"
+grep -q '^end=systemctl --user --no-block stop raye-game-mode.service$' "$g/gamemode.ini" || fail "gamemode end line"
+grep -q "start raye-game-scheduler.service" "$g/raye-game-start" && grep -q "stop raye-game-scheduler.service" "$g/raye-game-end" || fail "game mode does not start and stop the scheduler"
 [ "$(grep -c '^\(start\|end\)=' "$g/gamemode.ini")" = 2 ] || fail "gamemode runs something else"
 
 # the polkit rule, run for real when node is there

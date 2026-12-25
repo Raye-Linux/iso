@@ -1,3 +1,9 @@
+raye-base (1.0.53.3) resolute; urgency=medium
+
+  * The start menu lists other systems on the fixed disks of the PC only.
+
+ -- techoraye <techoraye@users.noreply.github.com>  Fri, 25 Dec 2026 11:54:17 +0000
+
 raye-base (1.0.53.2) resolute; urgency=medium
 
   * When the start partition runs full during an update, the file the PC

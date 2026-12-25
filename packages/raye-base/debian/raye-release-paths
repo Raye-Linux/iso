@@ -240,6 +240,9 @@ raye-system  release/boot/after-sign-in-screen/accounts-daemon.conf  usr/lib/sys
 raye-system  release/boot/after-sign-in-screen/udisks2.conf  usr/lib/systemd/system/udisks2.service.d/50-raye-after-sign-in-screen.conf
 raye-system  release/boot/after-sign-in-screen/e2scrub_reap.conf  usr/lib/systemd/system/e2scrub_reap.service.d/50-raye-after-sign-in-screen.conf
 raye-system  release/boot/raye-slim-initramfs       usr/share/initramfs-tools/hooks/raye-slim-initramfs
+raye-system  release/boot/start-file/3cpio           usr/libexec/raye-start-file/3cpio
+raye-system  release/boot/start-file/raye-start-file-check  usr/libexec/raye-start-file/raye-start-file-check
+raye-system  release/boot/start-file/raye-start-file  usr/share/initramfs-tools/conf-hooks.d/raye-start-file
 raye-system  release/boot/intel-microcode          etc/default/intel-microcode  divert
 raye-system  release/boot/raye-update-screen        usr/share/initramfs-tools/scripts/init-bottom/raye-update-screen
 raye-system  release/boot/raye-binfmt-needed        usr/libexec/raye-binfmt-needed

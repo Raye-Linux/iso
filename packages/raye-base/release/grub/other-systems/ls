@@ -1,0 +1,14 @@
+#!/bin/sh
+# ls for linux-boot-prober, which reads the names of another system's start
+# files as shell text: only plain names are listed.
+count=0
+for arg; do
+    shift
+    case $arg in
+        -1|-vr) set -- "$@" "$arg" ;;
+        *[!A-Za-z0-9/_.+~@%=,-]*) ;;
+        /*) set -- "$@" "$arg"; count=$((count + 1)) ;;
+    esac
+done
+[ "$count" -gt 0 ] || exit 2
+exec /usr/bin/ls "$@"

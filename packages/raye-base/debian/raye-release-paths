@@ -175,6 +175,11 @@ raye-system  release/grub/raye-graphics-trial.service usr/lib/systemd/system/ray
 raye-system  ?release/grub/30_raye_windows       etc/grub.d/30_raye_windows
 raye-system  release/grub/31_raye_menu_wait      etc/grub.d/31_raye_menu_wait
 raye-system  release/grub/32_raye_other_systems  etc/grub.d/32_raye_other_systems
+raye-system  release/grub/other-systems/probe                     usr/libexec/raye-other-systems/probe
+raye-system  release/grub/other-systems/os-prober                 usr/libexec/raye-other-systems/os-prober
+raye-system  release/grub/other-systems/linux-boot-prober         usr/libexec/raye-other-systems/linux-boot-prober
+raye-system  release/grub/other-systems/ls                        usr/libexec/raye-other-systems/names/ls
+raye-system  release/grub/other-systems/65-raye-other-systems.cfg etc/default/grub.d/65-raye-other-systems.cfg
 raye-system  release/grub/raye-update-grub       usr/sbin/update-grub  divert
 raye-system  release/grub/raye-grub-titles       usr/libexec/raye-grub-titles
 raye-system  release/grub/raye-boot-ok.service   usr/lib/systemd/system/raye-boot-ok.service  no-start

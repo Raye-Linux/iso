@@ -15,12 +15,15 @@
 #   other system's loader the same way the firmware would.
 # - Nothing is written anywhere: the other EFI partitions are mounted
 #   read-only for the time of the scan, and only when nothing has them.
+# - Only the disk Raye starts from and fixed internal disks are read, and a
+#   folder whose name is not plain is left out.
 # - GRUB_DISABLE_OS_PROBER=true turns this off too.
 set -e
 
 [ "${GRUB_DISABLE_OS_PROBER:-false}" = true ] && exit 0
 [ -d "${RAYE_OTHER_EFI:-/sys/firmware/efi}" ] || exit 0
 
+check=${RAYE_OTHER_CHECK:-/usr/libexec/raye-other-systems/probe}
 ESP_TYPE=c12a7328-f81f-11d2-ba4b-00a0c93ec93b
 parts=$(lsblk -rnpo NAME,PARTTYPE,FSTYPE,UUID,LABEL 2>/dev/null) || exit 0
 own=$(findmnt -no SOURCE /boot/efi 2>/dev/null || true)
@@ -48,7 +51,7 @@ esp_dir() {
         dir=$RAYE_OTHER_ESPS/${1##*/}
         return 0
     fi
-    at=$(findmnt -rno TARGET -S "$1" 2>/dev/null | head -n 1)
+    at=$(findmnt -rno TARGET -t vfat -S "$1" 2>/dev/null | head -n 1)
     if [ -n "$at" ]; then
         dir=$at
         return 0
@@ -104,12 +107,15 @@ found=$work/found
 printf '%s\n' "$parts" > "$work/parts"
 while read -r node type fs uuid label; do
     [ "$type" = "$ESP_TYPE" ] && [ "$fs" = vfat ] && [ -n "$uuid" ] || continue
+    case $uuid in *[!A-Za-z0-9-]*) continue ;; esac
+    "$check" fixed "$node" 2>/dev/null || continue
     esp_dir "$node" || continue
     [ -d "$dir/EFI" ] || continue
     for sub in "$dir"/EFI/*/; do
         [ -d "$sub" ] || continue
         name=${sub%/}
         name=${name##*/}
+        case $name in *[!A-Za-z0-9._-]*) continue ;; esac
         case $name in BOOT|Boot|boot|Microsoft) continue ;; esac
         [ "$node" = "$own" ] && [ "$name" = ubuntu ] && continue
         loader=

@@ -61,13 +61,13 @@ class TheTree(unittest.TestCase):
         self.assertEqual(drift, [], out.getvalue())
 
     def test_the_release_is_raye_linux_3_0_2(self):
-        """The release is "Raye Linux 3.0.2", without a name: none was
+        """The release is "Raye Linux 3.0.3", without a name: none was
         decided, and a stable release has no beta number for a name to
         replace."""
         version, name, full = rn.release()
-        self.assertEqual(version, "3.0.2")
+        self.assertEqual(version, "3.0.3")
         self.assertEqual(name, "")
-        self.assertEqual(full, "3.0.2")
+        self.assertEqual(full, "3.0.3")
         self.assertNotIn("Beta", full)
         self.assertNotIn("Beta", (ISO / rn.RELEASE_DIR / "os-release").read_text())
 

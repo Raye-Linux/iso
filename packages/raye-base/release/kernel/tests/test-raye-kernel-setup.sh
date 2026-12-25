@@ -646,6 +646,48 @@ check '[ $rc = 0 ] && called "grub-set-default gnulinux-advanced-$uuid>gnulinux-
 check '[ -e "$(state ready)" ] && ! called "grub-reboot"' "still ready, no trial"
 teardown
 
+setup "Ubuntu's newest kernel has no start file (a full /boot): the one before starts"
+kernel_installed
+mkdir -p "$R/var/lib/raye-kernel" "$R/usr/libexec/raye-start-file"; : > "$(state ready)"
+newer=7.0.0-50-generic
+: > "$R/boot/vmlinuz-$newer"
+sed -i "/^}\$/d" "$R/boot/grub/grub.cfg"
+printf "\tmenuentry 'Raye, with Linux %s' --class ubuntu \$menuentry_id_option 'gnulinux-%s-advanced-%s' {\n\t}\n}\n" "$newer" "$newer" "$uuid" >> "$R/boot/grub/grub.cfg"
+echo whole > "$R/boot/initrd.img-$ubuntu"
+run finish
+check '[ $rc = 0 ] && called "grub-set-default gnulinux-advanced-$uuid>gnulinux-$ubuntu-advanced-$uuid"' "a kernel that cannot start is not the default"
+teardown
+
+setup "Ubuntu's newest kernel has a cut start file: the one before starts"
+kernel_installed
+mkdir -p "$R/var/lib/raye-kernel" "$R/usr/libexec/raye-start-file"; : > "$(state ready)"
+newer=7.0.0-50-generic
+: > "$R/boot/vmlinuz-$newer"
+sed -i "/^}\$/d" "$R/boot/grub/grub.cfg"
+printf "\tmenuentry 'Raye, with Linux %s' --class ubuntu \$menuentry_id_option 'gnulinux-%s-advanced-%s' {\n\t}\n}\n" "$newer" "$newer" "$uuid" >> "$R/boot/grub/grub.cfg"
+echo whole > "$R/boot/initrd.img-$ubuntu"
+echo cut > "$R/boot/initrd.img-$newer"
+printf '#!/bin/sh\n! grep -q cut "$1" || exit 3\n' > "$R/usr/libexec/raye-start-file/raye-start-file-check"
+chmod 755 "$R/usr/libexec/raye-start-file/raye-start-file-check"
+run finish
+check '[ $rc = 0 ] && called "grub-set-default gnulinux-advanced-$uuid>gnulinux-$ubuntu-advanced-$uuid"' "a cut start file is not the default"
+teardown
+
+setup "both of Ubuntu's kernels are whole: the newest starts"
+kernel_installed
+mkdir -p "$R/var/lib/raye-kernel" "$R/usr/libexec/raye-start-file"; : > "$(state ready)"
+newer=7.0.0-50-generic
+: > "$R/boot/vmlinuz-$newer"
+sed -i "/^}\$/d" "$R/boot/grub/grub.cfg"
+printf "\tmenuentry 'Raye, with Linux %s' --class ubuntu \$menuentry_id_option 'gnulinux-%s-advanced-%s' {\n\t}\n}\n" "$newer" "$newer" "$uuid" >> "$R/boot/grub/grub.cfg"
+echo whole > "$R/boot/initrd.img-$ubuntu"
+echo whole > "$R/boot/initrd.img-$newer"
+printf '#!/bin/sh\n! grep -q cut "$1" || exit 3\n' > "$R/usr/libexec/raye-start-file/raye-start-file-check"
+chmod 755 "$R/usr/libexec/raye-start-file/raye-start-file-check"
+run finish
+check '[ $rc = 0 ] && called "grub-set-default gnulinux-advanced-$uuid>gnulinux-$newer-advanced-$uuid"' "the newest one starts"
+teardown
+
 setup "the package manager is busy: apt waits for it"
 rm "$CTL/sb"
 add_local_debs

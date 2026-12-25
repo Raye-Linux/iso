@@ -1,3 +1,10 @@
+raye-base (1.1.0~dev13) resolute; urgency=medium
+
+  * On a PC that waits for the Raye kernel, a kernel of Ubuntu that did not
+    fit in the start partition is not chosen to start either.
+
+ -- techoraye <techoraye@users.noreply.github.com>  Fri, 25 Dec 2026 04:41:47 +0000
+
 raye-base (1.1.0~dev12) resolute; urgency=medium
 
   * When the start partition is full, an update no longer replaces the file

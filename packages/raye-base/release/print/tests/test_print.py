@@ -75,6 +75,7 @@ class Backend(unittest.TestCase):
         system = [e for e in pwd.getpwall() if 0 < e.pw_uid < 1000 and os.path.isdir(e.pw_dir)]
         if system:
             self.assertIsNone(backend.account(system[0].pw_name), "a system account")
+        self.assertIsNone(backend.account("root"))
 
     def test_becomes_the_person_who_printed(self):
         run = Recorder()
@@ -125,6 +126,19 @@ class FileNames(unittest.TestCase):
 
     def test_long_titles_are_cut(self):
         self.assertEqual(len(save.file_name("x" * 400, self.W)), 124)
+
+    def test_a_title_never_leads_out_of_the_folder(self):
+        titles = ("../../.bashrc", "/etc/passwd", "..", ".", "...", "a/..", "a/", "/", "..\\..\\x", ".ssh/.config",
+                  "file:///etc/../..", "https://x/..", "a\0/../b", "-rf", ".\n./x", "x.pdf/..", "\U0001f600" * 400,
+                  "\u0436" * 400, "\udcff" * 400)
+        with tempfile.TemporaryDirectory() as d:
+            for title in titles:
+                name = save.file_name(title, self.W)
+                self.assertNotRegex(name, r"[/\\\0\n]|^\.", title)
+                for _ in range(2):
+                    path = save.free_path(d, name)
+                    self.assertEqual(os.path.dirname(os.path.realpath(path)), os.path.realpath(d), title)
+                    open(path, "xb").close()
 
     def test_never_over_a_file(self):
         with tempfile.TemporaryDirectory() as d:
@@ -233,6 +247,7 @@ class Saving(unittest.TestCase):
         cmd = run.calls[0][0]
         self.assertEqual(cmd[:4], ["systemd-run", "--user", "--quiet", "--collect"])
         self.assertEqual(cmd[-3:], [save.SELF, staged, "Plan"])
+        self.assertIn("--expand-environment=no", cmd, "a title with $ in it stays as it is")
 
     def test_receive_without_the_session_manager(self):
         runtime = self.tmp / "run"

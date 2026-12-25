@@ -31,7 +31,7 @@ def account(name):
         entry = pwd.getpwnam(name)
     except KeyError:
         return None
-    if entry.pw_uid != 0 and entry.pw_uid < 1000:
+    if entry.pw_uid < 1000:
         return None
     if not os.path.isdir(entry.pw_dir):
         return None

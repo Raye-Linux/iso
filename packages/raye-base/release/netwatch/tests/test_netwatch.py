@@ -171,5 +171,40 @@ class NetWatch(unittest.TestCase):
         self.assertTrue(self.wait_for(lambda: state.exists() and "/mnt/nas" in state.read_text()))
 
 
+# as root of a namespace of its own, where nothing of this PC can be detached
+IN_A_NAMESPACE = """
+import importlib.machinery, importlib.util, os, subprocess, sys
+sys.dont_write_bytecode = True
+loader = importlib.machinery.SourceFileLoader("netwatch", sys.argv[1])
+netwatch = importlib.util.module_from_spec(importlib.util.spec_from_loader("netwatch", loader))
+loader.exec_module(netwatch)
+os.chdir(sys.argv[2])
+top = os.getcwd()
+def mount(path):
+    os.makedirs(path)
+    subprocess.run(["mount", "-t", "tmpfs", "none", path], check=True)
+mount(top + "/system/drive")
+mount(top + "/home/net/drive")
+print(netwatch.detach(top + "/home/net/drive", "fuse.sshfs"), os.path.ismount(top + "/home/net/drive"))
+os.rename(top + "/home/net", top + "/home/old")
+os.symlink(top + "/system", top + "/home/net")
+print(netwatch.detach(top + "/home/net/drive", "fuse.sshfs"), os.path.ismount(top + "/system/drive"))
+os.symlink(top + "/system/drive", top + "/home/old/link")
+print(netwatch.detach(top + "/home/old/link", "nfs4"), os.path.ismount(top + "/system/drive"))
+print(netwatch.detach(top + "/gone/drive", "cifs"), netwatch.detach("/", "cifs"))
+"""
+
+
+@unittest.skipIf(subprocess.run(["unshare", "-rm", "true"], capture_output=True).returncode, "no namespaces here")
+class Detach(unittest.TestCase):
+    def test_a_link_on_the_way_never_leads_to_another_drive(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            env = {k: v for k, v in os.environ.items() if not k.startswith("RAYE_NETWATCH_")}
+            done = subprocess.run(["unshare", "-rm", sys.executable, "-c", IN_A_NAMESPACE, str(SCRIPT), tmp],
+                                  env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(done.stderr, "")
+        self.assertEqual(done.stdout.split("\n")[:4], ["True False", "False True", "False True", "False False"])
+
+
 if __name__ == "__main__":
     unittest.main()

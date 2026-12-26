@@ -244,6 +244,10 @@ class Running(Place):
         self.uninstaller("rm '%s'\n" % self.tool)
         self.run_it("--space", "good-tool-setup", "--uninstall", '"%s"' % self.win, "--name", "Good Tool")
         self.assertIn("~/Games/Good Tool", self.notified())
+        # the notification centre cuts a long title: the name there, the sentence below
+        title, body = self.notified().splitlines()[-2:]
+        self.assertEqual(title, "Good Tool")
+        self.assertIn("~/Games/Good Tool", body)
         self.assertTrue((self.tool.parent / "read me.txt").exists())
 
     def test_uninstall_tidies_an_empty_folder_and_keeps_the_picked_one(self):

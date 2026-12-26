@@ -32,6 +32,7 @@ SPACE/.raye-place (JSON) keeps the folder, its Windows path, the disk and
 the folders the setup made. Nothing here moves a program, and only an empty
 folder is ever removed.
 """
+import html
 import json
 import os
 import re
@@ -211,9 +212,10 @@ def kdialog(*argv):
     return done.returncode, done.stdout.rstrip("\n")
 
 
-def notify(text):
+def notify(title, text):
+    """The name as title, for a long title is cut; the body is markup."""
     try:
-        subprocess.run(["notify-send", "--app-name=Raye", "--icon=raye-eye", text],
+        subprocess.run(["notify-send", "--app-name=Raye", "--icon=raye-eye", title, html.escape(text, quote=False)],
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
     except (OSError, subprocess.SubprocessError):
         print(text, file=sys.stderr)
@@ -438,7 +440,8 @@ def landed(space):
     del record["before"], record["inside"]
     store(space, record)
     if own and not record["programs"]:
-        notify(say("own", name=os.path.basename(own[0]), space=short(space), folder=short(record["folder"])))
+        name = os.path.basename(own[0])
+        notify(name, say("own", name=name, space=short(space), folder=short(record["folder"])))
     return 0
 
 
@@ -550,7 +553,8 @@ def left(space, counted, name):
             shown = ", ".join(now[:LEFT_SHOWN])
             if len(now) > LEFT_SHOWN:
                 shown += " " + say("more") % (len(now) - LEFT_SHOWN)
-            notify(say("kept", name=name or os.path.basename(folder), folder=short(folder), files=shown))
+            title = name or os.path.basename(folder)
+            notify(title, say("kept", name=title, folder=short(folder), files=shown))
     record["programs"] = keep
     store(space, record)
     return 0

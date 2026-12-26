@@ -4,7 +4,7 @@ CC = x86_64-w64-mingw32-gcc
 WINDRES = x86_64-w64-mingw32-windres
 MAKENSIS ?= makensis
 WIXL ?= wixl
-all: $(O)/nsis-setup.exe $(O)/stubborn-setup.exe $(O)/person-setup.exe $(O)/sample.msi
+all: $(O)/nsis-setup.exe $(O)/stubborn-setup.exe $(O)/person-setup.exe $(O)/alpha-setup.exe $(O)/beta-setup.exe $(O)/sample.msi
 $(O)/sample.ico:
 	mkdir -p $(O)
 	python3 -c "from PIL import Image, ImageDraw; i = Image.new('RGBA', (256, 256)); d = ImageDraw.Draw(i); d.rounded_rectangle((16, 16, 240, 240), 48, '#2f7d6b'); d.ellipse((80, 80, 176, 176), fill='#f4f1e8'); i.save('$@', sizes=[(s, s) for s in (16, 32, 48, 64, 256)])"
@@ -18,6 +18,10 @@ $(O)/stubborn-setup.exe: nsis.nsi $(O)/sample.exe
 	$(call nsis,stubborn)
 $(O)/person-setup.exe: nsis.nsi $(O)/sample.exe
 	$(call nsis,person)
+$(O)/alpha-setup.exe: nsis.nsi $(O)/sample.exe
+	$(call nsis,Alpha)
+$(O)/beta-setup.exe: nsis.nsi $(O)/sample.exe
+	$(call nsis,Beta)
 $(O)/sample.msi: sample.wxs $(O)/sample.exe
 	cp sample.wxs $(O) && cd $(O) && $(WIXL) -o sample.msi sample.wxs
 inno: $(O)/sample.exe inno.iss

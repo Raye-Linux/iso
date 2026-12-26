@@ -1,5 +1,5 @@
 ; SPDX-License-Identifier: GPL-3.0-or-later
-; KIND: chooses (default), stubborn, person
+; KIND: chooses (default), stubborn, person, or two of one maker: Alpha, Beta
 Unicode true
 !ifndef KIND
   !define KIND chooses
@@ -20,6 +20,12 @@ VIAddVersionKey "LegalCopyright" "GPL-3.0-or-later"
 !else if ${KIND} == person
   InstallDir "$LOCALAPPDATA\Programs\${APP}"
   RequestExecutionLevel user
+!else if ${KIND} == Alpha
+  InstallDir "$PROGRAMFILES64\Raye Samples\${KIND}"
+  RequestExecutionLevel admin
+!else if ${KIND} == Beta
+  InstallDir "$PROGRAMFILES64\Raye Samples\${KIND}"
+  RequestExecutionLevel admin
 !else
   InstallDir "$PROGRAMFILES64\${APP}"
   RequestExecutionLevel admin

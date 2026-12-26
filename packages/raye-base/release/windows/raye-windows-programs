@@ -91,7 +91,9 @@ def placed(space):
             programs = json.load(f)["programs"]
     except (OSError, ValueError, KeyError, TypeError):
         return []
-    return [p for p in programs if isinstance(p, str) and p.startswith("/")] if isinstance(programs, list) else []
+    if not isinstance(programs, list):
+        return []
+    return [p for p in programs if isinstance(p, str) and p.startswith("/") and os.path.basename(p).lower() not in OWN]
 
 
 def wanted(root):

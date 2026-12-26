@@ -19,6 +19,7 @@ its installer starts, and what that folder is called inside the space.
     raye-windows-place unused SPACE       exit 0: a folder was picked, nothing
                                           is installed, it can be asked again
     raye-windows-place expect SPACE       before one more setup in the space
+    raye-windows-place lock SPACE PID     one setup at a time (exit 10: busy)
     raye-windows-place space-of FILE      the space and the Windows path of a
                                           program in a picked folder
 
@@ -33,10 +34,15 @@ A folder on the system's storage is reached through Z:, so an installer
 shows Z:\\home\\you\\Games: the Linux path. Another disk gets a letter of its
 own, P: and on, for its free space to be the one an installer reads.
 
+In the folder the person picks, each program gets a new folder of its own:
+that one is its "Program Files", never the picked folder, where the person's
+other files are. A mark in it (.raye-program) names its space.
+
 SPACE/.raye-place (JSON) keeps the folder, its Windows path, the disk and
 the folders the setup made. Nothing here moves a program, and only an empty
 folder is ever removed.
 """
+import fcntl
 import html
 import json
 import os
@@ -56,10 +62,17 @@ USER_PROGRAMS = "{5CD7AEE2-2219-4A67-B85D-6C9CE15660CB}"
 HKLM = "HKEY_LOCAL_MACHINE\\Software\\"
 VERSION = "Microsoft\\Windows\\CurrentVersion"
 LEFT_SHOWN = 3
+MARK = ".raye-program"          # in the program's folder: the space it belongs to
+NAME_LENGTH = 60
+STOPPED = 10                    # the person said no, or was told why not
+# what a setup brings for others beside its program
+SHARED = {"common files", "dotnet", "microsoft", "microsoft.net", "msbuild", "reference assemblies",
+          "windows kits", "internet explorer", "windows media player", "windows nt"}
 
 # Machine translation outside English and French (2026-12), please review.
 WORDS = {
     "en": {
+        "busy": "%(name)s is already being installed. Finish that window first.",
         "ask": "Install %(name)s?\n\nFolder: %(folder)s\nFree space: %(free)s",
         "usual": "\n\nThe installer may call this folder C:\\Program Files.",
         "install": "Install", "other": "Another folder…", "cancel": "Cancel",
@@ -73,6 +86,7 @@ WORDS = {
         "kept": "%(name)s is uninstalled. It left files in %(folder)s: %(files)s. You can delete them if you don't need them.",
         "more": "and %d more"},
     "fr": {
+        "busy": "%(name)s est déjà en cours d'installation. Terminez d'abord dans cette fenêtre.",
         "ask": "Installer %(name)s ?\n\nDossier : %(folder)s\nEspace libre : %(free)s",
         "usual": "\n\nL'installateur peut appeler ce dossier C:\\Program Files.",
         "install": "Installer", "other": "Autre dossier…", "cancel": "Annuler",
@@ -86,6 +100,7 @@ WORDS = {
         "kept": "%(name)s est désinstallé. Il a laissé des fichiers dans %(folder)s : %(files)s. Vous pouvez les supprimer s'ils ne servent plus.",
         "more": "et %d de plus"},
     "es": {
+        "busy": "%(name)s ya se está instalando. Termina primero en esa ventana.",
         "ask": "¿Instalar %(name)s?\n\nCarpeta: %(folder)s\nEspacio libre: %(free)s",
         "usual": "\n\nEl instalador puede llamar a esta carpeta C:\\Program Files.",
         "install": "Instalar", "other": "Otra carpeta…", "cancel": "Cancelar",
@@ -99,6 +114,7 @@ WORDS = {
         "kept": "%(name)s se desinstaló. Dejó archivos en %(folder)s: %(files)s. Puedes eliminarlos si no los necesitas.",
         "more": "y %d más"},
     "de": {
+        "busy": "%(name)s wird bereits installiert. Beenden Sie zuerst dieses Fenster.",
         "ask": "%(name)s installieren?\n\nOrdner: %(folder)s\nFreier Speicher: %(free)s",
         "usual": "\n\nDas Installationsprogramm nennt diesen Ordner eventuell C:\\Program Files.",
         "install": "Installieren", "other": "Anderer Ordner…", "cancel": "Abbrechen",
@@ -112,6 +128,7 @@ WORDS = {
         "kept": "%(name)s ist deinstalliert. In %(folder)s blieben Dateien: %(files)s. Sie können sie löschen, wenn Sie sie nicht brauchen.",
         "more": "und %d weitere"},
     "pt": {
+        "busy": "%(name)s já está sendo instalado. Termine primeiro naquela janela.",
         "ask": "Instalar %(name)s?\n\nPasta: %(folder)s\nEspaço livre: %(free)s",
         "usual": "\n\nO instalador pode chamar esta pasta de C:\\Program Files.",
         "install": "Instalar", "other": "Outra pasta…", "cancel": "Cancelar",
@@ -125,6 +142,7 @@ WORDS = {
         "kept": "%(name)s foi desinstalado. Deixou arquivos em %(folder)s: %(files)s. Você pode excluí-los se não precisar deles.",
         "more": "e mais %d"},
     "it": {
+        "busy": "%(name)s è già in corso di installazione. Termina prima in quella finestra.",
         "ask": "Installare %(name)s?\n\nCartella: %(folder)s\nSpazio libero: %(free)s",
         "usual": "\n\nIl programma di installazione può chiamare questa cartella C:\\Program Files.",
         "install": "Installa", "other": "Altra cartella…", "cancel": "Annulla",
@@ -138,6 +156,7 @@ WORDS = {
         "kept": "%(name)s è stato disinstallato. Ha lasciato dei file in %(folder)s: %(files)s. Puoi eliminarli se non ti servono.",
         "more": "e altri %d"},
     "hu": {
+        "busy": "%(name)s telepítése már folyamatban van. Előbb fejezze be abban az ablakban.",
         "ask": "Telepíti ezt: %(name)s?\n\nMappa: %(folder)s\nSzabad hely: %(free)s",
         "usual": "\n\nA telepítő ezt a mappát C:\\Program Files néven említheti.",
         "install": "Telepítés", "other": "Másik mappa…", "cancel": "Mégse",
@@ -151,6 +170,7 @@ WORDS = {
         "kept": "%(name)s eltávolítva. Fájlok maradtak itt: %(folder)s: %(files)s. Törölheti őket, ha nincs rájuk szüksége.",
         "more": "és még %d"},
     "ru": {
+        "busy": "%(name)s уже устанавливается. Сначала завершите установку в том окне.",
         "ask": "Установить %(name)s?\n\nПапка: %(folder)s\nСвободно: %(free)s",
         "usual": "\n\nУстановщик может называть эту папку C:\\Program Files.",
         "install": "Установить", "other": "Другая папка…", "cancel": "Отмена",
@@ -164,6 +184,7 @@ WORDS = {
         "kept": "%(name)s удалена. В %(folder)s остались файлы: %(files)s. Их можно удалить, если они не нужны.",
         "more": "и ещё %d"},
     "uk": {
+        "busy": "%(name)s уже встановлюється. Спершу завершіть у тому вікні.",
         "ask": "Установити %(name)s?\n\nПапка: %(folder)s\nВільно: %(free)s",
         "usual": "\n\nУстановник може називати цю папку C:\\Program Files.",
         "install": "Установити", "other": "Інша папка…", "cancel": "Скасувати",
@@ -198,7 +219,8 @@ def spaces_root():
 def output(argv, timeout=30):
     """what a command prints, "" when it fails or is not there"""
     try:
-        done = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=timeout)
+        done = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                              errors="surrogateescape", timeout=timeout)
     except (OSError, subprocess.SubprocessError):
         return ""
     return done.stdout.strip() if done.returncode == 0 else ""
@@ -211,7 +233,8 @@ def kdialog(*argv):
     env = dict(os.environ, PLASMA_INTEGRATION_USE_PORTAL="1")
     try:
         done = subprocess.run(["kdialog", "--title", "Raye Linux", "--icon", "raye-eye", *argv], env=env,
-                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+                              errors="surrogateescape")
     except OSError:
         return 2, ""
     return done.returncode, done.stdout.rstrip("\n")
@@ -220,7 +243,7 @@ def kdialog(*argv):
 def notify(title, text):
     """The name as title, for a long title is cut; the body is markup."""
     try:
-        subprocess.run(["notify-send", "--app-name=Raye", "--icon=raye-eye", title, html.escape(text, quote=False)],
+        subprocess.run(["notify-send", "--app-name=Raye", "--icon=raye-eye", "--", title, html.escape(text, quote=False)],
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
     except (OSError, subprocess.SubprocessError):
         print(text, file=sys.stderr)
@@ -234,7 +257,11 @@ def load(space):
             record = json.load(f)
     except (OSError, ValueError):
         return None
-    return record if isinstance(record, dict) and isinstance(record.get("folder"), str) else None
+    if not isinstance(record, dict) or not isinstance(record.get("folder"), str):
+        return None
+    programs = record.get("programs")
+    return {"drive": "z", "mount": "/", "uuid": "", "windows": "", **record,
+            "programs": [p for p in programs if isinstance(p, str)] if isinstance(programs, list) else []}
 
 
 def store(space, record):
@@ -338,11 +365,44 @@ def is_installer(path):
     return re.search(r"setup|install(?!ed)", name) is not None
 
 
+def readable(name):
+    try:
+        name.encode("utf-8")
+    except UnicodeError:
+        return False
+    return True
+
+
+def mark_of(folder):
+    try:
+        with open(os.path.join(folder, MARK), encoding="utf-8", errors="replace") as f:
+            return f.read(200).strip()
+    except OSError:
+        return ""
+
+
+def own_folder(picked, name, slug):
+    """the program's own folder in the picked one, so that nothing else in
+    there is ever taken for the program's: a new one, an empty one, or the
+    one this space had before, with the files its uninstall left"""
+    plain = " ".join(FORBIDDEN.sub(" ", name.replace("/", " ")).split())
+    plain = re.sub(r"(?i)[ _-]+(setup|installer|install)$", "", plain)[:NAME_LENGTH].strip(" .") or slug
+    n = 1
+    while True:
+        folder = os.path.join(picked, plain if n == 1 else "%s %d" % (plain, n))
+        if not os.path.lexists(folder):
+            return folder
+        if os.path.isdir(folder) and not os.path.islink(folder) and (
+                mark_of(folder) == slug or not os.listdir(folder)):
+            return folder
+        n += 1
+
+
 def refused(folder):
     """why a folder cannot hold programs: a key of WORDS, or None"""
     real = os.path.realpath(folder)
     # nor a name ending in a dot or a space, which Windows drops
-    if FORBIDDEN.search(real) or re.search(r"[. ](/|$)", real):
+    if FORBIDDEN.search(real) or re.search(r"[. ](/|$)", real) or not readable(real):
         return "bad_name"
     if real == "/" or any(under(real, s) for s in SYSTEM) and not under(real, "/run/media"):
         return "bad_place"
@@ -371,7 +431,8 @@ def ask(path, space):
     if not shutil.which("kdialog"):
         return 0
     name = program_name(path)
-    folder = ""
+    slug = os.path.basename(space.rstrip("/"))
+    picked = folder = ""
     while True:
         shown = folder or space
         text = say("ask", name=name, folder=short(shown), free=free_space(shown))
@@ -380,20 +441,69 @@ def ask(path, space):
         code, _ = kdialog("--yes-label", say("install"), "--no-label", say("other"),
                           "--cancel-label", say("cancel"), "--yesnocancel", text)
         if code == 0:
+            if folder and not make_folder(folder, slug):
+                kdialog("--sorry", say("bad_place", folder=short(folder)))
+                picked = folder = ""
+                continue
             if folder:
                 print(folder)
             return 0
         if code != 1:
-            return 1
-        code, picked = kdialog("--title", say("pick", name=name), "--getexistingdirectory",
-                               folder or os.path.expanduser("~"))
-        if code != 0 or not picked.startswith("/"):
+            return STOPPED
+        code, answer = kdialog("--title", say("pick", name=name), "--getexistingdirectory",
+                               picked or os.path.expanduser("~"))
+        if code != 0 or not answer.startswith("/"):
             continue
-        why = refused(picked)
+        why = refused(answer)
         if why:
-            kdialog("--sorry", say(why, folder=short(picked)))
+            kdialog("--sorry", say(why, folder=show(answer)))
             continue
-        folder = os.path.realpath(picked)
+        picked = os.path.realpath(answer)
+        folder = own_folder(picked, name, slug)
+
+
+def show(path):
+    return short(path.encode("utf-8", "replace").decode("utf-8", "replace"))
+
+
+def make_folder(folder, slug):
+    try:
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, MARK), "w", encoding="utf-8") as f:
+            f.write(slug + "\n")
+    except OSError:
+        return False
+    return True
+
+
+# --- one setup at a time
+
+def started(pid):
+    """when a process started, "" when it is gone"""
+    try:
+        with open("/proc/%d/stat" % int(pid), encoding="ascii", errors="replace") as f:
+            return f.read().rsplit(")", 1)[1].split()[19]
+    except (OSError, ValueError, IndexError):
+        return ""
+
+
+def lock(space, pid):
+    """a second double-click while the first setup still runs would ask
+    again, and could take the folder away from under it"""
+    root = os.path.dirname(space.rstrip("/"))
+    os.makedirs(root, exist_ok=True)
+    path = os.path.join(root, ".installing-" + os.path.basename(space.rstrip("/")))
+    with open(path, "a+", encoding="ascii", errors="replace") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        f.seek(0)
+        holder = f.read().split()
+        if len(holder) == 2 and holder[0] != pid and started(holder[0]) == holder[1]:
+            name = os.path.basename(space.rstrip("/"))
+            notify(name, say("busy", name=name))
+            return STOPPED
+        f.truncate(0)
+        f.write("%s %s\n" % (pid, started(pid)))
+    return 0
 
 
 # --- before and after the setup
@@ -429,20 +539,24 @@ def unused(space):
 
 
 def expect(space):
-    """before one more setup in a space whose folder was picked"""
+    """before one more setup in a space whose folder was picked: the folder
+    is there, even when an earlier uninstall left it empty and it went"""
     record = load(space)
-    if record and "before" not in record and usable(record):
-        record.update(before=subfolders(record["folder"]), inside=inside(space))
-        store(space, record)
+    if record and not os.path.isdir(record["folder"]) and os.path.isdir(os.path.dirname(record["folder"])):
+        make_folder(record["folder"], os.path.basename(space.rstrip("/")))
     return 0
 
 
 def use(space, folder):
-    why = refused(folder)
-    if why:
-        print("raye-windows-place: " + say(why, folder=folder), file=sys.stderr)
-        return 1
     folder = os.path.realpath(folder)
+    why = refused(folder)
+    if not why and mark_of(folder) != os.path.basename(space.rstrip("/")):
+        why = "bad_place"
+    if why:
+        text = say(why, folder=show(folder))
+        print("raye-windows-place: " + " ".join(text.split()), file=sys.stderr)
+        kdialog("--sorry", text)
+        return 1
     mount = mount_of(folder)
     drive = "z"
     old = load(space)
@@ -456,7 +570,7 @@ def use(space, folder):
         drive = free[0] if free else "z"
     record = {"folder": folder, "drive": drive, "mount": mount,
               "uuid": output(["findmnt", "-no", "UUID", "-T", folder]),
-              "before": subfolders(folder), "inside": inside(space), "programs": []}
+              "inside": inside(space), "programs": []}
     record["windows"] = windows_path(record, folder)
     link_drive(space, record)
     write_registry(space, record)
@@ -464,47 +578,32 @@ def use(space, folder):
     return 0
 
 
-def registry_text(space):
-    """Wine's registry files, in lower case: Windows takes any case"""
-    text = ""
-    for name in ("system.reg", "user.reg"):
-        try:
-            with open(os.path.join(space, name), encoding="utf-8", errors="replace") as f:
-                text += f.read().lower()
-        except OSError:
-            pass
-    return text
-
-
-def names(text, path):
-    return re.search(re.escape(path.replace("\\", "\\\\").lower()) + r'(\\|"|$)', text, re.M) is not None
-
-
 def landed(space):
+    """after a setup: everything in the folder is this space's own"""
     record = load(space)
-    if not record or "before" not in record:
+    if not record or not os.path.isdir(record["folder"]):
         return 0
-    # a folder belongs to one space; while another setup writes to the same
-    # place, only what this space's registry names is surely its own
-    taken, busy = set(), False
-    for other in subfolders(spaces_root()):
-        theirs = load(other) if os.path.realpath(other) != os.path.realpath(space) else None
-        if theirs:
-            taken.update(theirs.get("programs", []))
-            busy = busy or "before" in theirs and theirs["folder"] == record["folder"]
-    # a folder that was there already is its own only when it is named: a
-    # program installed again where its old files had stayed
-    text = registry_text(space)
-    new = [p for p in subfolders(record["folder"]) if p not in taken and count_files(p)
-           and (p not in record["before"] and not busy or names(text, windows_path(record, p)))]
-    record["programs"] = sorted(set(record["programs"]) | set(new))
-    own = [p for p in inside(space) if p not in record["inside"] and count_files(p)]
-    del record["before"], record["inside"]
+    record["programs"] = programs_in(record["folder"])
+    known = record.pop("inside", None)
     store(space, record)
+    tidy(record)
+    own = [p for p in inside(space) if p not in known and count_files(p)] if isinstance(known, list) else []
     if own and not record["programs"]:
         name = os.path.basename(own[0])
         notify(name, say("own", name=name, space=short(space), folder=short(record["folder"])))
     return 0
+
+
+def programs_in(folder):
+    return [p for p in subfolders(folder) if os.path.basename(p).lower() not in SHARED and count_files(p)]
+
+
+def tidy(record):
+    """a program folder with nothing left in it goes, with its mark"""
+    folder = record["folder"]
+    if os.path.isdir(folder) and mark_of(folder) and not files_in(folder):
+        os.unlink(os.path.join(folder, MARK))
+        remove_empty(folder)
 
 
 # --- a start
@@ -536,7 +635,15 @@ def connect(record):
 def usable(record):
     """the folder is there, on its own disk: a disk that is out can leave
     an empty folder where it was"""
-    return os.path.isdir(record["folder"]) and (record["mount"] == "/" or os.path.ismount(record["mount"]))
+    if not os.path.isdir(record["folder"]):
+        return False
+    if record["mount"] == "/":
+        return True
+    if not os.path.ismount(record["mount"]):
+        return False
+    # another disk may be open under the same name
+    now = output(["findmnt", "-no", "UUID", "--mountpoint", record["mount"]]) if record["uuid"] else ""
+    return not now or now == record["uuid"]
 
 
 def refresh(space):
@@ -546,12 +653,17 @@ def refresh(space):
         output(command)
 
 
-def check(space):
+def check(space, target="", uninstall=""):
     record = load(space)
     if not record:
         return 0
-    # nothing of it is there: the program is on the space's own C:
-    if not record["programs"] and "before" not in record and not usable(record):
+    # what is on the space's own C: starts without that folder
+    on_c = target.lstrip('"').lower().startswith("c:")
+    if (on_c or not record["programs"]) and not usable(record):
+        return 0
+    # a program whose folder was deleted can still be uninstalled
+    if uninstall and not os.path.isdir(record["folder"]) and (
+            record["mount"] == "/" or os.path.ismount(record["mount"])):
         return 0
     while not usable(record):
         if record["drive"] != "z" and connect(record):
@@ -564,7 +676,7 @@ def check(space):
         print("raye-windows-place: " + " ".join(text.split()), file=sys.stderr)
         code, _ = kdialog("--yes-label", say("again"), "--no-label", say("close"), "--warningyesno", text)
         if code != 0:
-            return 1
+            return STOPPED
     link_drive(space, record)
     return 0
 
@@ -575,7 +687,7 @@ def space_of(path):
         if os.path.basename(space).startswith("."):
             continue
         record = load(space)
-        if record and any(real.startswith(p.rstrip("/") + "/") for p in record["programs"]):
+        if record and real.startswith(record["folder"].rstrip("/") + "/"):
             print(os.path.basename(space))
             print(windows_path(record, real))
             return 0
@@ -587,8 +699,9 @@ def space_of(path):
 def gone(space):
     """the space is about to be removed: what its programs keep outside stays"""
     record = load(space)
-    for folder in record["programs"] if record else []:
-        tell_left(folder, os.path.basename(folder), files_in(folder))
+    if record:
+        tell_left(record["folder"], os.path.basename(record["folder"]), files_in(record["folder"]))
+        tidy(record)
     return 0
 
 
@@ -604,7 +717,7 @@ def tell_left(folder, title, files):
 def files_in(folder):
     found = []
     for top, _, names in os.walk(folder):
-        found += [os.path.relpath(os.path.join(top, n), folder) for n in names]
+        found += [os.path.relpath(os.path.join(top, n), folder) for n in names if n != MARK]
     return sorted(found)
 
 
@@ -637,24 +750,44 @@ def left(space, counted, name):
         before = {}
     if not record or not isinstance(before, dict):
         return 0
-    keep = []
+    slug = os.path.basename(space.rstrip("/"))
     for folder in record["programs"]:
         now = files_in(folder)
         if not now:
-            if os.path.isdir(folder) and folder != record["folder"]:
+            if os.path.isdir(folder):
                 remove_empty(folder)
-            continue
-        keep.append(folder)
-        if len(now) < before.get(folder, 0):
+        # another program of the same maker can share the folder
+        elif len(now) < before.get(folder, 0) and not still_used(folder, slug):
             tell_left(folder, name or os.path.basename(folder), now)
-    record["programs"] = keep
+    record["programs"] = programs_in(record["folder"])
     store(space, record)
+    tidy(record)
     return 0
 
 
-COMMANDS = {"ask": (ask, 2, 2), "use": (use, 2, 2), "landed": (landed, 1, 1), "check": (check, 1, 1),
+def still_used(folder, slug):
+    """a program of the space with a Start entry is still in the folder"""
+    data = os.path.dirname(os.path.dirname(spaces_root()))
+    apps = os.path.join(data, "applications")
+    for name in os.listdir(apps) if os.path.isdir(apps) else []:
+        if not name.startswith("raye-win-"):
+            continue
+        keys = {}
+        with open(os.path.join(apps, name), encoding="utf-8", errors="replace") as f:
+            for line in f:
+                key, _, value = line.rstrip("\n").partition("=")
+                keys.setdefault(key, value)
+        if keys.get("X-Raye-Windows-Space") != slug:
+            continue
+        program = os.path.join(keys.get("Path", ""), keys.get("X-Raye-Windows-Target", "").rsplit("\\", 1)[-1])
+        if under(program, folder) and os.path.isfile(program):
+            return True
+    return False
+
+
+COMMANDS = {"ask": (ask, 2, 2), "use": (use, 2, 2), "landed": (landed, 1, 1), "check": (check, 1, 3),
             "count": (count, 1, 1), "left": (lambda s, c, n="": left(s, c, n), 2, 3), "space-of": (space_of, 1, 1),
-            "unused": (unused, 1, 1), "expect": (expect, 1, 1), "gone": (gone, 1, 1)}
+            "unused": (unused, 1, 1), "expect": (expect, 1, 1), "lock": (lock, 2, 2), "gone": (gone, 1, 1)}
 
 
 def main(argv):

@@ -834,15 +834,27 @@ export WINEPREFIX="${XDG_DATA_HOME:-$HOME/.local/share}/raye/windows/$slug"
 # which Linux folder a new program goes to. The Store shows its own page
 # (it sets RAYE_WINDOWS_SETTLE), a quiet setup asks nothing, and the DAW
 # keeps the usual folder: its plugins are looked for there
-place="" again=""
+place="" again="" locked=""
 if [ -n "$file" ] && [ -z "$space$setup_args${RAYE_WINDOWS_SETTLE:-}" ] && [ "$slug" != "$plugins_host" ] &&
    [ -x "$place_tool" ] &&
    { [ ! -d "$WINEPREFIX/drive_c" ] || { "$place_tool" unused "$WINEPREFIX" && again=1; }; }; then
-    place=$("$place_tool" ask "$(realpath "$file")" "$WINEPREFIX") || exit 0
+    # 10 is an answer (Cancel, or a setup of it runs already). The tool
+    # failing is not: then it goes on with the usual folder
+    "$place_tool" lock "$WINEPREFIX" "$$"
+    [ $? -ne 10 ] || exit 0
+    locked=$(dirname "$WINEPREFIX")/.installing-$slug
+    place=$("$place_tool" ask "$(realpath "$file")" "$WINEPREFIX")
+    case $? in
+        0) ;;
+        10) rm -f "$locked"
+            exit 0 ;;
+        *) place="" again="" ;;
+    esac
 fi
 # a program on a disk that is not connected: said before anything starts
 if [ -z "$stop" ] && [ -f "$WINEPREFIX/.raye-place" ] && [ -x "$place_tool" ]; then
-    "$place_tool" check "$WINEPREFIX" || exit 5
+    "$place_tool" check "$WINEPREFIX" "$target$uninstall" "${uninstall:+uninstall}"
+    [ $? -ne 10 ] || exit 5
 fi
 # X11 starts with its first program (the notice below looks at the windows),
 # and Wine reads the work area only once: have it in place first, or a window
@@ -1436,4 +1448,5 @@ fi
 # and a place in the Windows programs folder of the home
 command -v raye-windows-programs >/dev/null && raye-windows-programs >/dev/null 2>&1
 rm -f "$pending"
+[ -z "$locked" ] || rm -f "$locked"
 exit $rc

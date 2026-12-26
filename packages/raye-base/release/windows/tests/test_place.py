@@ -21,16 +21,17 @@ PROGRAMS = HERE.parent / "raye-windows-programs"
 # folder for the folder picker; every question is written down
 KDIALOG = r"""#!/usr/bin/python3 -I
 import os, sys
+sys.stdout.reconfigure(errors="surrogateescape")
 log = os.environ["FAKE_LOG"]
 with open(log + ".asked", "a") as f:
     f.write(repr(sys.argv[1:]) + "\n")
 if "--error" in sys.argv or "--sorry" in sys.argv:
     sys.exit(0)
 path = log + ".answers"
-answers = open(path).read().splitlines() if os.path.exists(path) else []
+answers = open(path, errors="surrogateescape").read().splitlines() if os.path.exists(path) else []
 if not answers:
     sys.exit(2)
-open(path, "w").write("".join(a + "\n" for a in answers[1:]))
+open(path, "w", errors="surrogateescape").write("".join(a + "\n" for a in answers[1:]))
 if "--getexistingdirectory" in sys.argv:
     if answers[0] == "cancel":
         sys.exit(1)
@@ -62,6 +63,7 @@ class Place(base.RunWindows):
         self.space = self.spaces / "good-tool-setup"
         self.games = self.home / "Games"
         self.games.mkdir()
+        self.own = self.games / "good-tool"
 
     def answers(self, *lines):
         (self.tmp / "calls.log.answers").write_text("".join(l + "\n" for l in lines))
@@ -114,7 +116,9 @@ class Asking(Place):
         self.run_it(str(self.setup))
         self.assertIn("~/Games", self.asked()[-1])
         r = self.record()
-        self.assertEqual(r["folder"], str(self.games))
+        # a folder of the program's own, never the picked one
+        self.assertEqual(r["folder"], str(self.own))
+        self.assertIn("~/Games/good-tool", self.asked()[-1])
         reg = (self.space / ".raye-place.reg").read_text()
         win = r["windows"].replace("\\", "\\\\")
         for name in ("ProgramFilesDir", "ProgramFilesDir (x86)", "ProgramW6432Dir"):
@@ -133,7 +137,7 @@ class Asking(Place):
         if drive != "Z":
             self.assertTrue(link.is_symlink())
         root = "/" if drive == "Z" else os.path.realpath(link)
-        self.assertEqual(os.path.realpath(root + rest.replace("\\", "/")), os.path.realpath(self.games))
+        self.assertEqual(os.path.realpath(root + rest.replace("\\", "/")), os.path.realpath(self.own))
 
     def test_a_program_that_is_no_installer_is_not_asked_about(self):
         self.run_it()
@@ -218,7 +222,8 @@ class Asking(Place):
         other.mkdir()
         self.answers("no", str(other), "yes")
         self.run_it(str(self.setup))
-        self.assertEqual(self.record()["folder"], str(other))
+        self.assertEqual(self.record()["folder"], str(other / "good-tool"))
+        self.assertFalse(self.own.exists())
 
     def test_asked_again_the_usual_folder_is_the_usual_one(self):
         self.lists_nothing()
@@ -231,6 +236,43 @@ class Asking(Place):
         self.assertFalse((self.space / ".raye-place.reg").exists())
         self.assertTrue(any(".raye-usual.reg" in c for c in self.commands()))
         self.assertFalse(any(".raye-place.reg" in c for c in self.commands()))
+
+    def test_a_second_double_click_waits_for_the_first(self):
+        self.lists_nothing()
+        self.answers("no", str(self.games), "yes")
+        self.run_it(str(self.setup))
+        record = (self.space / ".raye-place").read_text()
+        started = pathlib.Path("/proc/self/stat").read_text().rsplit(")", 1)[1].split()[19]
+        lock = self.spaces / ".installing-good-tool-setup"
+        self.assertFalse(lock.exists())
+        lock.write_text("%d %s\n" % (os.getpid(), started))
+        self.log.write_text("")
+        self.answers("yes")
+        questions = len(self.asked())
+        self.run_it(str(self.setup))
+        self.assertEqual(len(self.asked()), questions)
+        self.assertEqual(self.commands(), [])
+        self.assertIn("already being installed", self.notified())
+        self.assertEqual((self.space / ".raye-place").read_text(), record)
+        # one that is gone holds nothing
+        lock.write_text("%d 1\n" % os.getpid())
+        self.run_it(str(self.setup))
+        self.assertGreater(len(self.asked()), questions)
+
+    def test_the_tool_failing_is_not_a_cancel(self):
+        tool = self.tmp / "broken"
+        self.script(tool, "#!/bin/sh\necho junk\nexit 1\n")
+        self.run_it(str(self.setup), RAYE_WINDOWS_PLACE=str(tool))
+        self.assertIn(str(self.setup), self.commands())
+        self.assertFalse((self.space / ".raye-place").exists())
+
+    def test_a_folder_that_is_not_text_is_refused(self):
+        bad = os.fsencode(self.home) + b"/caf\xe9"
+        os.mkdir(bad)
+        with open(self.tmp / "calls.log.answers", "wb") as f:
+            f.write(b"no\n" + bad + b"\nyes\n")
+        self.run_it(str(self.setup))
+        self.assertEqual(sum("--sorry" in a for a in self.asked()), 1)
 
     def test_an_upgrade_cut_by_a_power_cut_is_done_again(self):
         self.answers("no", str(self.games), "yes")
@@ -247,14 +289,14 @@ class Running(Place):
     def setUp(self):
         super().setUp()
         self.answers("no", str(self.games), "yes")
-        self.installs(self.games, files=("tool.exe", "read me.txt"))
+        self.installs(self.own, files=("tool.exe", "read me.txt"))
         self.run_it(str(self.setup))
-        self.tool = self.games / "Good Tool" / "tool.exe"
+        self.tool = self.own / "Good Tool" / "tool.exe"
         self.win = self.record()["windows"] + "\\Good Tool\\tool.exe"
         self.log.write_text("")
 
     def test_the_program_folder_is_remembered(self):
-        self.assertEqual(self.record()["programs"], [str(self.games / "Good Tool")])
+        self.assertEqual(self.record()["programs"], [str(self.own / "Good Tool")])
 
     def test_it_starts_in_its_own_folder(self):
         self.run_it("--space", "good-tool-setup", "--run", self.win)
@@ -292,49 +334,83 @@ class Running(Place):
         self.run_it("--space", "good-tool-setup", "--run", "C:\\x\\y.exe")
         self.assertTrue(self.commands())
 
-    def other_space(self, **keys):
-        other = self.spaces / "a-first"
-        (other / "drive_c").mkdir(parents=True)
-        (other / ".raye-place").write_text(json.dumps(dict(self.record(), **keys)))
-        return other
+    def test_a_second_program_gets_a_folder_of_its_own(self):
+        other = self.tmp / "good-tool-install.exe"
+        other.write_bytes(b"MZ")
+        self.answers("no", str(self.games), "yes")
+        self.run_it(str(other))
+        record = json.loads((self.spaces / "good-tool-install/.raye-place").read_text())
+        self.assertEqual(record["folder"], str(self.games / "good-tool 2"))
 
-    def test_a_folder_belongs_to_one_program_only(self):
-        other = self.other_space(programs=[], before=[], inside=[])
-        self.assertEqual(self.tool_call("landed", other).returncode, 0)
-        self.assertEqual(json.loads((other / ".raye-place").read_text())["programs"], [])
-        self.assertEqual(self.tool_call("space-of", self.tool).stdout.splitlines()[0], "good-tool-setup")
-
-    def test_installed_again_where_a_save_was_left_it_is_known(self):
-        old = self.games / "Old"
-        old.mkdir()
-        (old / "save.dat").write_text("x")
-        record = dict(self.record(), programs=[], before=[str(self.games / "Good Tool"), str(old)], inside=[])
-        (self.space / ".raye-place").write_text(json.dumps(record))
-        path = (record["windows"] + "\\Good Tool\\tool.exe").replace("\\", "\\\\")
-        (self.space / "user.reg").write_text('"DisplayIcon"="%s"\n' % path)
+    def test_what_the_person_puts_in_the_picked_folder_is_never_taken(self):
+        for photos in (self.games / "My photos", self.home / "My photos"):
+            photos.mkdir()
+            (photos / "a.jpg").write_text("x")
+        (self.games / "My photos/viewer.exe").write_text("MZ")
         self.tool_call("landed", self.space)
-        self.assertEqual(self.record()["programs"], [str(self.games / "Good Tool")])
+        self.assertEqual(self.record()["programs"], [str(self.own / "Good Tool")])
+        self.assertEqual(self.tool_call("space-of", self.games / "My photos/viewer.exe").returncode, 1)
+        self.tool_call("gone", self.space)
+        self.assertNotIn("photos", self.notified())
 
-    def test_two_setups_at_once_take_only_what_their_registry_names(self):
-        self.other_space(programs=[], before=[str(self.games / "Good Tool")], inside=[])
-        for name in ("Mine", "Theirs"):
-            (self.games / name).mkdir()
-            (self.games / name / "a.exe").write_text("x")
-        record = dict(self.record(), before=[str(self.games / "Good Tool")], inside=[])
-        (self.space / ".raye-place").write_text(json.dumps(record))
-        mine = (record["windows"] + "\\Mine").replace("\\", "\\\\")
-        (self.space / "system.reg").write_text('"InstallLocation"="%s"\n' % mine)
+    def test_installed_again_it_finds_the_files_it_had_left(self):
+        self.uninstaller("rm '%s'\n" % self.tool)
+        self.run_it("--space", "good-tool-setup", "--uninstall", '"%s"' % self.win)
+        base.shutil.rmtree(self.space)
+        self.answers("no", str(self.games), "yes")
+        self.installs(self.own)
+        self.run_it(str(self.setup))
+        self.assertEqual(self.record()["folder"], str(self.own))
+        self.assertTrue((self.own / "Good Tool/read me.txt").exists())
+
+    def test_two_programs_of_one_maker_share_a_folder_in_silence(self):
+        acme = self.own / "Acme"
+        for name in ("Alpha", "Beta"):
+            (acme / name).mkdir(parents=True)
+            (acme / name / "a.exe").write_text("MZ")
         self.tool_call("landed", self.space)
-        self.assertEqual(self.record()["programs"], [str(self.games / "Good Tool"), str(self.games / "Mine")])
+        apps = self.home / ".local/share/applications"
+        apps.mkdir(parents=True, exist_ok=True)
+        (apps / "raye-win-good-tool-setup-beta.desktop").write_text(
+            "[Desktop Entry]\nPath=%s\nX-Raye-Windows-Space=good-tool-setup\nX-Raye-Windows-Target=Z:\\\\x\\\\a.exe\n"
+            % (acme / "Beta"))
+        counted = self.tool_call("count", self.space).stdout
+        (acme / "Alpha/a.exe").unlink()
+        self.tool_call("left", self.space, counted, "Alpha")
+        self.assertNotIn("Beta", self.notified())
+        # without Beta's entry nothing says it is still installed
+        (apps / "raye-win-good-tool-setup-beta.desktop").unlink()
+        self.tool_call("left", self.space, counted, "Alpha")
+        self.assertIn("a.exe", self.notified())
+
+    def test_with_nothing_left_the_folder_goes_and_the_picked_one_stays(self):
+        self.uninstaller("rm '%s'/*\n" % self.tool.parent)
+        self.run_it("--space", "good-tool-setup", "--uninstall", '"%s"' % self.win)
+        self.assertFalse(self.own.exists())
+        self.assertTrue(self.games.exists())
+
+    def test_a_deleted_folder_does_not_stop_what_is_on_c(self):
+        base.shutil.rmtree(self.own)
+        for args in (("--run", "C:\\x\\y.exe"), ("--uninstall", '"C:\\x\\u.exe" /S'), ("--uninstall", "MsiExec.exe /X{1}")):
+            self.log.write_text("")
+            self.run_it("--space", "good-tool-setup", *args)
+            self.assertTrue(self.commands(), args)
+
+    def test_a_damaged_record_does_not_stop_the_start(self):
+        for text in ('{"folder": "%s"}' % self.own, "{", "[]", '{"folder": 3}'):
+            (self.space / ".raye-place").write_text(text)
+            self.log.write_text("")
+            self.run_it("--space", "good-tool-setup", "--run", "C:\\x\\y.exe")
+            self.assertTrue(self.commands(), text)
 
     def test_what_is_installed_into_the_space_later_is_known_too(self):
-        self.installs(self.games, name="Add-on")
+        self.installs(self.own, name="Add-on")
         self.run_it("--space", "good-tool-setup", "--setup", str(self.setup))
-        self.assertIn(str(self.games / "Add-on"), self.record()["programs"])
+        self.assertIn(str(self.own / "Add-on"), self.record()["programs"])
 
     def test_a_removed_space_says_what_stays_in_the_folder(self):
         self.tool_call("gone", self.space)
-        self.assertIn("~/Games/Good Tool", self.notified())
+        self.assertIn("~/Games/good-tool: Good Tool/", self.notified())
         self.assertTrue(self.tool.exists())
 
     def test_a_disk_under_another_name_brings_its_entries_along(self):
@@ -359,9 +435,9 @@ class Running(Place):
     def test_the_windows_programs_folder_links_to_it(self):
         base.subprocess.run([sys.executable, "-I", str(PROGRAMS)], env=self.env, check=True)
         link = self.home / "Windows programs" / "Good Tool"
-        self.assertEqual(os.readlink(link), str(self.games / "Good Tool"))
+        self.assertEqual(os.readlink(link), str(self.own / "Good Tool"))
         # and it goes with the program
-        base.shutil.rmtree(self.games / "Good Tool")
+        base.shutil.rmtree(self.own / "Good Tool")
         base.subprocess.run([sys.executable, "-I", str(PROGRAMS)], env=self.env, check=True)
         self.assertFalse(os.path.lexists(link))
 
@@ -379,11 +455,11 @@ class Running(Place):
     def test_uninstall_says_what_it_left(self):
         self.uninstaller("rm '%s'\n" % self.tool)
         self.run_it("--space", "good-tool-setup", "--uninstall", '"%s"' % self.win, "--name", "Good Tool")
-        self.assertIn("~/Games/Good Tool", self.notified())
+        self.assertIn("~/Games/good-tool/Good Tool", self.notified())
         # the notification centre cuts a long title: the name there, the sentence below
         title, body = self.notified().splitlines()[-2:]
         self.assertEqual(title, "Good Tool")
-        self.assertIn("~/Games/Good Tool", body)
+        self.assertIn("~/Games/good-tool/Good Tool", body)
         self.assertTrue((self.tool.parent / "read me.txt").exists())
 
     def test_uninstall_tidies_an_empty_folder_and_keeps_the_picked_one(self):

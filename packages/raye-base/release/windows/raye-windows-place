@@ -19,7 +19,7 @@ its installer starts, and what that folder is called inside the space.
     raye-windows-place unused SPACE       exit 0: a folder was picked, nothing
                                           is installed, it can be asked again
     raye-windows-place expect SPACE       before one more setup in the space
-    raye-windows-place lock SPACE PID     one setup at a time (exit 10: busy)
+    raye-windows-place lock SPACE PID FILE  one setup at a time (exit 10: busy)
     raye-windows-place space-of FILE      the space and the Windows path of a
                                           program in a picked folder
 
@@ -487,18 +487,18 @@ def started(pid):
         return ""
 
 
-def lock(space, pid):
+def lock(space, pid, path):
     """a second double-click while the first setup still runs would ask
     again, and could take the folder away from under it"""
     root = os.path.dirname(space.rstrip("/"))
     os.makedirs(root, exist_ok=True)
-    path = os.path.join(root, ".installing-" + os.path.basename(space.rstrip("/")))
-    with open(path, "a+", encoding="ascii", errors="replace") as f:
+    held = os.path.join(root, ".installing-" + os.path.basename(space.rstrip("/")))
+    with open(held, "a+", encoding="ascii", errors="replace") as f:
         fcntl.flock(f, fcntl.LOCK_EX)
         f.seek(0)
         holder = f.read().split()
         if len(holder) == 2 and holder[0] != pid and started(holder[0]) == holder[1]:
-            name = os.path.basename(space.rstrip("/"))
+            name = program_name(path)
             notify(name, say("busy", name=name))
             return STOPPED
         f.truncate(0)
@@ -635,8 +635,11 @@ def connect(record):
 def usable(record):
     """the folder is there, on its own disk: a disk that is out can leave
     an empty folder where it was"""
-    if not os.path.isdir(record["folder"]):
-        return False
+    return os.path.isdir(record["folder"]) and connected(record)
+
+
+def connected(record):
+    """the disk the folder is on"""
     if record["mount"] == "/":
         return True
     if not os.path.ismount(record["mount"]):
@@ -662,17 +665,15 @@ def check(space, target="", uninstall=""):
     if (on_c or not record["programs"]) and not usable(record):
         return 0
     # a program whose folder was deleted can still be uninstalled
-    if uninstall and not os.path.isdir(record["folder"]) and (
-            record["mount"] == "/" or os.path.ismount(record["mount"])):
+    if uninstall and not os.path.isdir(record["folder"]) and connected(record):
         return 0
     while not usable(record):
         if record["drive"] != "z" and connect(record):
             store(space, record)
             refresh(space)
             break
-        gone = record["mount"] != "/" and not os.path.ismount(record["mount"])
-        name = os.path.basename((record["programs"] or [space])[0])
-        text = say("no_disk" if gone else "no_folder", name=name, folder=short(record["folder"]))
+        name = os.path.basename(record["folder"])
+        text = say("no_folder" if connected(record) else "no_disk", name=name, folder=short(record["folder"]))
         print("raye-windows-place: " + " ".join(text.split()), file=sys.stderr)
         code, _ = kdialog("--yes-label", say("again"), "--no-label", say("close"), "--warningyesno", text)
         if code != 0:
@@ -787,7 +788,7 @@ def still_used(folder, slug):
 
 COMMANDS = {"ask": (ask, 2, 2), "use": (use, 2, 2), "landed": (landed, 1, 1), "check": (check, 1, 3),
             "count": (count, 1, 1), "left": (lambda s, c, n="": left(s, c, n), 2, 3), "space-of": (space_of, 1, 1),
-            "unused": (unused, 1, 1), "expect": (expect, 1, 1), "lock": (lock, 2, 2), "gone": (gone, 1, 1)}
+            "unused": (unused, 1, 1), "expect": (expect, 1, 1), "lock": (lock, 3, 3), "gone": (gone, 1, 1)}
 
 
 def main(argv):

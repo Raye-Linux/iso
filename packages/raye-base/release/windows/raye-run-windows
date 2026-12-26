@@ -840,7 +840,7 @@ if [ -n "$file" ] && [ -z "$space$setup_args${RAYE_WINDOWS_SETTLE:-}" ] && [ "$s
    { [ ! -d "$WINEPREFIX/drive_c" ] || { "$place_tool" unused "$WINEPREFIX" && again=1; }; }; then
     # 10 is an answer (Cancel, or a setup of it runs already). The tool
     # failing is not: then it goes on with the usual folder
-    "$place_tool" lock "$WINEPREFIX" "$$"
+    "$place_tool" lock "$WINEPREFIX" "$$" "$file"
     [ $? -ne 10 ] || exit 0
     locked=$(dirname "$WINEPREFIX")/.installing-$slug
     place=$("$place_tool" ask "$(realpath "$file")" "$WINEPREFIX")

@@ -403,6 +403,14 @@ class Running(Place):
             self.run_it("--space", "good-tool-setup", "--run", "C:\\x\\y.exe")
             self.assertTrue(self.commands(), text)
 
+    def test_another_disk_at_the_same_place_is_not_the_programs(self):
+        # /proc is a mount of its own on every PC
+        self.script(self.system / "findmnt", '#!/bin/sh\ncase $* in *--mountpoint*) echo OTHER ;; esac\n')
+        record = dict(self.record(), mount="/proc", uuid="MINE", drive="p")
+        (self.space / ".raye-place").write_text(json.dumps(record))
+        self.run_it("--space", "good-tool-setup", "--run", self.win, rc=5)
+        self.assertIn("good-tool is on a disk that isn't connected", self.asked()[-1])
+
     def test_what_is_installed_into_the_space_later_is_known_too(self):
         self.installs(self.own, name="Add-on")
         self.run_it("--space", "good-tool-setup", "--setup", str(self.setup))

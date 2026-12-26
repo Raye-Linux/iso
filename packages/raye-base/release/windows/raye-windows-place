@@ -471,13 +471,27 @@ def connect(record):
     return False
 
 
+def usable(record):
+    """the folder is there, on its own disk: a disk that is out can leave
+    an empty folder where it was"""
+    return os.path.isdir(record["folder"]) and (record["mount"] == "/" or os.path.ismount(record["mount"]))
+
+
+def refresh(space):
+    """Start and the "Windows programs" folder follow a disk that came back
+    under another name"""
+    for command in (["raye-windows", "scan", os.path.basename(space.rstrip("/"))], ["raye-windows-programs"]):
+        output(command)
+
+
 def check(space):
     record = load(space)
     if not record:
         return 0
-    while not os.path.isdir(record["folder"]):
+    while not usable(record):
         if record["drive"] != "z" and connect(record):
             store(space, record)
+            refresh(space)
             break
         gone = record["mount"] != "/" and not os.path.ismount(record["mount"])
         name = os.path.basename((record["programs"] or [space])[0])

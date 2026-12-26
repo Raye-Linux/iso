@@ -220,6 +220,25 @@ class Running(Place):
         self.assertIn("~/Games", self.asked()[-1])
         self.assertFalse(self.games.exists())
 
+    def test_a_disk_under_another_name_brings_its_entries_along(self):
+        old, new = self.tmp / "Disk", self.tmp / "Disk_1"
+        record = self.record()
+        record.update(folder=str(old / "Games"), mount=str(old), drive="p", uuid="12AB-34CD",
+                      programs=[str(old / "Games/Good Tool")])
+        (self.space / ".raye-place").write_text(json.dumps(record))
+        new.mkdir()
+        self.games.rename(new / "Games")
+        self.script(self.system / "findmnt", '#!/bin/sh\ncase $* in *UUID=12AB-34CD*) echo "%s" ;; esac\n' % new)
+        for tool in ("raye-windows", "raye-windows-programs"):
+            self.script(self.system / tool, '#!/bin/sh\necho "%s $*" >> "$FAKE_LOG.tools"\n' % tool)
+        subprocess = base.subprocess
+        done = subprocess.run([sys.executable, "-I", str(PLACE), "check", str(self.space)],
+                              env=dict(self.env, FAKE_LOG=str(self.tmp / "calls.log")))
+        self.assertEqual(done.returncode, 0)
+        self.assertEqual(self.record()["folder"], str(new / "Games"))
+        self.assertEqual((self.tmp / "calls.log.tools").read_text().split("\n")[:2],
+                         ["raye-windows scan good-tool-setup", "raye-windows-programs "])
+
     def test_the_windows_programs_folder_links_to_it(self):
         base.subprocess.run([sys.executable, "-I", str(PROGRAMS)], env=self.env, check=True)
         link = self.home / "Windows programs" / "Good Tool"

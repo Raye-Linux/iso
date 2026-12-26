@@ -76,6 +76,7 @@ REDIST = "/var/lib/raye/windows/redist"
 WINE_DIRS = ("/opt/wine-stable/bin",)
 WINESERVER_GLOBS = ("/usr/lib/x86_64-linux-gnu/wine/wineserver", "/usr/lib/wine/wineserver")
 SERVER_ROOT = "/tmp"                        # wineserver keeps its socket here
+PLACE_TOOL = "/usr/libexec/raye-windows-place"
 WINE_DATA = "/usr/share/wine"               # where Wine looks for Mono and Gecko
 STAMP_FORMAT = "3"
 RAYE_WINE = "/opt/raye-wine"
@@ -931,6 +932,9 @@ def finish_interrupted_setups(base, run=subprocess.run, in_use=spaces_in_use):
         if os.path.normpath(space) in busy:
             continue
         try:
+            if os.path.isfile(os.path.join(space, ".raye-place")):
+                run([PLACE_TOOL, "landed", space], stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=120)
             run(["raye-windows", "scan", entry], stdin=subprocess.DEVNULL,
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=120)
         except (OSError, subprocess.SubprocessError) as e:

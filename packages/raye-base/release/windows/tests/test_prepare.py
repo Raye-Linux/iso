@@ -955,6 +955,17 @@ class InterruptedSetup(unittest.TestCase):
         self.assertEqual(left, [])
         self.assertEqual(again, [])
 
+    def test_a_picked_folder_learns_what_the_setup_put_there(self):
+        p = load(PREPARE, "raye_windows_prepare")
+        with tempfile.TemporaryDirectory() as tmp:
+            space = pathlib.Path(tmp) / "tool"
+            (space / "drive_c").mkdir(parents=True)
+            for name in (".raye-setup-pending", ".raye-place"):
+                (space / name).touch()
+            calls = []
+            p.finish_interrupted_setups(tmp, run=lambda argv, **kw: calls.append(argv), in_use=set)
+            self.assertEqual(calls[:2], [[p.PLACE_TOOL, "landed", str(space)], ["raye-windows", "scan", "tool"]])
+
     def test_unmarked_spaces_are_not_touched(self):
         calls, left, _ = self.scan([])
         self.assertEqual(calls, [])

@@ -347,8 +347,8 @@ if [ "${1:-}" = --space ]; then
         word=$1 words=$((words - 1))
         shift
         case $word in
-            */*) [ -e "$word" ] && word=Z:$(realpath "$word" | sed 's#/#\\#g') ;;
-            *) [ -f "$word" ] && word=Z:$(realpath "$word" | sed 's#/#\\#g') ;;
+            */*) [ -e "$word" ] && word=Z:$(realpath -- "$word" | sed 's#/#\\#g') ;;
+            *) [ -f "$word" ] && word=Z:$(realpath -- "$word" | sed 's#/#\\#g') ;;
         esac
         set -- "$@" "$word"
     done
@@ -826,7 +826,7 @@ if [ -n "$runtime" ] && [ -z "$space$setup_args${RAYE_WINDOWS_SETTLE:-}" ] && co
         say --msgbox "$(printf "$t" "${runtime%|*}")"
     elif say --yes-label "$(msg choose_program)" --no-label "$(msg close)" \
              --yesno "$(printf "$t" "${runtime%|*}")"; then
-        exec raye-windows-install-into "$file"
+        exec "${RAYE_WINDOWS_INSTALL_INTO:-/usr/libexec/raye-windows-install-into}" "$file"
     fi
     exit 0
 fi
@@ -834,9 +834,10 @@ export WINEPREFIX="${XDG_DATA_HOME:-$HOME/.local/share}/raye/windows/$slug"
 # which Linux folder a new program goes to. The Store shows its own page
 # (it sets RAYE_WINDOWS_SETTLE), a quiet setup asks nothing, and the DAW
 # keeps the usual folder: its plugins are looked for there
-place=""
+place="" again=""
 if [ -n "$file" ] && [ -z "$space$setup_args${RAYE_WINDOWS_SETTLE:-}" ] && [ "$slug" != "$plugins_host" ] &&
-   [ ! -d "$WINEPREFIX/drive_c" ] && [ -x "$place_tool" ]; then
+   [ -x "$place_tool" ] &&
+   { [ ! -d "$WINEPREFIX/drive_c" ] || { "$place_tool" unused "$WINEPREFIX" && again=1; }; }; then
     place=$("$place_tool" ask "$(realpath "$file")" "$WINEPREFIX") || exit 0
 fi
 # a program on a disk that is not connected: said before anything starts
@@ -1022,7 +1023,7 @@ folders() {
 }
 # a space made with an older Wine is upgraded here, out of sight
 updated=""
-if needs_update; then
+if needs_update || [ -f "$WINEPREFIX/.raye-usual-now" ]; then
     updated=1
     notice
     if [ -f "$WINEPREFIX/.raye-place.reg" ]; then
@@ -1039,6 +1040,13 @@ fi
 # update of the layer writes its own back
 if [ -n "$place" ]; then
     "$place_tool" use "$WINEPREFIX" "$place" || exit 1
+elif [ -n "$again" ]; then
+    # the first folder was given up for the usual one
+    folders usual 9>&-
+    rm -f "$WINEPREFIX/.raye-place" "$WINEPREFIX/.raye-place.reg" "$WINEPREFIX/.raye-usual.reg" \
+        "$WINEPREFIX/.raye-usual-now"
+elif [ -n "$file" ] && [ -f "$WINEPREFIX/.raye-place" ] && [ -x "$place_tool" ]; then
+    "$place_tool" expect "$WINEPREFIX"
 fi
 if [ -n "$place$updated" ] || [ -f "$WINEPREFIX/.raye-usual-now" ]; then
     folders place 9>&-
@@ -1407,7 +1415,7 @@ if [ -n "$fresh" ] && [ -z "$profile" ] && [ -z "$space" ] && [ -z "$asked" ] &&
         exec sh "$0" --space "$plugins_host" --setup "$file"
     fi
 fi
-[ -z "$place" ] || "$place_tool" landed "$WINEPREFIX"
+[ ! -f "$WINEPREFIX/.raye-place" ] || [ ! -x "$place_tool" ] || "$place_tool" landed "$WINEPREFIX"
 command -v raye-windows >/dev/null && raye-windows scan "$slug" >/dev/null 2>&1
 # "Install into" a space moves a program there: the space its file name
 # once gave it, holding only that program (no profile made it), is

@@ -194,6 +194,54 @@ class Asking(Place):
         self.assertEqual(len([c for c in self.commands() if ".raye-place.reg" in c]), 1)
         self.assertFalse((self.space / ".raye-usual-now").exists())
 
+    def test_a_folder_windows_cannot_name_is_refused(self):
+        bad = self.home / "Games."
+        bad.mkdir()
+        self.answers("no", str(bad), "yes")
+        self.run_it(str(self.setup))
+        self.assertEqual(sum("--sorry" in a for a in self.asked()), 1)
+
+    def test_a_name_with_markup_is_plain_in_the_question(self):
+        self.script(self.system / "raye-windows", '#!/bin/sh\n[ "$1" != info ] || echo \'{"name": "<h1>Tool</h1>"}\'\n')
+        self.answers("yes")
+        self.run_it(str(self.setup))
+        self.assertNotIn("<", self.asked()[0])
+
+    def lists_nothing(self):
+        self.script(self.system / "raye-windows", '#!/bin/sh\n[ "$1" != list ] || echo "[]"\n')
+
+    def test_after_a_cancelled_install_the_folder_is_asked_again(self):
+        self.lists_nothing()
+        self.answers("no", str(self.games), "yes")
+        self.run_it(str(self.setup))
+        other = self.home / "Other"
+        other.mkdir()
+        self.answers("no", str(other), "yes")
+        self.run_it(str(self.setup))
+        self.assertEqual(self.record()["folder"], str(other))
+
+    def test_asked_again_the_usual_folder_is_the_usual_one(self):
+        self.lists_nothing()
+        self.answers("no", str(self.games), "yes")
+        self.run_it(str(self.setup))
+        self.log.write_text("")
+        self.answers("yes")
+        self.run_it(str(self.setup))
+        self.assertFalse((self.space / ".raye-place").exists())
+        self.assertFalse((self.space / ".raye-place.reg").exists())
+        self.assertTrue(any(".raye-usual.reg" in c for c in self.commands()))
+        self.assertFalse(any(".raye-place.reg" in c for c in self.commands()))
+
+    def test_an_upgrade_cut_by_a_power_cut_is_done_again(self):
+        self.answers("no", str(self.games), "yes")
+        self.run_it(str(self.setup))
+        self.log.write_text("")
+        (self.space / ".raye-usual-now").touch()
+        inf = self.raye / "share/wine/wine.inf"
+        (self.space / ".update-timestamp").write_text("%d\n" % inf.stat().st_mtime)
+        self.run_it("--space", "good-tool-setup", "--run", "C:\\x\\y.exe")
+        self.assertTrue(any("--update" in c for c in self.commands()))
+
 
 class Running(Place):
     def setUp(self):
@@ -231,6 +279,52 @@ class Running(Place):
         self.assertEqual(self.commands(), [])
         self.assertIn("~/Games", self.asked()[-1])
         self.assertFalse(self.games.exists())
+
+    def tool_call(self, *args):
+        return base.subprocess.run([sys.executable, "-I", str(PLACE), *map(str, args)], text=True, capture_output=True,
+                                   env=dict(self.env, FAKE_LOG=str(self.tmp / "calls.log")))
+
+    def test_a_program_on_c_starts_without_the_unused_folder(self):
+        record = self.record()
+        record["programs"] = []
+        (self.space / ".raye-place").write_text(json.dumps(record))
+        self.games.rename(self.home / "Unplugged")
+        self.run_it("--space", "good-tool-setup", "--run", "C:\\x\\y.exe")
+        self.assertTrue(self.commands())
+
+    def other_space(self, **keys):
+        other = self.spaces / "a-first"
+        (other / "drive_c").mkdir(parents=True)
+        (other / ".raye-place").write_text(json.dumps(dict(self.record(), **keys)))
+        return other
+
+    def test_a_folder_belongs_to_one_program_only(self):
+        other = self.other_space(programs=[], before=[], inside=[])
+        self.assertEqual(self.tool_call("landed", other).returncode, 0)
+        self.assertEqual(json.loads((other / ".raye-place").read_text())["programs"], [])
+        self.assertEqual(self.tool_call("space-of", self.tool).stdout.splitlines()[0], "good-tool-setup")
+
+    def test_two_setups_at_once_take_only_what_their_registry_names(self):
+        self.other_space(programs=[], before=[str(self.games / "Good Tool")], inside=[])
+        for name in ("Mine", "Theirs"):
+            (self.games / name).mkdir()
+            (self.games / name / "a.exe").write_text("x")
+        record = dict(self.record(), before=[str(self.games / "Good Tool")], inside=[])
+        (self.space / ".raye-place").write_text(json.dumps(record))
+        mine = (record["windows"] + "\\Mine").replace("\\", "\\\\")
+        (self.space / "system.reg").write_text('"InstallLocation"="%s"\n' % mine)
+        self.tool_call("landed", self.space)
+        self.assertEqual(self.record()["programs"], [str(self.games / "Good Tool"), str(self.games / "Mine")])
+
+    def test_what_is_installed_into_the_space_later_is_known_too(self):
+        self.installs(self.games, name="Add-on")
+        self.run_it("--space", "good-tool-setup", "--setup", str(self.setup))
+        self.assertIn(str(self.games / "Add-on"), self.record()["programs"])
+
+    def test_a_removed_space_says_what_stays_in_the_folder(self):
+        self.tool_call("gone", self.space)
+        self.assertIn("~/Games/Good Tool", self.notified())
+        self.assertTrue(self.tool.exists())
 
     def test_a_disk_under_another_name_brings_its_entries_along(self):
         old, new = self.tmp / "Disk", self.tmp / "Disk_1"
@@ -330,7 +424,8 @@ class Runtimes(Place):
         super().setUp()
         self.file = self.tmp / "runtime.exe"
         self.file.write_bytes(b"MZ")
-        into = self.system / "raye-windows-install-into"
+        into = self.tmp / "install-into"
+        self.env["RAYE_WINDOWS_INSTALL_INTO"] = str(into)
         self.script(into, '#!/bin/sh\necho "into $*" >> "$FAKE_LOG"\n')
 
     def told(self, answer):
@@ -426,6 +521,20 @@ class Commands(Place):
         r = base.subprocess.run([str(command), str(doc), "--fast mode"], env=self.env,
                                 capture_output=True, text=True, check=True)
         self.assertEqual(r.stdout, "[--space][good-tool-setup][--run][C:\\Good\\tool.exe][--][%s][--fast mode]" % doc)
+
+    def test_a_dollar_in_the_folder_reaches_the_program(self):
+        name = "raye-win-good-tool-setup-money.desktop"
+        (self.apps / name).write_text(self.ENTRY.replace("Name=Good Tool", "Name=Money").replace(
+            r"C:\\\\Good\\\\tool.exe", r"C:\\\\A\\$B\\\\tool.exe"))
+        self.sync()
+        self.assertIn("C:\\A$B\\tool.exe'", (self.bin / "money").read_text())
+
+    def test_what_is_not_ours_among_the_commands_stays(self):
+        (self.bin / "mine").mkdir(parents=True)
+        (self.bin / "link").symlink_to("/nowhere")
+        self.sync()
+        self.assertTrue((self.bin / "good-tool").exists())
+        self.assertTrue((self.bin / "link").is_symlink())
 
     def test_the_commands_come_last_on_the_path_once(self):
         snippet = HERE.parent / "raye-windows-commands.sh"

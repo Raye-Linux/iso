@@ -14,6 +14,11 @@ its installer starts, and what that folder is called inside the space.
     raye-windows-place left SPACE COUNT [NAME]
                                           after an uninstall: tidies what is
                                           empty, says what was kept
+    raye-windows-place gone SPACE         before the space is removed: says what
+                                          stays in the picked folder
+    raye-windows-place unused SPACE       exit 0: a folder was picked, nothing
+                                          is installed, it can be asked again
+    raye-windows-place expect SPACE       before one more setup in the space
     raye-windows-place space-of FILE      the space and the Windows path of a
                                           program in a picked folder
 
@@ -314,7 +319,8 @@ def program_name(path):
         name = json.loads(out).get("name")
     except (ValueError, AttributeError):
         name = None
-    return " ".join((name or os.path.splitext(os.path.basename(path))[0]).split())
+    # the question may read markup: the name comes from the file
+    return " ".join(re.sub(r"[<>&]", " ", name or os.path.splitext(os.path.basename(path))[0]).split())
 
 
 def is_installer(path):
@@ -335,7 +341,8 @@ def is_installer(path):
 def refused(folder):
     """why a folder cannot hold programs: a key of WORDS, or None"""
     real = os.path.realpath(folder)
-    if FORBIDDEN.search(real):
+    # nor a name ending in a dot or a space, which Windows drops
+    if FORBIDDEN.search(real) or re.search(r"[. ](/|$)", real):
         return "bad_name"
     if real == "/" or any(under(real, s) for s in SYSTEM) and not under(real, "/run/media"):
         return "bad_place"
@@ -408,6 +415,24 @@ def inside(space):
     return found
 
 
+def unused(space):
+    """a folder was picked and then nothing was installed (cancelled, or
+    failed): the question may come again"""
+    record = load(space)
+    if not record or record["programs"]:
+        return 1
+    return 0 if output(["raye-windows", "list", os.path.basename(space.rstrip("/")), "--json"]) == "[]" else 1
+
+
+def expect(space):
+    """before one more setup in a space whose folder was picked"""
+    record = load(space)
+    if record and "before" not in record and usable(record):
+        record.update(before=subfolders(record["folder"]), inside=inside(space))
+        store(space, record)
+    return 0
+
+
 def use(space, folder):
     why = refused(folder)
     if why:
@@ -416,6 +441,11 @@ def use(space, folder):
     folder = os.path.realpath(folder)
     mount = mount_of(folder)
     drive = "z"
+    old = load(space)
+    if old and old["drive"] in LETTERS:
+        link = os.path.join(space, "dosdevices", old["drive"] + ":")
+        if os.path.islink(link):
+            os.unlink(link)
     if not same_storage(folder, "/"):
         taken = os.path.join(space, "dosdevices")
         free = [d for d in LETTERS if not os.path.lexists(os.path.join(taken, d + ":"))]
@@ -430,11 +460,34 @@ def use(space, folder):
     return 0
 
 
+def in_registry(space, path):
+    """Wine's registry files name the folder (as Windows does, any case)"""
+    wanted = path.replace("\\", "\\\\").lower()
+    for name in ("system.reg", "user.reg"):
+        try:
+            with open(os.path.join(space, name), encoding="utf-8", errors="replace") as f:
+                if any(re.search(re.escape(wanted) + r'(\\|"|$)', line.lower()) for line in f):
+                    return True
+        except OSError:
+            pass
+    return False
+
+
 def landed(space):
     record = load(space)
     if not record or "before" not in record:
         return 0
-    new = [p for p in subfolders(record["folder"]) if p not in record["before"] and count_files(p)]
+    # a folder belongs to one space; while another setup writes to the same
+    # place, only what this space's registry names is surely its own
+    taken, busy = set(), False
+    for other in subfolders(spaces_root()):
+        theirs = load(other) if os.path.realpath(other) != os.path.realpath(space) else None
+        if theirs:
+            taken.update(theirs.get("programs", []))
+            busy = busy or "before" in theirs and theirs["folder"] == record["folder"]
+    new = [p for p in subfolders(record["folder"])
+           if p not in record["before"] and p not in taken and count_files(p)
+           and (not busy or in_registry(space, windows_path(record, p)))]
     record["programs"] = sorted(set(record["programs"]) | set(new))
     own = [p for p in inside(space) if p not in record["inside"] and count_files(p)]
     del record["before"], record["inside"]
@@ -488,6 +541,9 @@ def check(space):
     record = load(space)
     if not record:
         return 0
+    # nothing of it is there: the program is on the space's own C:
+    if not record["programs"] and "before" not in record and not usable(record):
+        return 0
     while not usable(record):
         if record["drive"] != "z" and connect(record):
             store(space, record)
@@ -518,6 +574,23 @@ def space_of(path):
 
 
 # --- an uninstall
+
+def gone(space):
+    """the space is about to be removed: what its programs keep outside stays"""
+    record = load(space)
+    for folder in record["programs"] if record else []:
+        tell_left(folder, os.path.basename(folder), files_in(folder))
+    return 0
+
+
+def tell_left(folder, title, files):
+    if not files:
+        return
+    shown = ", ".join(files[:LEFT_SHOWN])
+    if len(files) > LEFT_SHOWN:
+        shown += " " + say("more") % (len(files) - LEFT_SHOWN)
+    notify(title, say("kept", name=title, folder=short(folder), files=shown))
+
 
 def files_in(folder):
     found = []
@@ -564,18 +637,15 @@ def left(space, counted, name):
             continue
         keep.append(folder)
         if len(now) < before.get(folder, 0):
-            shown = ", ".join(now[:LEFT_SHOWN])
-            if len(now) > LEFT_SHOWN:
-                shown += " " + say("more") % (len(now) - LEFT_SHOWN)
-            title = name or os.path.basename(folder)
-            notify(title, say("kept", name=title, folder=short(folder), files=shown))
+            tell_left(folder, name or os.path.basename(folder), now)
     record["programs"] = keep
     store(space, record)
     return 0
 
 
 COMMANDS = {"ask": (ask, 2, 2), "use": (use, 2, 2), "landed": (landed, 1, 1), "check": (check, 1, 1),
-            "count": (count, 1, 1), "left": (lambda s, c, n="": left(s, c, n), 2, 3), "space-of": (space_of, 1, 1)}
+            "count": (count, 1, 1), "left": (lambda s, c, n="": left(s, c, n), 2, 3), "space-of": (space_of, 1, 1),
+            "unused": (unused, 1, 1), "expect": (expect, 1, 1), "gone": (gone, 1, 1)}
 
 
 def main(argv):

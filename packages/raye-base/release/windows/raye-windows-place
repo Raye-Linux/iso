@@ -381,6 +381,11 @@ def mark_of(folder):
         return ""
 
 
+def owns(space, record):
+    """the folder is still this space's: another one can have taken it"""
+    return record is not None and mark_of(record["folder"]) == os.path.basename(space.rstrip("/"))
+
+
 def own_folder(picked, name, slug):
     """the program's own folder in the picked one, so that nothing else in
     there is ever taken for the program's: a new one, an empty one, or the
@@ -581,7 +586,7 @@ def use(space, folder):
 def landed(space):
     """after a setup: everything in the folder is this space's own"""
     record = load(space)
-    if not record or not os.path.isdir(record["folder"]):
+    if not owns(space, record):
         return 0
     record["programs"] = programs_in(record["folder"])
     known = record.pop("inside", None)
@@ -688,7 +693,7 @@ def space_of(path):
         if os.path.basename(space).startswith("."):
             continue
         record = load(space)
-        if record and real.startswith(record["folder"].rstrip("/") + "/"):
+        if record and real.startswith(record["folder"].rstrip("/") + "/") and owns(space, record):
             print(os.path.basename(space))
             print(windows_path(record, real))
             return 0
@@ -700,7 +705,7 @@ def space_of(path):
 def gone(space):
     """the space is about to be removed: what its programs keep outside stays"""
     record = load(space)
-    if record:
+    if owns(space, record):
         tell_left(record["folder"], os.path.basename(record["folder"]), files_in(record["folder"]))
         tidy(record)
     return 0
@@ -749,7 +754,7 @@ def left(space, counted, name):
         before = json.loads(counted)
     except ValueError:
         before = {}
-    if not record or not isinstance(before, dict):
+    if not owns(space, record) or not isinstance(before, dict):
         return 0
     slug = os.path.basename(space.rstrip("/"))
     for folder in record["programs"]:

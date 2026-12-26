@@ -412,6 +412,20 @@ class Running(Place):
         self.run_it("--space", "good-tool-setup", "--run", self.win, rc=5)
         self.assertIn("good-tool is on a disk that isn't connected", self.asked()[-1])
 
+    def test_a_record_counts_only_with_its_mark(self):
+        # "Tool 1.0" was cancelled, "Tool 1.1" got the same folder
+        (self.own / ".raye-program").write_text("other-space\n")
+        before = self.record()
+        counted = self.tool_call("count", self.space).stdout
+        self.assertEqual(self.tool_call("space-of", self.tool).returncode, 1)
+        self.tool.unlink()
+        self.tool_call("landed", self.space)
+        self.tool_call("left", self.space, counted, "Good Tool")
+        self.tool_call("gone", self.space)
+        self.assertNotIn("left files", self.notified())
+        self.assertEqual(self.record()["programs"], before["programs"])
+        self.assertEqual((self.own / ".raye-program").read_text(), "other-space\n")
+
     def test_what_is_installed_into_the_space_later_is_known_too(self):
         self.installs(self.own, name="Add-on")
         self.run_it("--space", "good-tool-setup", "--setup", str(self.setup))

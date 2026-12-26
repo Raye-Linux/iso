@@ -172,7 +172,7 @@ Description: Raye Linux games and Windows apps
 
 Package: raye-windows-apps
 Architecture: all
-Depends: raye-wine, raye-wine-compat | wine, raye-windows-ui, winetricks, cabextract, unzip, zstd, kdialog, util-linux, xvfb, xauth,
+Depends: raye-wine, raye-wine-compat | wine, raye-windows-ui (>= 2.1.0~dev11), winetricks, cabextract, unzip, zstd, kdialog, util-linux, xvfb, xauth,
          libnotify-bin, x11-utils, python3-gi,
          fonts-liberation, fonts-crosextra-carlito,
          fonts-crosextra-caladea,

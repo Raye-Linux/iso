@@ -534,7 +534,7 @@ def unused(space):
     """a folder was picked and then nothing was installed (cancelled, or
     failed): the question may come again"""
     record = load(space)
-    if not record or record["programs"]:
+    if not record or record["programs"] or owns(space, record) and files_in(record["folder"]):
         return 1
     try:
         listed = json.loads(output(["raye-windows", "list", os.path.basename(space.rstrip("/")), "--json"]))
@@ -565,6 +565,8 @@ def use(space, folder):
     mount = mount_of(folder)
     drive = "z"
     old = load(space)
+    if owns(space, old) and old["folder"] != folder:
+        tidy(old)
     if old and old["drive"] in LETTERS:
         link = os.path.join(space, "dosdevices", old["drive"] + ":")
         if os.path.islink(link):
@@ -591,7 +593,7 @@ def landed(space):
     record["programs"] = programs_in(record["folder"])
     known = record.pop("inside", None)
     store(space, record)
-    tidy(record)
+    # an empty folder stays: the installer can go on in another process
     own = [p for p in inside(space) if p not in known and count_files(p)] if isinstance(known, list) else []
     if own and not record["programs"]:
         name = os.path.basename(own[0])
@@ -600,7 +602,14 @@ def landed(space):
 
 
 def programs_in(folder):
-    return [p for p in subfolders(folder) if os.path.basename(p).lower() not in SHARED and count_files(p)]
+    found = [p for p in subfolders(folder) if os.path.basename(p).lower() not in SHARED and count_files(p)]
+    if found:
+        return found
+    try:
+        with os.scandir(folder) as entries:
+            return [folder] if any(e.is_file(follow_symlinks=False) and e.name != MARK for e in entries) else []
+    except OSError:
+        return []
 
 
 def tidy(record):
@@ -672,6 +681,12 @@ def check(space, target="", uninstall=""):
     # a program whose folder was deleted can still be uninstalled
     if uninstall and not os.path.isdir(record["folder"]) and connected(record):
         return 0
+    # an installer that went on after its first process: seen now
+    if not record["programs"] and owns(space, record):
+        record["programs"] = programs_in(record["folder"])
+        if record["programs"]:
+            store(space, record)
+            refresh(space)
     while not usable(record):
         if record["drive"] != "z" and connect(record):
             store(space, record)

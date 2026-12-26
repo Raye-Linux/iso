@@ -426,6 +426,43 @@ class Running(Place):
         self.assertEqual(self.record()["programs"], before["programs"])
         self.assertEqual((self.own / ".raye-program").read_text(), "other-space\n")
 
+    def test_an_installer_still_open_keeps_its_folder(self):
+        base.shutil.rmtree(self.own / "Good Tool")
+        self.tool_call("landed", self.space)
+        self.assertTrue((self.own / ".raye-program").exists())
+        # its second process puts the program there: known from its first start
+        (self.own / "Good Tool").mkdir()
+        self.tool.write_text("MZ")
+        self.script(self.system / "raye-windows", '#!/bin/sh\n[ "$1" != list ] || printf "[\\n]\\n"\n')
+        self.assertEqual(self.tool_call("unused", self.space).returncode, 1)
+        self.run_it("--space", "good-tool-setup", "--run", self.win)
+        self.assertEqual(self.record()["programs"], [str(self.own / "Good Tool")])
+        self.games.rename(self.home / "Unplugged")
+        self.run_it("--space", "good-tool-setup", "--run", self.win, rc=5)
+
+    def test_a_program_right_in_its_folder_is_known(self):
+        base.shutil.rmtree(self.own / "Good Tool")
+        (self.own / "tool.exe").write_text("MZ")
+        self.tool_call("landed", self.space)
+        self.assertEqual(self.record()["programs"], [str(self.own)])
+
+    def test_the_first_folder_goes_when_another_is_picked(self):
+        base.shutil.rmtree(self.own / "Good Tool")
+        self.tool_call("landed", self.space)
+        self.assertTrue(self.own.exists())
+        self.script(self.system / "raye-windows", '#!/bin/sh\n[ "$1" != list ] || printf "[\\n]\\n"\n')
+        other = self.home / "Other"
+        other.mkdir()
+        self.script(self.raye / "bin" / "wine", base.FAKE_WINE)
+        self.answers("no", str(other), "yes")
+        self.run_it(str(self.setup))
+        self.assertFalse(self.own.exists())
+        self.assertTrue((other / "good-tool").exists())
+        self.answers("yes")
+        self.run_it(str(self.setup))
+        self.assertFalse((other / "good-tool").exists())
+        self.assertTrue(other.exists())
+
     def test_what_is_installed_into_the_space_later_is_known_too(self):
         self.installs(self.own, name="Add-on")
         self.run_it("--space", "good-tool-setup", "--setup", str(self.setup))

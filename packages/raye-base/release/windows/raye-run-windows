@@ -1055,6 +1055,7 @@ if [ -n "$place" ]; then
 elif [ -n "$again" ]; then
     # the first folder was given up for the usual one
     folders usual 9>&-
+    "$place_tool" gone "$WINEPREFIX"
     rm -f "$WINEPREFIX/.raye-place" "$WINEPREFIX/.raye-place.reg" "$WINEPREFIX/.raye-usual.reg" \
         "$WINEPREFIX/.raye-usual-now"
 elif [ -n "$file" ] && [ -f "$WINEPREFIX/.raye-place" ] && [ -x "$place_tool" ]; then

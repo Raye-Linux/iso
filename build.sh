@@ -77,7 +77,7 @@ GPG_KEY=${GPG_KEY:-E00515536D1382C4ABB31485A5B09A59F05E0DA0}  # signing subkey o
 # with signing. The image could not be built at all.
 #
 # It is therefore NOT exported: the two steps that sign set it per command.
-GPG_HOME=${GNUPGHOME:-$(sed -n 's/^GNUPGHOME=//p' "$here/tools/release.local.conf" "$here/tools/release.conf" 2>/dev/null | head -n 1)}
+GPG_HOME=${GNUPGHOME:-$(sed -n 's/^GNUPGHOME=//p' "$here/tools/release.local.conf" "$here/tools/release.conf" 2>/dev/null | head -n 1 || true)}
 unset GNUPGHOME
 
 root=$WORK/chroot

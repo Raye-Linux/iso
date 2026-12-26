@@ -61,6 +61,18 @@ class InstallInto(unittest.TestCase):
         self.assertIn("some-tool (some-tool)", asked)
         self.assertNotIn(".template (.template)", asked)
 
+    def test_a_program_is_called_as_in_start(self):
+        self.space("person-setup")
+        apps = self.tmp / "data" / "applications"
+        apps.mkdir()
+        (apps / "raye-win-person-setup-tool.desktop").write_text(
+            "[Desktop Entry]\nName=My 100% Tool\nX-Raye-Windows-Space=person-setup\n")
+        (apps / "raye-win-person-setup-2-tool.desktop").write_text(
+            "[Desktop Entry]\nName=Other\nX-Raye-Windows-Space=person-setup-2\n")
+        self.pick("My 100% Tool (person-setup)")
+        self.assertIn("My 100% Tool (person-setup)", (self.tmp / "asked").read_text().splitlines())
+        self.assertEqual((self.tmp / "ran").read_text().splitlines()[1], "person-setup")
+
     def test_closing_the_question_runs_nothing(self):
         self.space("fl-studio", "FL Studio")
         self.assertEqual(self.pick("", rc=1).returncode, 0)

@@ -54,13 +54,20 @@ msg() {
 ui=$(ui_language)
 
 # kdialog --combobox shows the labels and answers with one of them: each
-# space is named after its program (the profile's name=), the slug after it
+# space is named after its program (the profile's name=, or Start's), the
+# slug after it
 set --
 for d in "$spaces"/*/; do
     slug=$(basename "$d")
     case $slug in .*|*[!a-z0-9-]*) continue ;; esac
     [ -d "$d/drive_c" ] || continue
     label=$(sed -n 's/^name="\(.*\)"$/\1/p' "$profiles/$slug.profile" 2>/dev/null)
+    # no profile: the name its first program has in Start
+    [ -n "$label" ] || for entry in "${spaces%/raye/windows}/applications/raye-win-$slug"-*.desktop; do
+        grep -qxF "X-Raye-Windows-Space=$slug" "$entry" 2>/dev/null || continue
+        label=$(sed -n 's/^Name=//p' "$entry" | head -n 1)
+        break
+    done
     set -- "$@" "${label:-$slug} ($slug)"
 done
 if [ $# -eq 0 ]; then

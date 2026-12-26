@@ -447,6 +447,10 @@ def ask(path, space):
                           "--cancel-label", say("cancel"), "--yesnocancel", text)
         if code == 0:
             if folder and not make_folder(folder, slug):
+                if mark_of(folder) or os.path.lexists(os.path.join(folder, MARK)):
+                    # another setup took it while the question was open
+                    folder = own_folder(picked, name, slug)
+                    continue
                 kdialog("--sorry", say("bad_place", folder=short(folder)))
                 picked = folder = ""
                 continue
@@ -472,10 +476,14 @@ def show(path):
 
 
 def make_folder(folder, slug):
+    """the folder with this space's mark; False when it cannot be, or when
+    it is another space's"""
     try:
         os.makedirs(folder, exist_ok=True)
-        with open(os.path.join(folder, MARK), "w", encoding="utf-8") as f:
+        with open(os.path.join(folder, MARK), "x", encoding="utf-8") as f:
             f.write(slug + "\n")
+    except FileExistsError:
+        return mark_of(folder) == slug
     except OSError:
         return False
     return True

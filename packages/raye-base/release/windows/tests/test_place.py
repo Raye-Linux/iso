@@ -463,6 +463,24 @@ class Running(Place):
         self.assertFalse((other / "good-tool").exists())
         self.assertTrue(other.exists())
 
+    def test_two_questions_at_once_do_not_end_in_one_folder(self):
+        # while this question is open, another setup of that name takes the folder
+        other = self.tmp / "good-tool-install.exe"
+        other.write_bytes(b"MZ")
+        base.shutil.rmtree(self.own)
+        dialog = (self.system / "kdialog").read_text().replace('sys.exit({"yes"', '''d = %r
+if "good-tool" in sys.argv[-1] and "~/Games" in sys.argv[-1] and not os.path.exists(d):
+    os.mkdir(d)
+    open(d + "/.raye-program", "w").write("other-space")
+sys.exit({"yes"''' % str(self.own))
+        (self.system / "kdialog").write_text(dialog)
+        self.answers("no", str(self.games), "yes", "yes")
+        self.run_it(str(other))
+        self.assertIn("~/Games/good-tool 2", self.asked()[-1])
+        record = json.loads((self.spaces / "good-tool-install/.raye-place").read_text())
+        self.assertEqual(record["folder"], str(self.games / "good-tool 2"))
+        self.assertEqual((self.own / ".raye-program").read_text(), "other-space")
+
     def test_what_is_installed_into_the_space_later_is_known_too(self):
         self.installs(self.own, name="Add-on")
         self.run_it("--space", "good-tool-setup", "--setup", str(self.setup))

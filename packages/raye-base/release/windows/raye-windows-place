@@ -421,7 +421,11 @@ def unused(space):
     record = load(space)
     if not record or record["programs"]:
         return 1
-    return 0 if output(["raye-windows", "list", os.path.basename(space.rstrip("/")), "--json"]) == "[]" else 1
+    try:
+        listed = json.loads(output(["raye-windows", "list", os.path.basename(space.rstrip("/")), "--json"]))
+    except ValueError:
+        return 1
+    return 0 if listed == [] else 1
 
 
 def expect(space):
@@ -460,17 +464,20 @@ def use(space, folder):
     return 0
 
 
-def in_registry(space, path):
-    """Wine's registry files name the folder (as Windows does, any case)"""
-    wanted = path.replace("\\", "\\\\").lower()
+def registry_text(space):
+    """Wine's registry files, in lower case: Windows takes any case"""
+    text = ""
     for name in ("system.reg", "user.reg"):
         try:
             with open(os.path.join(space, name), encoding="utf-8", errors="replace") as f:
-                if any(re.search(re.escape(wanted) + r'(\\|"|$)', line.lower()) for line in f):
-                    return True
+                text += f.read().lower()
         except OSError:
             pass
-    return False
+    return text
+
+
+def names(text, path):
+    return re.search(re.escape(path.replace("\\", "\\\\").lower()) + r'(\\|"|$)', text, re.M) is not None
 
 
 def landed(space):
@@ -485,9 +492,11 @@ def landed(space):
         if theirs:
             taken.update(theirs.get("programs", []))
             busy = busy or "before" in theirs and theirs["folder"] == record["folder"]
-    new = [p for p in subfolders(record["folder"])
-           if p not in record["before"] and p not in taken and count_files(p)
-           and (not busy or in_registry(space, windows_path(record, p)))]
+    # a folder that was there already is its own only when it is named: a
+    # program installed again where its old files had stayed
+    text = registry_text(space)
+    new = [p for p in subfolders(record["folder"]) if p not in taken and count_files(p)
+           and (p not in record["before"] and not busy or names(text, windows_path(record, p)))]
     record["programs"] = sorted(set(record["programs"]) | set(new))
     own = [p for p in inside(space) if p not in record["inside"] and count_files(p)]
     del record["before"], record["inside"]

@@ -208,7 +208,7 @@ class Asking(Place):
         self.assertNotIn("<", self.asked()[0])
 
     def lists_nothing(self):
-        self.script(self.system / "raye-windows", '#!/bin/sh\n[ "$1" != list ] || echo "[]"\n')
+        self.script(self.system / "raye-windows", '#!/bin/sh\n[ "$1" != list ] || printf "[\\n]\\n"\n')
 
     def test_after_a_cancelled_install_the_folder_is_asked_again(self):
         self.lists_nothing()
@@ -303,6 +303,17 @@ class Running(Place):
         self.assertEqual(self.tool_call("landed", other).returncode, 0)
         self.assertEqual(json.loads((other / ".raye-place").read_text())["programs"], [])
         self.assertEqual(self.tool_call("space-of", self.tool).stdout.splitlines()[0], "good-tool-setup")
+
+    def test_installed_again_where_a_save_was_left_it_is_known(self):
+        old = self.games / "Old"
+        old.mkdir()
+        (old / "save.dat").write_text("x")
+        record = dict(self.record(), programs=[], before=[str(self.games / "Good Tool"), str(old)], inside=[])
+        (self.space / ".raye-place").write_text(json.dumps(record))
+        path = (record["windows"] + "\\Good Tool\\tool.exe").replace("\\", "\\\\")
+        (self.space / "user.reg").write_text('"DisplayIcon"="%s"\n' % path)
+        self.tool_call("landed", self.space)
+        self.assertEqual(self.record()["programs"], [str(self.games / "Good Tool")])
 
     def test_two_setups_at_once_take_only_what_their_registry_names(self):
         self.other_space(programs=[], before=[str(self.games / "Good Tool")], inside=[])

@@ -1,3 +1,10 @@
+raye-base (1.1.0~dev16) resolute; urgency=medium
+
+  * At most two kernels stay after an update: the one in use and one known
+    to start in its place.
+
+ -- techoraye <techoraye@users.noreply.github.com>  Sat, 26 Dec 2026 05:41:54 +0000
+
 raye-base (1.1.0~dev15) resolute; urgency=medium
 
   * A network drive that no longer answers is detached without touching

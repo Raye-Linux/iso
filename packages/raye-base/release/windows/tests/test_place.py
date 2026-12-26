@@ -481,6 +481,12 @@ sys.exit({"yes"''' % str(self.own))
         self.assertEqual(record["folder"], str(self.games / "good-tool 2"))
         self.assertEqual((self.own / ".raye-program").read_text(), "other-space")
 
+    def test_an_uninstaller_that_takes_the_whole_folder_leaves_no_program(self):
+        counted = self.tool_call("count", self.space).stdout
+        base.shutil.rmtree(self.own)
+        self.tool_call("left", self.space, counted, "Good Tool")
+        self.assertEqual(self.record()["programs"], [])
+
     def test_what_is_installed_into_the_space_later_is_known_too(self):
         self.installs(self.own, name="Add-on")
         self.run_it("--space", "good-tool-setup", "--setup", str(self.setup))

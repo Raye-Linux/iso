@@ -777,6 +777,11 @@ def left(space, counted, name):
         before = json.loads(counted)
     except ValueError:
         before = {}
+    if record and not os.path.isdir(record["folder"]) and connected(record):
+        # the uninstaller took the whole folder, mark and all
+        record["programs"] = []
+        store(space, record)
+        return 0
     if not owns(space, record) or not isinstance(before, dict):
         return 0
     slug = os.path.basename(space.rstrip("/"))

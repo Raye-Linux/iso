@@ -83,7 +83,7 @@ WORDS = {
         "no_disk": "%(name)s is on a disk that isn't connected:\n%(folder)s\n\nConnect the disk, then try again.",
         "no_folder": "The folder of %(name)s isn't there any more:\n%(folder)s\n\nIf you moved it, put it back, then try again.",
         "again": "Try again", "close": "Close",
-        "kept": "%(name)s is uninstalled. It left files in %(folder)s: %(files)s. You can delete them if you don't need them.",
+        "kept": "%(name)s is uninstalled. It left files in %(folder)s: %(files)s.",
         "more": "and %d more"},
     "fr": {
         "busy": "%(name)s est déjà en cours d'installation. Terminez d'abord dans cette fenêtre.",
@@ -97,7 +97,7 @@ WORDS = {
         "no_disk": "%(name)s est sur un disque qui n'est pas branché :\n%(folder)s\n\nBranchez le disque, puis réessayez.",
         "no_folder": "Le dossier de %(name)s n'est plus là :\n%(folder)s\n\nSi vous l'avez déplacé, remettez-le, puis réessayez.",
         "again": "Réessayer", "close": "Fermer",
-        "kept": "%(name)s est désinstallé. Il a laissé des fichiers dans %(folder)s : %(files)s. Vous pouvez les supprimer s'ils ne servent plus.",
+        "kept": "%(name)s est désinstallé. Il a laissé des fichiers dans %(folder)s : %(files)s.",
         "more": "et %d de plus"},
     "es": {
         "busy": "%(name)s ya se está instalando. Termina primero en esa ventana.",
@@ -111,7 +111,7 @@ WORDS = {
         "no_disk": "%(name)s está en un disco que no está conectado:\n%(folder)s\n\nConecta el disco e inténtalo de nuevo.",
         "no_folder": "La carpeta de %(name)s ya no está:\n%(folder)s\n\nSi la moviste, vuelve a ponerla e inténtalo de nuevo.",
         "again": "Reintentar", "close": "Cerrar",
-        "kept": "%(name)s se desinstaló. Dejó archivos en %(folder)s: %(files)s. Puedes eliminarlos si no los necesitas.",
+        "kept": "%(name)s se desinstaló. Dejó archivos en %(folder)s: %(files)s.",
         "more": "y %d más"},
     "de": {
         "busy": "%(name)s wird bereits installiert. Beenden Sie zuerst dieses Fenster.",
@@ -125,7 +125,7 @@ WORDS = {
         "no_disk": "%(name)s liegt auf einem Laufwerk, das nicht verbunden ist:\n%(folder)s\n\nVerbinden Sie es und versuchen Sie es erneut.",
         "no_folder": "Der Ordner von %(name)s ist nicht mehr da:\n%(folder)s\n\nFalls Sie ihn verschoben haben, legen Sie ihn zurück und versuchen Sie es erneut.",
         "again": "Erneut versuchen", "close": "Schließen",
-        "kept": "%(name)s ist deinstalliert. In %(folder)s blieben Dateien: %(files)s. Sie können sie löschen, wenn Sie sie nicht brauchen.",
+        "kept": "%(name)s ist deinstalliert. In %(folder)s blieben Dateien: %(files)s.",
         "more": "und %d weitere"},
     "pt": {
         "busy": "%(name)s já está sendo instalado. Termine primeiro naquela janela.",
@@ -139,7 +139,7 @@ WORDS = {
         "no_disk": "%(name)s está em um disco que não está conectado:\n%(folder)s\n\nConecte o disco e tente de novo.",
         "no_folder": "A pasta de %(name)s não está mais lá:\n%(folder)s\n\nSe você a moveu, coloque-a de volta e tente de novo.",
         "again": "Tentar de novo", "close": "Fechar",
-        "kept": "%(name)s foi desinstalado. Deixou arquivos em %(folder)s: %(files)s. Você pode excluí-los se não precisar deles.",
+        "kept": "%(name)s foi desinstalado. Deixou arquivos em %(folder)s: %(files)s.",
         "more": "e mais %d"},
     "it": {
         "busy": "%(name)s è già in corso di installazione. Termina prima in quella finestra.",
@@ -153,7 +153,7 @@ WORDS = {
         "no_disk": "%(name)s è su un disco non collegato:\n%(folder)s\n\nCollega il disco e riprova.",
         "no_folder": "La cartella di %(name)s non c'è più:\n%(folder)s\n\nSe l'hai spostata, rimettila a posto e riprova.",
         "again": "Riprova", "close": "Chiudi",
-        "kept": "%(name)s è stato disinstallato. Ha lasciato dei file in %(folder)s: %(files)s. Puoi eliminarli se non ti servono.",
+        "kept": "%(name)s è stato disinstallato. Ha lasciato dei file in %(folder)s: %(files)s.",
         "more": "e altri %d"},
     "hu": {
         "busy": "%(name)s telepítése már folyamatban van. Előbb fejezze be abban az ablakban.",
@@ -167,7 +167,7 @@ WORDS = {
         "no_disk": "%(name)s olyan lemezen van, amely nincs csatlakoztatva:\n%(folder)s\n\nCsatlakoztassa a lemezt, majd próbálja újra.",
         "no_folder": "%(name)s mappája már nincs meg:\n%(folder)s\n\nHa áthelyezte, tegye vissza, majd próbálja újra.",
         "again": "Újra", "close": "Bezárás",
-        "kept": "%(name)s eltávolítva. Fájlok maradtak itt: %(folder)s: %(files)s. Törölheti őket, ha nincs rájuk szüksége.",
+        "kept": "%(name)s eltávolítva. Fájlok maradtak itt: %(folder)s: %(files)s.",
         "more": "és még %d"},
     "ru": {
         "busy": "%(name)s уже устанавливается. Сначала завершите установку в том окне.",
@@ -181,7 +181,7 @@ WORDS = {
         "no_disk": "%(name)s находится на неподключённом диске:\n%(folder)s\n\nПодключите диск и повторите попытку.",
         "no_folder": "Папки %(name)s больше нет:\n%(folder)s\n\nЕсли вы её переместили, верните её и повторите попытку.",
         "again": "Повторить", "close": "Закрыть",
-        "kept": "%(name)s удалена. В %(folder)s остались файлы: %(files)s. Их можно удалить, если они не нужны.",
+        "kept": "%(name)s удалена. В %(folder)s остались файлы: %(files)s.",
         "more": "и ещё %d"},
     "uk": {
         "busy": "%(name)s уже встановлюється. Спершу завершіть у тому вікні.",
@@ -195,7 +195,7 @@ WORDS = {
         "no_disk": "%(name)s на непід'єднаному диску:\n%(folder)s\n\nПід'єднайте диск і спробуйте ще раз.",
         "no_folder": "Папки %(name)s більше немає:\n%(folder)s\n\nЯкщо ви її перемістили, поверніть її та спробуйте ще раз.",
         "again": "Спробувати ще раз", "close": "Закрити",
-        "kept": "%(name)s видалено. У %(folder)s залишилися файли: %(files)s. Їх можна видалити, якщо вони не потрібні.",
+        "kept": "%(name)s видалено. У %(folder)s залишилися файли: %(files)s.",
         "more": "і ще %d"},
 }
 

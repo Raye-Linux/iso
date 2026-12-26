@@ -7,6 +7,7 @@ the Linux folder a person picks before a new Windows program installs.
 import json
 import os
 import pathlib
+import re
 import sys
 import unittest
 
@@ -469,6 +470,13 @@ class Running(Place):
         self.assertEqual(title, "Good Tool")
         self.assertIn("~/Games/good-tool/Good Tool", body)
         self.assertTrue((self.tool.parent / "read me.txt").exists())
+
+    def test_no_language_says_what_may_be_deleted(self):
+        text = PLACE.read_text()
+        kept = re.findall(r'"kept": "(.*)",', text)
+        self.assertEqual(len(kept), 9)
+        for line in kept:
+            self.assertTrue(line.endswith("%(files)s."), line)
 
     def test_uninstall_tidies_an_empty_folder_and_keeps_the_picked_one(self):
         self.uninstaller("rm '%s'/*\n" % self.tool.parent)

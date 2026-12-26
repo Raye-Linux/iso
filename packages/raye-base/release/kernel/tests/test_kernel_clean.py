@@ -31,14 +31,14 @@ class Case(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = pathlib.Path(tmp.name)
-        for d in ("boot/grub", "lib/modules", "var/lib/raye-kernel", "run/raye", "run/user/1000", "etc/default"):
+        for d in ("boot/grub", "lib/modules", "var/lib/raye-kernel", "run/raye", "run/user/1000", "etc/default", "var/log/apt"):
             (self.root / d).mkdir(parents=True)
         self.mod = load()
         self.mod.ROOT = str(self.root)
         self.mod.run = self.run_command
         self.running, self.packages, self.depends = K11, {}, {}
         self.drags, self.calls, self.purge_ok, self.grubenv = {}, [], True, ""
-        self.journal, self.wants = "", {}
+        self.wants = {}
         self.mod.LOCK_WAIT = 0
 
     # ------------------------------------------------ the played computer
@@ -85,9 +85,7 @@ class Case(unittest.TestCase):
         if cmd[0] == "flock":
             self.grubenv = re.sub(r"(?m)^saved_entry=.*$", "saved_entry=" + cmd[-1], self.grubenv)
             return 0, ""
-        if cmd[0] == "journalctl":
-            return 0, self.journal
-        if cmd[0] in ("apt-mark", self.mod.TPM):
+        if cmd[0] in ("apt-mark", "update-grub", self.mod.TPM):
             return 0, ""
         names = cmd[cmd.index("purge") + 1:]
         gone = set(names) | {d for n in names for d in self.drags.get(n, ())}
@@ -101,6 +99,11 @@ class Case(unittest.TestCase):
 
     def started(self, *rels):
         (self.root / "var/lib/raye-kernel/started").write_text("".join(r + "\n" for r in rels))
+
+    def history(self, command, install, person=True):
+        with open(self.root / "var/log/apt/history.log", "a") as f:
+            f.write("\nStart-Date: 2026-12-01  10:00:00\nCommandline: %s\n%sInstall: %s\nEnd-Date: x\n"
+                    % (command, "Requested-By: sam (1000)\n" if person else "", install))
 
     def left(self):
         return sorted(n.removeprefix("linux-image-") for n in self.packages if re.match(r"linux-image-\d", n))
@@ -198,24 +201,15 @@ class Case(unittest.TestCase):
         self.mod.main(["run"])
         self.assertEqual(self.left(), sorted([K10, K11]))
 
-    def test_one_good_start_is_enough_to_clean(self):
-        # what left four for weeks: nothing went until two were known
-        for rel in (OLD, K8, K9, K10):
-            self.kernel(rel)
-        self.running = K10
-        self.follow(K10)
-        self.journal = "Linux version %s (gcc)\nLinux version %s (gcc)\nLinux version %s (gcc)\n" % (K10, K8, K9)
-        self.mod.main(["run"])
-        self.assertEqual(self.left(), sorted([K8, K10]))
-
-    def test_without_any_trace_ubuntus_is_the_second(self):
+    def test_without_a_second_known_to_start_nothing_goes(self):
         self.ubuntu(U43)
         for rel in (OLD, K9, K10):
             self.kernel(rel)
         self.running = K10
         self.follow(K10)
         self.mod.main(["run"])
-        self.assertEqual(self.left(), sorted([U43, K10]))
+        self.assertEqual(self.purges(), [])
+        self.assertEqual(self.left(), sorted([U43, OLD, K9, K10]))
 
     def test_no_good_start_at_all_removes_nothing(self):
         self.four()
@@ -344,6 +338,22 @@ class Case(unittest.TestCase):
             self.assertIn(line, out.getvalue())
         self.assertEqual((self.root / "var/lib/raye-kernel/started").read_text().split(), [K10])
 
+    def test_a_kernel_of_ubuntus_a_person_installed_stays_also_later(self):
+        self.four()
+        self.kernel(U42)
+        self.kernel(U43)
+        self.history("apt install linux-image-" + U42, "linux-image-%s:amd64 (7.0.0-42.42)" % U42)
+        for _ in range(2):
+            self.mod.main(["run"])
+            self.assertEqual(self.left(), sorted([U42, K10, K11]))
+            (self.root / "var/log/apt/history.log").write_text("")
+
+    def test_nothing_goes_when_the_history_cannot_be_read(self):
+        self.four()
+        (self.root / "var/log/apt/history.log.1.gz").write_text("not gzip")
+        self.mod.main(["run"])
+        self.assertEqual(self.purges(), [])
+
     # ----------------------------------------------------------- power cuts
     def test_a_removal_cut_short_is_ended(self):
         for state in ("pH", "pF", "rH", "pU"):
@@ -375,6 +385,55 @@ class Case(unittest.TestCase):
         os.utime(mark, (1, 1))
         self.mod.main(["run"])
         self.assertEqual(self.left(), sorted([K10, K11]))
+
+    def test_a_power_cut_in_the_middle_of_dpkgs_work_is_repaired(self):
+        # apt refuses everything until dpkg has ended what it began
+        self.four()
+        mark = self.root / "var/lib/raye-kernel/removing"
+        mark.write_text("")
+        real, repaired = self.run_command, []
+
+        def run(cmd, timeout=None):
+            if cmd[:2] == ["dpkg", "--configure"]:
+                repaired.append(cmd)
+                return 0, ""
+            return real(cmd, timeout) if repaired or cmd[0] != "apt-get" else (100, "")
+        self.mod.run = run
+        self.assertEqual(self.mod.main(["run"]), 0)
+        self.assertEqual(self.left(), sorted([K10, K11]))
+        self.assertFalse(mark.exists())
+        self.mod.main(["run"])
+        self.assertEqual(len(repaired), 1)
+
+    def test_what_is_left_of_a_kernel_that_went_before_the_power_did(self):
+        self.four()
+        (self.root / "var/lib/raye-kernel/removing").write_text("%s\n%s\n%s\n" % (K8, K9, K10))
+        for rel in (K8, K9, K10):
+            for n in ("linux-image-", "linux-headers-"):
+                del self.packages[n + rel]
+        real = self.run_command
+        self.mod.run = lambda cmd, timeout=None: (0, "") if cmd[:2] == ["dpkg", "--configure"] else real(cmd, timeout)
+        self.assertEqual(self.mod.main(["run"]), 0)
+        self.assertEqual([p.name for p in (self.root / "lib/modules").iterdir()], [K11])
+        self.assertFalse(list((self.root / "boot").glob("*" + K10)))
+        self.assertIn(["update-grub"], self.calls)
+        self.assertFalse((self.root / "var/lib/raye-kernel/removing").exists())
+
+    def test_only_its_own_removal_is_repaired(self):
+        self.four()
+        self.mod.locked = lambda: True
+        self.assertEqual(self.mod.main(["run"]), self.mod.LATER)
+        self.assertFalse([c for c in self.calls if c[0] == "dpkg" and "--configure" in c])
+
+    def test_nothing_goes_when_the_start_file_of_one_that_stays_is_cut(self):
+        self.four()
+        check = self.root / self.mod.WHOLE.lstrip("/")
+        check.parent.mkdir(parents=True)
+        check.touch()
+        real = self.run_command
+        self.mod.run = lambda cmd, timeout=None: (3 if K10 in cmd[1] else 0, "") if cmd[0] == self.mod.WHOLE else real(cmd, timeout)
+        self.mod.main(["run"])
+        self.assertEqual(self.purges(), [])
 
     # -------------------------------------------------------- NVIDIA and TPM
     def test_ubuntus_nvidia_modules_go_with_its_kernel(self):

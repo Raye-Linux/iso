@@ -54,6 +54,7 @@ def apt_job(conf, tree, stamp, r2_only=()):
     drop = "".join(f'rm -f "$work"/{shlex.quote(rel)}\necho "left on R2 only: {rel}"\n'
                    for rel in r2_only)
     page = base64.b64encode(rp.moved_page(r2_only, conf["R2_PUBLIC"] + "/apt").encode()).decode()
+    readme = f"Second copy of the Raye package archive. {rp.sources_line(conf['R2_PUBLIC'] + '/apt')}"
     # the copy (about twice the tree) is made by the GitHub user, who has no
     # root reserve: PAGES_TMPDIR in release.local.conf puts it on a larger disk
     tmpdir = str(conf.get("PAGES_TMPDIR", "") or "/var/tmp")
@@ -65,6 +66,7 @@ trap 'rm -rf "$work"' EXIT
 cp -a {shlex.quote(str(tree))}/. "$work"/
 touch "$work/.nojekyll"
 {drop}printf %s {page} | base64 -d >"$work"/404.html
+printf '%s\\n' {shlex.quote(readme)} >"$work"/README.md
 if find "$work" -type f -size +{GITHUB_FILE_LIMIT - 1}c | grep -q .; then
     echo "refused: a file of 100 MB or more is in the GitHub copy" >&2; exit 3
 fi

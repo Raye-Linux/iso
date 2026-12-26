@@ -205,11 +205,6 @@ class GuardTests(unittest.TestCase):
         self.assertEqual(self.problems(), [])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
-
 @unittest.skipIf(missing, f"missing {', '.join(missing)}")
 class LargePackageTests(unittest.TestCase):
     """A package GitHub cannot hold (100 MB or more: the Raye kernel, Raye
@@ -250,6 +245,15 @@ class LargePackageTests(unittest.TestCase):
         self.assertEqual(self.problems(), [])
         rp.GITHUB_FILE_LIMIT = self.limits[0]               # counted again: over the limit
         self.assertTrue(any("1 GB" in p for p in self.problems()))
+
+    def test_a_dry_run_that_would_be_refused_fails(self):
+        debs = self.work / "more"
+        debs.mkdir()
+        make_deb(debs, "raye-new", "1.0")
+        dry = lambda: pr.main(["--dry-run", "--allow-shrink", "--out", str(self.out), "--debs", str(debs)])
+        self.assertEqual(dry(), 0)
+        rp.TREE_LIMIT = rp.github_size(self.out) + 1
+        self.assertEqual(dry(), 1)
 
     def test_a_big_file_outside_the_pool_is_still_refused(self):
         page = self.out / "dists" / "index.html"
@@ -337,8 +341,23 @@ class BigSourcesOnR2Tests(unittest.TestCase):
     def test_big_source_files_stay_on_r2(self):
         for name in ("raye-theme_1.0.tar.xz", "plasma-workspace_6.6.7.orig.tar.xz",
                      "x_1.debian.tar.xz", "x_1.orig.tar.gz", "x_1.diff.gz"):
-            self.assertTrue(rp.stays_on_r2(self.POOL + name, rp.R2_ONLY_MIN), name)
-            self.assertFalse(rp.stays_on_r2(self.POOL + name, rp.R2_ONLY_MIN - 1), name)
+            self.assertTrue(rp.stays_on_r2(self.POOL + name, 1_000_000), name)
+            self.assertFalse(rp.stays_on_r2(self.POOL + name, 999_999), name)
+        self.assertFalse(rp.stays_on_r2(self.POOL + "raye-theme_1.0_all.deb", 9_000_000), "PCs download it")
+
+    def test_the_github_copy_stops_well_before_githubs_own_limit(self):
+        self.assertEqual(rp.TREE_LIMIT, 950_000_000)
+
+    def test_the_github_copy_says_where_the_full_sources_are(self):
+        line = "The full sources of every package are at https://dl.example.org/apt/"
+        conf = dict(self.conf, R2_PUBLIC="https://dl.example.org")
+        work = pathlib.Path(tempfile.mkdtemp(dir=self.tmp))
+        job = pg.apt_job(conf, self.tree(), "today", [])
+        start = job.index("README.md")
+        shell = job[job.rindex("\n", 0, start) + 1:job.index("\n", start)]
+        subprocess.run(["sh", "-euc", shell], env=dict(os.environ, work=str(work)), check=True)
+        self.assertIn(line, (work / "README.md").read_text())
+        self.assertIn("The full sources of every package are at", rp.moved_page([], "https://dl.example.org/apt"))
 
     def test_the_nvidia_modules_of_every_kernel_stay_on_r2(self):
         name = "pool/main/l/linux-raye/linux-modules-nvidia-580-7.3.8-r1-raye_1_amd64.deb"
@@ -356,8 +375,8 @@ class BigSourcesOnR2Tests(unittest.TestCase):
         pool.mkdir(parents=True)
         (pool / "raye-theme_1.0+x.tar.xz").write_bytes(os.urandom(300_000))
         (pool / "raye-theme_1.0_all.deb").write_bytes(b"x")
-        limit, rp.R2_ONLY_MIN = rp.R2_ONLY_MIN, 300_000
-        self.addCleanup(setattr, rp, "R2_ONLY_MIN", limit)
+        limit, rp.R2_ONLY_SOURCE_MIN = rp.R2_ONLY_SOURCE_MIN, 300_000
+        self.addCleanup(setattr, rp, "R2_ONLY_SOURCE_MIN", limit)
         return out
 
     def test_the_github_copy_says_where_the_file_is(self):
@@ -395,7 +414,6 @@ class BigSourcesOnR2Tests(unittest.TestCase):
         self.assertIn("will be refused", rp.github_room(out, [(deb, self.POOL + "z_1_all.deb")]))
 
 
-
 class V3KernelStaysOnR2Tests(unittest.TestCase):
     """The x86-64-v3 Raye kernel (release name ...-r1v3-raye), its headers and
     its NVIDIA modules are served from R2 only, so the GitHub Pages copy stays
@@ -420,3 +438,7 @@ class V3KernelStaysOnR2Tests(unittest.TestCase):
 
     def test_only_the_pool_is_concerned(self):
         self.assertFalse(rp.stays_on_r2("dists/x/linux-image-7.3.8-r1v3-raye_x_amd64.deb", rp.R2_ONLY_MIN))
+
+
+if __name__ == "__main__":
+    unittest.main()

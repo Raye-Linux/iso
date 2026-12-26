@@ -65,7 +65,7 @@ BY_HASH_DAYS = 14
 GRACE_HOURS = 72
 # what the whole tree may weigh with the old versions in: under GitHub's
 # 1 GB for a Pages site, with room for the folder pages
-GRACE_BUDGET = rp.TREE_LIMIT - 100 * 1000 * 1000
+GRACE_BUDGET = rp.TREE_LIMIT - 50 * 1000 * 1000
 # SHA256 only: apt fetches by-hash files under the strongest hash it sees
 FTPARCHIVE = ["-o", "APT::FTPArchive::MD5=false", "-o", "APT::FTPArchive::SHA1=false",
               "-o", "APT::FTPArchive::SHA512=false"]
@@ -566,7 +566,10 @@ def main(argv=None):
             if problem:
                 print(f"  refused   {problem}")
             coming = [(src, rel) for src, rel, _ in files] + plan_sources(dscs, conf)
-            print("  " + rp.github_room(out, coming))
+            room = rp.github_room(out, coming)
+            print("  " + room)
+            if room.endswith(rp.TOO_FULL):
+                raise rp.PublishError("the GitHub copy has no room for this, nothing was written")
         else:
             if not args.no_sign and not rp.have_key(conf):
                 raise rp.PublishError(f"no signing key {conf['SIGNING_KEY']} in {conf['GNUPGHOME']}")

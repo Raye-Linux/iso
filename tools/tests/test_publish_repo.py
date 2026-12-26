@@ -197,7 +197,7 @@ class PublishRepoTests(unittest.TestCase):
         self.assertIn("pool/main/r/raye-demo/raye-demo_1.1_all.deb", report["kept"])
 
     def test_old_versions_never_push_the_tree_over_its_limit(self):
-        """GitHub Pages stays under 1 GB: the oldest old versions go first."""
+        """GitHub Pages stays under its limit: the oldest old versions go first."""
         make_deb(self.debs, "raye-demo", "1.0")
         self.build()
         newer = self.work / "newer"

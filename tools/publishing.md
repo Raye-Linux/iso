@@ -95,7 +95,7 @@ lists again and takes the newest (it never installs a version its lists no
 longer name). Both mirrors copy the tree as it is, so they keep these files
 too, and drop them at the first publish after the 72 hours. A kept file's
 time is the time it left the index. If the tree would weigh more than
-`GRACE_BUDGET` (900 MB, GitHub Pages stays under 1 GB) the oldest go first.
+`GRACE_BUDGET` (900 MB, the GitHub copy stays under 950 MB) the oldest go first.
 A kept version cannot come back with other contents: raise its version.
 
 ## What may go out
@@ -110,7 +110,7 @@ secret keys, a GnuPG home, `r2.env`), anything at the top that is not
 `dists/`, `pool/`, `.nojekyll` or `index.html`, a non-package file in
 `pool/` (an `index.html` excepted), an `index.html` that is not a folder
 page (it must start with `<!DOCTYPE html>` and stay under 1 MB), a package
-file of 2 GB or more, a file of 100 MB or more outside `pool/`, a GitHub copy of 1 GB or more, and a Release that is not
+file of 2 GB or more, a file of 100 MB or more outside `pool/`, a GitHub copy of 950 MB or more, and a Release that is not
 signed by the shipped keyring -- InRelease must sign the very Release
 that is in the tree.
 
@@ -125,13 +125,14 @@ indexed in `dists/resolute/main/source/Sources`.
 GitHub refuses a file of 100 MB or more, so the Raye kernel image and Raye Proton cannot go
 in the GitHub Pages copy. Such a package goes in the tree and on R2 as usual; publish-github
 lists them (`raye_publish.r2_only`), removes them from its copy before the push, and checks
-that nothing of 100 MB or more is left. The 1 GB limit, and the 72-hour budget, count the
+that nothing of 100 MB or more is left. The 950 MB limit (GitHub itself stops at 1 GB), and the 72-hour budget, count the
 GitHub copy only. The x86-64-v3 kernel (`linux-image-`, `linux-headers-` and
 `linux-modules-` packages whose name carries `v3-raye_`) of 10 MB or more stays on R2 too, and so do
-every kernel's NVIDIA modules, so the 1 GB GitHub limit is not hit. A PC reads R2 first: while R2 is down, the other packages still come from
-GitHub and only these few fail to download until R2 answers again. Source files of 10 MB or more
+every kernel's NVIDIA modules, so that limit is not hit. A PC reads R2 first: while R2 is down, the other packages still come from
+GitHub and only these few fail to download until R2 answers again. Source files of 1 MB or more
 (`.tar.*`, `.diff.gz`) stay on R2 too: `apt source` reads them there, and the GitHub copy's
-"not found" page (`404.html`) lists every file it leaves out with a link to R2. A dry run,
+"not found" page (`404.html`) lists every file it leaves out with a link to R2. Its `README.md` and that page say where the
+full sources are, as the licences ask. A dry run that would pass 950 MB fails. A dry run,
 `--check` and publish-github say how full the GitHub copy is, and warn from 900 MB.
 
 ## Tests

@@ -121,10 +121,11 @@ POOL_SUFFIXES = (".deb", ".dsc", ".tar.gz", ".tar.xz", ".tar.bz2", ".tar.zst",
                  ".diff.gz", ".tar.gz.asc", ".tar.xz.asc", ".tar.bz2.asc")
 FILE_LIMIT = 2 * 1000 * 1000 * 1000   # no package file this big, on any mirror
 GITHUB_FILE_LIMIT = 100 * 1000 * 1000 # GitHub refuses a file this big: such a package stays on R2
-TREE_LIMIT = 1000 * 1000 * 1000       # the GitHub Pages copy stays under 1 GB
+TREE_LIMIT = 950 * 1000 * 1000        # the GitHub Pages copy stays under this (GitHub stops at 1 GB)
 TREE_WARN = 900 * 1000 * 1000         # from here a publish says that it is nearly full
 R2_ONLY_POOLS = ("raye-wine",)        # Raye WinLayer: its big packages stay on R2 only
-R2_ONLY_MIN = 10 * 1000 * 1000        # from this size, for the folders above and for every source file
+R2_ONLY_MIN = 10 * 1000 * 1000        # from this size, for the folders above
+R2_ONLY_SOURCE_MIN = 1000 * 1000      # from this size, for every source file
 R2_ONLY_FILES = ("linux-image-", "linux-headers-", "linux-modules-")   # with R2_ONLY_MARK in the name:
 R2_ONLY_MARK = "v3-raye_"                                              # the x86-64-v3 kernel and its modules
 R2_ONLY_NVIDIA = "linux-modules-nvidia-"   # about 95 MB more with each kernel
@@ -193,14 +194,21 @@ def stays_on_r2(rel, size):
     """True for a pool file the GitHub Pages copy leaves out: 100 MB or more,
     one of Raye WinLayer's big packages (R2_ONLY_POOLS, R2_ONLY_MIN), a big
     package of the x86-64-v3 kernel (R2_ONLY_FILES, R2_ONLY_MARK), a kernel's
-    NVIDIA modules (R2_ONLY_NVIDIA), or a big source file (anything in the
-    pool that is not a .deb)."""
+    NVIDIA modules (R2_ONLY_NVIDIA), or a source file (anything in the pool
+    that is not a .deb) from R2_ONLY_SOURCE_MIN."""
     parts = rel.split("/")
     if parts[0] != "pool":
         return False
+    if not parts[-1].endswith(".deb"):
+        return size >= R2_ONLY_SOURCE_MIN
     v3_kernel = parts[-1].startswith(R2_ONLY_FILES) and R2_ONLY_MARK in parts[-1]
     return size >= GITHUB_FILE_LIMIT or (size >= R2_ONLY_MIN and (
-        v3_kernel or parts[-1].startswith(R2_ONLY_NVIDIA) or not parts[-1].endswith(".deb") or (len(parts) > 3 and parts[3] in R2_ONLY_POOLS)))
+        v3_kernel or parts[-1].startswith(R2_ONLY_NVIDIA) or (len(parts) > 3 and parts[3] in R2_ONLY_POOLS)))
+
+
+def sources_line(base):
+    """Where the full sources are: said on the GitHub copy, which has only the small ones."""
+    return f"The full sources of every package are at {base}/"
 
 
 def moved_page(rels, base):
@@ -209,9 +217,13 @@ def moved_page(rels, base):
                      for rel in rels)
     body = ("<h1>Not in this copy</h1>\n"
             f'<p>This is the second copy of the Raye package archive. The full one is <a href="{base}/">{base}</a>. '
-            "These big files are only there:</p>\n"
+            f"{html.escape(sources_line(base))}</p>\n"
+            "<p>These big files are only there:</p>\n"
             f"<ul>\n{rows}\n</ul>")
     return raye_pages.page("Not in this copy", body)
+
+
+TOO_FULL = ", too full: this will be refused"
 
 
 def github_room(tree, more=()):
@@ -222,7 +234,7 @@ def github_room(tree, more=()):
     size = github_size(tree) + sum(n for rel, n in coming.items() if not stays_on_r2(rel, n))
     line = f"GitHub copy: {human(size)} of {human(TREE_LIMIT)}"
     if size >= TREE_LIMIT:
-        return line + ", too full: this will be refused"
+        return line + TOO_FULL
     return line + (", nearly full" if size >= TREE_WARN else "")
 
 
@@ -299,8 +311,8 @@ def audit_tree(tree, suite, keyring=KEYRING, signed=True):
         if _openpgp_secret(head) or _has_marker(path):
             problems.append(f"{rel}: secret key material")
     if total >= TREE_LIMIT:
-        problems.append(f"the GitHub copy of the tree is {human(total)}, a GitHub Pages site "
-                        "must stay under 1 GB")
+        problems.append(f"the GitHub copy of the tree is {human(total)}, it "
+                        f"must stay under {human(TREE_LIMIT)} (GitHub stops at 1 GB)")
     if not signed:
         return problems
     suite_dir = tree / "dists" / suite

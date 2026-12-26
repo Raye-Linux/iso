@@ -179,8 +179,20 @@ class Asking(Place):
         cmds = self.commands()
         update = [i for i, c in enumerate(cmds) if "--update" in c]
         again = [i for i, c in enumerate(cmds) if ".raye-place.reg" in c]
-        self.assertTrue(update and again)
+        usual = [i for i, c in enumerate(cmds) if ".raye-usual.reg" in c]
+        self.assertTrue(update and again and usual)
         self.assertLess(update[0], again[0])
+        # Wine's own Internet Explorer and WordPad stay out of the picked folder
+        self.assertLess(usual[0], update[0])
+
+    def test_the_folder_comes_back_after_a_power_cut_between_the_two(self):
+        self.answers("no", str(self.games), "yes")
+        self.run_it(str(self.setup))
+        self.log.write_text("")
+        (self.space / ".raye-usual-now").touch()
+        self.run_it("--space", "good-tool-setup", "--run", "C:\\x\\y.exe")
+        self.assertEqual(len([c for c in self.commands() if ".raye-place.reg" in c]), 1)
+        self.assertFalse((self.space / ".raye-usual-now").exists())
 
 
 class Running(Place):

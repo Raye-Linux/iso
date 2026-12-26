@@ -1011,16 +1011,37 @@ if [ ! -d "$WINEPREFIX/drive_c" ]; then
     hidden_setup wineboot --init 9>&-
     fresh=1
 fi
+# Microsoft's pieces and Wine's own go to the usual folders, also in a space
+# whose programs go to a folder the person picked. The mark is for a power
+# cut in between: the next start puts the picked folder back
+folders() {
+    [ -f "$WINEPREFIX/.raye-place.reg" ] && [ -f "$WINEPREFIX/.raye-usual.reg" ] || return 0
+    [ "$1" = place ] || : > "$WINEPREFIX/.raye-usual-now"
+    hidden_setup wine regedit /S "$WINEPREFIX/.raye-$1.reg"
+    [ "$1" != place ] || rm -f "$WINEPREFIX/.raye-usual-now"
+}
 # a space made with an older Wine is upgraded here, out of sight
 updated=""
-needs_update && updated=1 && notice && hidden_setup wineboot --update 9>&-
+if needs_update; then
+    updated=1
+    notice
+    if [ -f "$WINEPREFIX/.raye-place.reg" ]; then
+        # an upgrade fills Program Files with Wine's own programs: not in the
+        # person's folder. Marked as current meanwhile, or the first command
+        # would upgrade the space before the folders are back
+        stat -c %Y "$(wine_inf)" > "$WINEPREFIX/.update-timestamp"
+        folders usual 9>&-
+        printf '%s\n' "$made" > "$WINEPREFIX/.update-timestamp"
+    fi
+    hidden_setup wineboot --update 9>&-
+fi
 # the folder the person picked is Windows' Program Files in this space; an
 # update of the layer writes its own back
 if [ -n "$place" ]; then
     "$place_tool" use "$WINEPREFIX" "$place" || exit 1
 fi
-if [ -f "$WINEPREFIX/.raye-place.reg" ] && [ -n "$place$updated" ]; then
-    hidden_setup wine regedit /S "$WINEPREFIX/.raye-place.reg" 9>&-
+if [ -n "$place$updated" ] || [ -f "$WINEPREFIX/.raye-usual-now" ]; then
+    folders place 9>&-
 fi
 [ -n "$maker" ] && [ ! -f "$WINEPREFIX/.raye-maker" ] &&
     printf '%s\n' "$maker" > "$WINEPREFIX/.raye-maker" 2>/dev/null
@@ -1105,12 +1126,6 @@ if [ -n "$verbs" ] && [ -f "$WINEPREFIX/.raye-components" ]; then
     done
     verbs=${keep# }
 fi
-# Microsoft's pieces go to the usual folders, also in a space whose programs
-# go to a folder the person picked
-folders() {
-    [ -f "$WINEPREFIX/.raye-place.reg" ] && [ -f "$WINEPREFIX/.raye-usual.reg" ] || return 0
-    hidden_setup wine regedit /S "$WINEPREFIX/.raye-$1.reg"
-}
 if [ -n "$fresh" ] && [ -n "$verbs" ]; then
     settle=1
     notice

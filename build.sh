@@ -957,7 +957,8 @@ make_iso() {
 
     # A stick written with a tool that changed it fails this check, from
     # the "Check the USB stick for errors" entry (casper integrity-check)
-    (cd "$iso" && find . -type f ! -name md5sum.txt -print0 | sort -z | xargs -0 md5sum > md5sum.txt)
+    # not the BIOS boot file: xorriso writes its place on the disc into it below
+    (cd "$iso" && find . -type f ! -name md5sum.txt ! -path ./boot/grub/i386-pc/eltorito.img -print0 | sort -z | xargs -0 md5sum > md5sum.txt)
 
     # FAT image with the same EFI files, used as the El Torito EFI boot
     # image and as the ESP when the ISO is written to a USB stick

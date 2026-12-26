@@ -270,8 +270,10 @@ def start_entry(path):
         return None
     if "X-Raye-Windows-Space" not in keys:
         return None
+    # shlex keeps the backslash of \$ and \` inside double quotes, a shell drops it
+    line = re.sub(r"\\([$`])", r"\1", keys.get("Exec", ""))
     try:
-        words = [w.replace("%%", "%") for w in shlex.split(keys.get("Exec", ""))]
+        words = [w.replace("%%", "%") for w in shlex.split(line)]
     except ValueError:
         return None
     if words[1:2] != ["--space"] or "--run" not in words:
@@ -317,7 +319,7 @@ def commands(root, data):
                 text = f.read()
         except OSError:
             text = None
-        if text is not None and COMMAND_MARK not in text:
+        if os.path.lexists(path) and (text is None or COMMAND_MARK not in text):
             continue
         if name not in want:
             os.unlink(path)

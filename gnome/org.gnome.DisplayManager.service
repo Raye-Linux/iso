@@ -1,0 +1,5 @@
+[D-BUS Service]
+Name=org.gnome.DisplayManager
+Exec=/bin/false
+User=root
+SystemdService=raye-gnome-lock.service

@@ -1,0 +1,5 @@
+# Read by raye-gnome-lock.service in place of /run/systemd/seats/seat0.
+IS_SEAT0=1
+CAN_MULTI_SESSION=1
+CAN_TTY=1
+CAN_GRAPHICAL=0

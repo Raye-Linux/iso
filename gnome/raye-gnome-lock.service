@@ -1,0 +1,17 @@
+# GNOME's lock screen asks GDM to check the password, and is switched off
+# when GDM is not there. This runs GDM's daemon for that alone: it sees no
+# screen (the seat file says "no graphics"), so it never opens a sign-in
+# screen of its own. SDDM stays the sign-in screen.
+[Unit]
+Description=Password check for GNOME's lock screen
+After=systemd-logind.service
+
+[Service]
+Type=dbus
+BusName=org.gnome.DisplayManager
+ExecStartPre=/usr/share/gdm/generate-config
+ExecStart=/usr/sbin/gdm3
+BindReadOnlyPaths=/usr/share/raye-gnome/no-greeter-seats:/run/systemd/seats
+EnvironmentFile=-/etc/default/locale
+KeyringMode=shared
+Restart=on-failure

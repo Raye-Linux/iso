@@ -1,0 +1,7 @@
+gnome/raye-gnome-lock.service usr/lib/systemd/system
+gnome/org.gnome.DisplayManager.service usr/share/dbus-1/system-services
+gnome/seat0 usr/share/raye-gnome/no-greeter-seats
+gnome/update-manager usr/bin
+gnome/raye-gnome-files.desktop etc/xdg/autostart
+gnome/raye-only-in-gnome.conf usr/lib/systemd/user/app-org.gnome.Evolution\x2dalarm\x2dnotify@autostart.service.d
+gnome/50_raye-gnome.gschema.override usr/share/glib-2.0/schemas

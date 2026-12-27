@@ -1,0 +1,11 @@
+#!/bin/sh
+set -e
+if [ "$1" = remove ] || [ "$1" = abort-install ] || [ "$1" = disappear ]; then
+    for f in /usr/share/pixmaps/ubuntu-logo-text.svg /usr/share/pixmaps/ubuntu-logo-text-dark.svg \
+             /usr/share/dbus-1/services/org.freedesktop.FileManager1.service; do
+        dpkg-divert --package raye-gnome --remove --rename \
+            --divert "/usr/share/raye-gnome/moved/${f##*/}" "$f"
+    done
+    rmdir /usr/share/raye-gnome/moved /usr/share/raye-gnome 2>/dev/null || true
+fi
+#DEBHELPER#

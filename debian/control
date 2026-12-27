@@ -1,0 +1,51 @@
+Source: raye-desktops
+Section: metapackages
+Priority: optional
+Maintainer: techoraye <techoraye@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13), python3, python3-pytest
+Standards-Version: 4.7.0
+Rules-Requires-Root: no
+Vcs-Git: https://github.com/Raye-Linux/desktops.git
+
+Package: raye-gnome
+Architecture: all
+# gdm3 is here for one thing: its daemon unlocks GNOME's lock screen. SDDM
+# stays the sign-in screen.
+Depends: gnome-session,
+         gnome-shell,
+         gnome-control-center,
+         gnome-settings-daemon,
+         gdm3,
+         gnome-backgrounds,
+         nautilus,
+         ptyxis,
+         gnome-text-editor,
+         loupe,
+         papers,
+         showtime,
+         gnome-calculator,
+         gnome-calendar,
+         gnome-characters,
+         gnome-clocks,
+         gnome-contacts,
+         gnome-disk-utility,
+         gnome-font-viewer,
+         gnome-logs,
+         gnome-maps,
+         gnome-weather,
+         gnome-system-monitor,
+         gnome-snapshot,
+         baobab,
+         simple-scan,
+         yelp,
+         raye-theme,
+         raye-settings (>= 2.2.0~),
+         raye-update,
+         ${misc:Depends}
+# im-config would change how the keyboard is handled in the Raye desktop.
+# update-manager would be a second update tool, and owns the file name that
+# GNOME Settings looks for.
+Conflicts: im-config, update-manager
+Description: GNOME as GNOME ships it, next to the Raye desktop
+ The GNOME session without another distribution's theme or dock. In its
+ settings, the logo is Raye's and Software Updates opens Raye Update.

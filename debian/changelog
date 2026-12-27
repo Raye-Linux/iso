@@ -1,0 +1,6 @@
+raye-desktops (1.0~dev1) resolute; urgency=medium
+
+  * First version: raye-gnome, GNOME as GNOME ships it, next to the Raye
+    desktop.
+
+ -- techoraye <techoraye@users.noreply.github.com>  Sun, 27 Dec 2026 05:40:00 +0000

@@ -1,0 +1,3 @@
+#!/bin/sh
+# GNOME Settings shows "Software Updates" and runs "update-manager".
+exec raye-settings --page update

@@ -1,0 +1,15 @@
+#!/usr/bin/make -f
+
+%:
+	dh $@
+
+override_dh_auto_test:
+	python3 -m pytest -q -p no:cacheprovider tests
+
+# the unit starts only when GNOME asks for it over D-Bus
+override_dh_installsystemd:
+
+execute_after_dh_link:
+	dh_link -praye-gnome \
+		usr/share/icons/hicolor/96x96/apps/raye-eye.png usr/share/pixmaps/ubuntu-logo-text.svg \
+		usr/share/icons/hicolor/96x96/apps/raye-eye.png usr/share/pixmaps/ubuntu-logo-text-dark.svg

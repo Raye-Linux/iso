@@ -60,10 +60,10 @@ class TheTree(unittest.TestCase):
         drift = rn.run(ISO, stream=out)
         self.assertEqual(drift, [], out.getvalue())
 
-    def test_the_release_is_raye_linux_4_0_dev(self):
-        self.assertEqual(rn.release(), ("4.0 Dev", "", "4.0 Dev"))
+    def test_the_release_is_raye_linux_4_0(self):
+        self.assertEqual(rn.release(), ("4.0", "Moonbow", "4.0 (Moonbow)"))
         text = (ISO / rn.RELEASE_DIR / "os-release").read_text()
-        self.assertIn('PRETTY_NAME="Raye Linux 4.0 Dev"\n', text)
+        self.assertIn('PRETTY_NAME="Raye Linux 4.0 (Moonbow)"\n', text)
         # programs compare this one: a number, nothing else
         self.assertIn('VERSION_ID="4.0"\n', text)
         self.assertIn("DISTRIB_RELEASE=4.0\n", (ISO / rn.RELEASE_DIR / "lsb-release").read_text())

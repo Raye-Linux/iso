@@ -5,3 +5,5 @@ gnome/update-manager usr/bin
 gnome/raye-gnome-files.desktop etc/xdg/autostart
 gnome/raye-only-in-gnome.conf usr/lib/systemd/user/app-org.gnome.Evolution\x2dalarm\x2dnotify@autostart.service.d
 gnome/50_raye-gnome.gschema.override usr/share/glib-2.0/schemas
+gnome/raye-gnome-lock-first.service usr/lib/systemd/user
+gnome/lock-first.conf usr/lib/systemd/user/org.gnome.Shell@.service.d

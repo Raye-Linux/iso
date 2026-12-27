@@ -1,0 +1,8 @@
+# GNOME Shell asks once, when it starts, whether the screen can be locked.
+# GDM's daemon has to be there before that question, not started by it.
+[Unit]
+Description=Start the password check before GNOME Shell
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/busctl --system call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus StartServiceByName su org.gnome.DisplayManager 0

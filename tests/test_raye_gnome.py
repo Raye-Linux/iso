@@ -87,12 +87,12 @@ def test_another_choice_of_the_person_stays(tmp_path):
 
 def test_the_lock_daemon_is_started_before_gnome_shell():
     # GNOME Shell asks once whether it can lock; a daemon started by that question answers too late
-    unit = (ROOT / "gnome/raye-gnome-lock-first.service").read_text()
-    drop_in = (ROOT / "gnome/lock-first.conf").read_text()
+    unit = (TOP / "gnome/raye-gnome-lock-first.service").read_text()
+    drop_in = (TOP / "gnome/lock-first.conf").read_text()
     assert "Type=oneshot" in unit and "StartServiceByName su org.gnome.DisplayManager 0" in unit
     assert "RemainAfterExit" not in unit  # again at every sign-in
     assert "sleep" not in unit
     assert "Wants=raye-gnome-lock-first.service" in drop_in
     assert "After=raye-gnome-lock-first.service" in drop_in
-    install = (ROOT / "debian/raye-gnome.install").read_text()
+    install = (TOP / "debian/raye-gnome.install").read_text()
     assert "usr/lib/systemd/user/org.gnome.Shell@.service.d" in install

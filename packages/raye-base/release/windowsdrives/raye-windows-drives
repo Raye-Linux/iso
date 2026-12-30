@@ -82,7 +82,12 @@ def describe(device):
             return None
         if done.returncode:
             return None
-        values = [json.loads(line)["data"] for line in done.stdout.splitlines() if line.strip()]
+        try:  # one answer per line; a label may hold other line breaks
+            values = [json.loads(line)["data"] for line in done.stdout.split("\n") if line.strip()]
+        except (ValueError, KeyError, TypeError):
+            return None
+        if len(values) != len(props):
+            return None
         out.update({iface + "." + p: v for p, v in zip(props, values)})
     return out
 
@@ -139,6 +144,19 @@ def write_list(person, lines):
     new.replace(LISTS / person)
 
 
+def in_folder_order(known, folders):
+    """Drives with one label get "Games", "Games1"... in the order they
+    open: so the ones open now stand in the order of their folders."""
+    order = iter(sorted((x for x in known if x in folders), key=lambda x: (len(folders[x]), folders[x])))
+    return [next(order) if x in folders else x for x in known]
+
+
+def twins(part):
+    """How many partitions have this id: a copied disk keeps it."""
+    done = subprocess.run(["lsblk", "-nro", "PARTUUID"], capture_output=True, text=True, timeout=10)
+    return done.stdout.lower().split().count(part.lower())
+
+
 def device_of(line):
     """The partition of a line if it is in the PC now."""
     device = DISK / "by-partuuid" / line.split()[1]
@@ -156,6 +174,7 @@ def remember_once(drives):
     except (OSError, ValueError, TypeError):
         before = set()
     still = {(person, os.path.realpath(device)) for person, device, _ in drives}
+    folders = {}
     now = {(p, x) for p, x in before if (p, os.path.realpath(DISK / "by-partuuid" / x.split()[1])) in still}
     for person, device, folder in drives:
         if not is_admin(person):
@@ -170,9 +189,14 @@ def remember_once(drives):
                 write_list(person, [x for x in known if x != line])
             continue
         now.add((person, line))
+        folders.setdefault(person, {})[line] = folder
         if line not in known:
             write_list(person, known + [line])
             say("a drive now opens at sign-in for " + person)
+    for person, places in folders.items():
+        known = read_list(person)
+        if in_folder_order(known, places) != known:
+            write_list(person, in_folder_order(known, places))
     gone = {(p, x) for p, x in before - now if device_of(x)}
     if gone and not stopping():
         for person, line in gone:
@@ -200,11 +224,15 @@ def open_one(line):
     facts = describe(device)
     if not facts or not facts["Block.HintSystem"]:
         return "not an internal drive now"
+    if facts["Block.IdUUID"] != line.split()[0]:
+        return "not the drive that was opened before"
     try:
+        if twins(line.split()[1]) != 1:
+            return "two drives have this id"
         done = subprocess.run(["udisksctl", "mount", "--no-user-interaction", "-b", os.path.realpath(device)],
                               capture_output=True, text=True, timeout=MOUNT_SECONDS)
     except subprocess.TimeoutExpired:
-        return "no answer after %d s" % MOUNT_SECONDS
+        return "no answer in time"
     return (done.stdout + done.stderr).strip()
 
 

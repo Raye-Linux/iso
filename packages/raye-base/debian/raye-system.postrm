@@ -22,6 +22,11 @@ if [ "$1" = upgrade ] && dpkg --compare-versions "${2:-}" lt 1.1.0~dev7; then
     drop_start_files
 fi
 
+# the Windows drives each person opened: kept by a removal, not by a purge
+if [ "$1" = purge ]; then
+    rm -rf "$DPKG_ROOT/var/lib/raye/windows-drives"
+fi
+
 case "$1" in
     remove|purge|disappear|abort-install)
         # --list does not filter by package: keep the lines that end in ours

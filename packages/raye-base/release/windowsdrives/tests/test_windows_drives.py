@@ -152,8 +152,55 @@ class Keeper(unittest.TestCase):
         self.d.open_all()
         self.assertEqual(steps, ["open 5", "done", "open 5", "done"])
 
+    def test_drives_with_one_label_stay_in_the_order_of_their_folders(self):
+        # A opened (Games), B opened (Games1), A ejected and opened again
+        other = "22222222-2222-3333-4444-555555555555"
+        (self.dir / "sdc2").touch()
+        (self.d.DISK / "by-partuuid" / other).symlink_to(self.dir / "sdc2")
+        for n in ("Games1", "Games10"):
+            (self.dir / n).mkdir()
+        self.d.describe = lambda device: dict(self.facts, **{"Partition.UUID": other if device.endswith("sdc2") else PART})
+        a, b = ("ana", str(self.device), str(self.folder)), ("ana", str(self.dir / "sdc2"), str(self.dir / "Games1"))
+        for now in ([a], [a, b], [b], [b, a]):
+            self.d.remember_once(now)
+        self.assertEqual(self.d.read_list("ana"), [LINE, UUID + " " + other])
+        self.d.remember_once([b, ("ana", str(self.device), str(self.dir / "Games10"))])
+        self.assertEqual(self.d.read_list("ana"), [UUID + " " + other, LINE])
+
+    def test_a_copy_of_a_drive_opens_neither(self):
+        self.d.twins = lambda part: 2
+        self.assertEqual(self.d.open_one(LINE), "two drives have this id")
+
+    def test_a_formatted_drive_is_not_the_one_remembered(self):
+        self.d.twins = lambda part: 1
+        self.facts["Block.IdUUID"] = "0" * 16
+        self.assertEqual(self.d.open_one(LINE), "not the drive that was opened before")
+
     def test_opening_never_asks_for_a_password(self):
         self.assertIn('"--no-user-interaction"', (HERE / "raye-windows-drives").read_text())
+
+
+class Udisks(unittest.TestCase):
+    """What busctl prints, label and all."""
+
+    def describe(self, text):
+        d, real = load(), subprocess.run
+        self.addCleanup(setattr, subprocess, "run", real)
+        subprocess.run = lambda cmd, **_: subprocess.CompletedProcess(cmd, 0, text if cmd[6].endswith("Block") else
+                                                                      '{"type":"s","data":"t"}\n{"type":"s","data":"u"}\n', "")
+        return d.describe("/dev/sdb2")
+
+    def block(self, label):
+        return "".join('{"type":"s","data":%s}\n' % x for x in ('"ntfs"', '"%s"' % UUID, '"%s"' % label, "true", "false"))
+
+    def test_a_strange_label(self):
+        for label in ("a\u2028b", "a\u0085b", "a\u2029b"):
+            with self.subTest(label=label):
+                self.assertEqual(self.describe(self.block(label))["Block.IdLabel"], label)
+
+    def test_words_that_make_no_sense_are_no_answer(self):
+        for text in ("{", '{"type":"s"}\n', "", self.block("x")[:40]):
+            self.assertIsNone(self.describe(text))
 
 
 @unittest.skipUnless(shutil.which("node"), "node runs the polkit rule")

@@ -1,3 +1,11 @@
+raye-base (1.1.1~dev1) resolute; urgency=medium
+
+  * An apt upgrade no longer fails on NVIDIA's DKMS package: it skips the Raye
+    kernel, which it cannot build for, and Raye's own driver modules take its
+    place.
+
+ -- whozach <354028294+whozach@users.noreply.github.com>  Wed, 30 Dec 2026 03:39:57 +0000
+
 raye-base (1.1.0) resolute; urgency=medium
 
   * Raye 4.0. The same as 1.1.0~dev17; the system calls itself Raye Linux 4.0

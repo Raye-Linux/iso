@@ -1,3 +1,11 @@
+raye-base (1.1.1~dev4) resolute; urgency=medium
+
+  * NVIDIA: a new PC gets its driver again when Ubuntu has a newer one than
+    Raye's kernel modules fit. The version that fits is installed, and a
+    later update brings the newer one.
+
+ -- techoraye <techoraye@users.noreply.github.com>  Wed, 30 Dec 2026 17:46:00 +0000
+
 raye-base (1.1.1~dev3) resolute; urgency=medium
 
   * Windows drives inside the PC that you opened once in Files open again at

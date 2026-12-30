@@ -1,0 +1,15 @@
+[Unit]
+Description=Open this person's Windows drives before Steam starts
+ConditionPathExists=/var/lib/raye/windows-drives/%u
+# After the desktop, so that it never waits for a disk; only a Steam that
+# starts by itself does (the archive's, Valve's and the Store's)
+After=graphical-session.target
+Before=app-steam@autostart.service app-com.valvesoftware.Steam@autostart.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/raye-windows-drives open
+TimeoutStartSec=20
+
+[Install]
+WantedBy=graphical-session.target

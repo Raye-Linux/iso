@@ -1,0 +1,236 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Windows (NTFS) drives inside this PC open again at sign-in, at the same
+place, once they were opened with the root password in Files.
+
+  raye-windows-drives remember   root, each time udisks opens or closes a
+                                 drive: keeps the list of each person
+  raye-windows-drives open       the person, at sign-in: opens their list
+
+The list is /var/lib/raye/windows-drives/<person>, one "<volume id>
+<partition id>" per line: ids and not sdb2, a name that moves from one
+start to the next. 50-raye-windows-drives.rules lets that person open these
+without the password. Only data drives get in: no Windows system, EFI,
+recovery or BitLocker volume, no USB stick. A drive the person ejects
+leaves the list. The mount itself, and the refusal of a drive Windows did
+not close, is mount.ntfs3's.
+"""
+import concurrent.futures
+import grp
+import json
+import os
+import pwd
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+LISTS = Path(os.environ.get("RAYE_DRIVES_LISTS", "/var/lib/raye/windows-drives"))
+SEEN = Path(os.environ.get("RAYE_DRIVES_SEEN", "/run/raye/windows-drives-open.json"))
+MOUNTINFO = os.environ.get("RAYE_DRIVES_MOUNTINFO", "/proc/self/mountinfo")
+MEDIA = os.environ.get("RAYE_DRIVES_MEDIA", "/run/media")
+DISK = Path(os.environ.get("RAYE_DRIVES_DISK", "/dev/disk"))
+ADMINS = "sudo"
+# "Basic data" of a GPT disk, and NTFS on an old (MBR) one. Recovery, EFI
+# and reserved partitions have types of their own.
+DATA_TYPES = {"ebd0a0a2-b9e5-4433-87c0-68b6b72699c7", "0x7", "0x07"}
+MOUNT_SECONDS = 15
+LINE = re.compile(r"[0-9A-Fa-f]{16} [0-9A-Fa-f-]{4,40}")
+
+
+def say(text):
+    print("raye-windows-drives: " + text, file=sys.stderr)
+
+
+def unescape(field):
+    return re.sub(r"\\([0-7]{3})", lambda m: chr(int(m.group(1), 8)), field)
+
+
+def opened_drives():
+    """(person, device, folder) of every NTFS volume udisks holds open. The
+    folder has the volume's label in it: only the line's end and plain
+    spaces separate, not the other blanks a label may hold."""
+    out = []
+    for line in Path(MOUNTINFO).read_text(errors="surrogateescape", newline="\n").split("\n"):
+        left, _, right = line.partition(" - ")
+        if not right:
+            continue
+        where, kind = unescape(left.split(" ")[4]), right.split(" ")
+        if len(kind) < 2 or kind[0] not in ("ntfs3", "ntfs", "fuseblk"):
+            continue
+        parts = Path(where).parts
+        if where.startswith(MEDIA + "/") and len(parts) == len(Path(MEDIA).parts) + 2:
+            out.append((parts[-2], unescape(kind[1]), where))
+    return out
+
+
+def describe(device):
+    """What udisks knows about a partition, or None."""
+    name = os.path.basename(os.path.realpath(device))
+    if not re.fullmatch(r"[a-z0-9]+", name):
+        return None  # dm-0 and others: unlocked containers, not a partition
+    path = "/org/freedesktop/UDisks2/block_devices/" + name
+    out = {}
+    for iface, props in (("Block", ("IdType", "IdUUID", "IdLabel", "HintSystem", "HintIgnore")),
+                         ("Partition", ("Type", "UUID"))):
+        try:
+            done = subprocess.run(
+                ["busctl", "--system", "--json=short", "get-property", "org.freedesktop.UDisks2", path,
+                 "org.freedesktop.UDisks2." + iface, *props], capture_output=True, text=True, timeout=10)
+        except subprocess.TimeoutExpired:
+            return None
+        if done.returncode:
+            return None
+        values = [json.loads(line)["data"] for line in done.stdout.splitlines() if line.strip()]
+        out.update({iface + "." + p: v for p, v in zip(props, values)})
+    return out
+
+
+def child(folder, name):
+    """The entry of that name, whatever its capitals: NTFS ignores them."""
+    return next((e for e in Path(folder).iterdir() if e.name.lower() == name), None)
+
+
+def holds_a_system(folder):
+    """A Windows (or its start files) lives there."""
+    if any(child(folder, n) for n in ("hiberfil.sys", "bootmgr", "bootnxt")):
+        return True
+    windows = child(folder, "windows")
+    return bool(windows and child(windows, "system32"))
+
+
+def is_admin(person):
+    try:
+        user, group = pwd.getpwnam(person), grp.getgrnam(ADMINS)
+    except KeyError:
+        return False
+    return person in group.gr_mem or user.pw_gid == group.gr_gid
+
+
+def line_of(device, folder):
+    """(the list's line for a drive, may it open by itself); no line for
+    what is not an internal Windows data partition, or cannot be told."""
+    d = describe(device)
+    if not d or d["Block.IdType"] != "ntfs" or not d["Block.HintSystem"] or d["Block.HintIgnore"]:
+        return None, False
+    line = "%s %s" % (d["Block.IdUUID"], d["Partition.UUID"])
+    if d["Partition.Type"].lower() not in DATA_TYPES or not LINE.fullmatch(line):
+        return None, False
+    try:
+        return line, not holds_a_system(folder)
+    except OSError:
+        return None, False
+
+
+def read_list(person):
+    try:
+        lines = (LISTS / person).read_text().splitlines()
+    except OSError:
+        return []
+    return [x for x in lines if LINE.fullmatch(x)]
+
+
+def write_list(person, lines):
+    LISTS.mkdir(mode=0o755, parents=True, exist_ok=True)
+    new = LISTS / ("." + person + ".new")
+    new.write_text("".join(x + "\n" for x in lines))
+    new.chmod(0o644)
+    new.replace(LISTS / person)
+
+
+def device_of(line):
+    """The partition of a line if it is in the PC now."""
+    device = DISK / "by-partuuid" / line.split()[1]
+    return device if device.exists() else None
+
+
+def stopping():
+    done = subprocess.run(["systemctl", "is-system-running"], capture_output=True, text=True)
+    return done.stdout.strip() == "stopping"
+
+
+def remember_once(drives):
+    try:
+        before = {tuple(x) for x in json.loads(SEEN.read_text())}
+    except (OSError, ValueError, TypeError):
+        before = set()
+    still = {(person, os.path.realpath(device)) for person, device, _ in drives}
+    now = {(p, x) for p, x in before if (p, os.path.realpath(DISK / "by-partuuid" / x.split()[1])) in still}
+    for person, device, folder in drives:
+        if not is_admin(person):
+            continue
+        line, allowed = line_of(device, folder)
+        if not line:
+            continue
+        known = read_list(person)
+        if not allowed:  # Windows was installed on it since
+            now.discard((person, line))
+            if line in known:
+                write_list(person, [x for x in known if x != line])
+            continue
+        now.add((person, line))
+        if line not in known:
+            write_list(person, known + [line])
+            say("a drive now opens at sign-in for " + person)
+    gone = {(p, x) for p, x in before - now if device_of(x)}
+    if gone and not stopping():
+        for person, line in gone:
+            write_list(person, [x for x in read_list(person) if x != line])
+            say("an ejected drive stays closed for " + person)
+    SEEN.parent.mkdir(parents=True, exist_ok=True)
+    SEEN.write_text(json.dumps(sorted(now)))
+
+
+def remember():
+    """systemd's path unit misses what changes while this runs, so look
+    again until nothing moved for a second."""
+    last = None
+    while (drives := opened_drives()) != last:
+        remember_once(drives)
+        last = drives
+        time.sleep(float(os.environ.get("RAYE_DRIVES_SETTLE", "1")))
+    return 0
+
+
+def open_one(line):
+    device = device_of(line)
+    if not device:
+        return "not in this PC now"
+    facts = describe(device)
+    if not facts or not facts["Block.HintSystem"]:
+        return "not an internal drive now"
+    try:
+        done = subprocess.run(["udisksctl", "mount", "--no-user-interaction", "-b", os.path.realpath(device)],
+                              capture_output=True, text=True, timeout=MOUNT_SECONDS)
+    except subprocess.TimeoutExpired:
+        return "no answer after %d s" % MOUNT_SECONDS
+    return (done.stdout + done.stderr).strip()
+
+
+def label_of(line):
+    device = device_of(line)
+    facts = describe(device) if device else None
+    return facts["Block.IdLabel"] if facts else ""
+
+
+def open_all():
+    """All at once, so that one slow disk holds nobody up; drives with the
+    same label one after the other, so that each keeps its folder."""
+    groups = {}
+    for line in read_list(pwd.getpwuid(os.getuid()).pw_name):
+        groups.setdefault(label_of(line), []).append(line)
+    if not groups:
+        return 0
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+        for answers in pool.map(lambda lines: [open_one(x) for x in lines], groups.values()):
+            for answer in answers:
+                say(answer)
+    return 0
+
+
+if __name__ == "__main__":
+    jobs = {"remember": remember, "open": open_all}
+    if len(sys.argv) != 2 or sys.argv[1] not in jobs:
+        sys.exit("usage: raye-windows-drives remember|open")
+    sys.exit(jobs[sys.argv[1]]())

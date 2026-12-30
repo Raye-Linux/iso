@@ -118,6 +118,12 @@ raye-system  release/dualboot/raye-dualboot.service       usr/lib/systemd/system
 raye-system  release/dualboot/raye-restart-to-windows.desktop  usr/share/raye/dualboot/raye-restart-to-windows.desktop
 # asked before a Windows drive opens for writing
 raye-system  release/windowsdrives/mount.ntfs3               usr/sbin/mount.ntfs3
+# Windows drives inside the PC open again at sign-in
+raye-system  release/windowsdrives/raye-windows-drives            usr/libexec/raye-windows-drives
+raye-system  release/windowsdrives/50-raye-windows-drives.rules   usr/share/polkit-1/rules.d/50-raye-windows-drives.rules
+raye-system  release/windowsdrives/raye-windows-drives.path       usr/lib/systemd/system/raye-windows-drives.path
+raye-system  release/windowsdrives/raye-windows-drives.service    usr/lib/systemd/system/raye-windows-drives.service
+raye-system  release/windowsdrives/raye-windows-drives-open.service  usr/lib/systemd/user/raye-windows-drives-open.service
 raye-system  release/dualboot/org.raye.boot-windows.policy     usr/share/polkit-1/actions/org.raye.boot-windows.policy
 
 # Tuning (KP-3).

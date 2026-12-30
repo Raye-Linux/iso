@@ -1,0 +1,8 @@
+[Unit]
+Description=Notice the Windows drives opened and ejected in Files
+
+[Path]
+PathChanged=/run/udisks2/mounted-fs
+
+[Install]
+WantedBy=multi-user.target

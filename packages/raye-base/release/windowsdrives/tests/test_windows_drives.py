@@ -50,6 +50,10 @@ class Keeper(unittest.TestCase):
         self.assertEqual(self.opened(), [LINE])
         self.assertEqual(self.opened(), [LINE])
 
+    def test_a_drive_and_its_copy_are_one_line(self):
+        self.d.remember_once([("ana", str(self.device), str(self.folder))] * 2)
+        self.assertEqual(self.d.read_list("ana"), [LINE])
+
     def test_only_an_administrator(self):
         self.assertEqual(self.opened("guest"), [])
 
@@ -164,8 +168,14 @@ class Keeper(unittest.TestCase):
         for now in ([a], [a, b], [b], [b, a]):
             self.d.remember_once(now)
         self.assertEqual(self.d.read_list("ana"), [LINE, UUID + " " + other])
-        self.d.remember_once([b, ("ana", str(self.device), str(self.dir / "Games10"))])
-        self.assertEqual(self.d.read_list("ana"), [UUID + " " + other, LINE])
+        # A came late once and got another folder: the next start puts it right
+        self.d.remember_once([("ana", str(self.dir / "sdc2"), str(self.folder)),
+                              ("ana", str(self.device), str(self.dir / "Games1"))])
+        self.assertEqual(self.d.read_list("ana"), [LINE, UUID + " " + other])
+
+    def test_the_tenth_drive_with_one_label_comes_after_the_second(self):
+        self.assertEqual(self.d.placed(["a", "b"], "c", {"a": "/m/Games", "b": "/m/Games2", "c": "/m/Games10"}), ["a", "b", "c"])
+        self.assertEqual(self.d.placed(["a", "b"], "c", {"b": "/m/Games2", "c": "/m/Games1"}), ["a", "c", "b"])
 
     def test_a_copy_of_a_drive_opens_neither(self):
         self.d.twins = lambda part: 2

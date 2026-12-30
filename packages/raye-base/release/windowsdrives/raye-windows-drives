@@ -144,11 +144,14 @@ def write_list(person, lines):
     new.replace(LISTS / person)
 
 
-def in_folder_order(known, folders):
-    """Drives with one label get "Games", "Games1"... in the order they
-    open: so the ones open now stand in the order of their folders."""
-    order = iter(sorted((x for x in known if x in folders), key=lambda x: (len(folders[x]), folders[x])))
-    return [next(order) if x in folders else x for x in known]
+def placed(known, line, folders):
+    """The list with a new line in it. Drives with one label get "Games",
+    "Games1"... in the order they open, so it goes before the first one
+    that has a later folder now. Lines already there never move."""
+    def rank(x):
+        return len(folders[x]), folders[x]
+    at = next((n for n, x in enumerate(known) if x in folders and rank(x) > rank(line)), len(known))
+    return known[:at] + [line] + known[at:]
 
 
 def twins(part):
@@ -174,7 +177,7 @@ def remember_once(drives):
     except (OSError, ValueError, TypeError):
         before = set()
     still = {(person, os.path.realpath(device)) for person, device, _ in drives}
-    folders = {}
+    folders, fresh = {}, []
     now = {(p, x) for p, x in before if (p, os.path.realpath(DISK / "by-partuuid" / x.split()[1])) in still}
     for person, device, folder in drives:
         if not is_admin(person):
@@ -190,13 +193,11 @@ def remember_once(drives):
             continue
         now.add((person, line))
         folders.setdefault(person, {})[line] = folder
-        if line not in known:
-            write_list(person, known + [line])
-            say("a drive now opens at sign-in for " + person)
-    for person, places in folders.items():
-        known = read_list(person)
-        if in_folder_order(known, places) != known:
-            write_list(person, in_folder_order(known, places))
+        if line not in known and (person, line) not in fresh:
+            fresh.append((person, line))
+    for person, line in fresh:
+        write_list(person, placed(read_list(person), line, folders[person]))
+        say("a drive now opens at sign-in for " + person)
     gone = {(p, x) for p, x in before - now if device_of(x)}
     if gone and not stopping():
         for person, line in gone:

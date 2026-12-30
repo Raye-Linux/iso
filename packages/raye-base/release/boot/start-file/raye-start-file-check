@@ -1,12 +1,25 @@
 #!/usr/bin/python3
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Reads an initramfs to its end. Exit code 3: it is cut or damaged."""
+import bz2
+import gzip
+import lzma
 import subprocess
 import sys
 
 CUT = 3
 CPIO_MAGIC = (b"070701", b"070702")
 ZSTD_MAGIC = b"\x28\xb5\x2f\xfd"
+COMPRESSED = (
+    (b"\x1f\x8b", "gzip"),
+    (b"BZh", "bzip2"),
+    (b"\xfd7zXZ\x00", "xz"),
+    (b"\x5d\x00\x00", "lzma"),
+    (b"\x89LZO\x00\x0d\x0a\x1a\x0a", "lzo"),
+    (b"\x04\x22\x4d\x18", "lz4"),
+    (b"\x02\x21\x4c\x18", "lz4"),
+    (ZSTD_MAGIC, "zstd"),
+)
 HEADER = 110
 NAME_SIZE = slice(94, 102)
 FILE_SIZE = slice(54, 62)
@@ -49,6 +62,36 @@ def skip_padding(f):
         f.seek(-1, 1)
 
 
+def check_compressed(path, offset, compression):
+    """Read a compressed initramfs layer through its end marker."""
+    with open(path, "rb") as f:
+        f.seek(offset)
+        if compression == "gzip":
+            stream = gzip.GzipFile(fileobj=f)
+        elif compression == "bzip2":
+            stream = bz2.BZ2File(f)
+        elif compression in ("xz", "lzma"):
+            stream = lzma.LZMAFile(f)
+        else:
+            command = {
+                "lzo": ["lzop", "-d", "-c"],
+                "lz4": ["lz4", "-d", "-c"],
+                "zstd": ["zstd", "-q", "-d", "-c"],
+            }[compression]
+            try:
+                result = subprocess.run(command, stdin=f, stdout=subprocess.DEVNULL, check=False)
+            except OSError as e:
+                raise Cut(f"cannot check its {compression} part") from e
+            if result.returncode:
+                raise Cut(f"its {compression} part ends too early or is damaged")
+            return
+        try:
+            while stream.read(1024 * 1024):
+                pass
+        except (EOFError, OSError, lzma.LZMAError) as e:
+            raise Cut(f"its {compression} part ends too early or is damaged") from e
+
+
 def check(path):
     with open(path, "rb") as f:
         end = f.seek(0, 2)
@@ -56,18 +99,16 @@ def check(path):
         if not end:
             raise Cut("it is empty")
         while f.tell() < end:
+            offset = f.tell()
             magic = f.read(6)
-            f.seek(-len(magic), 1)
-            if magic.startswith(ZSTD_MAGIC):
-                # an unbuffered position for the program that reads on
-                with open(path, "rb", buffering=0) as rest:
-                    rest.seek(f.tell())
-                    if subprocess.run(["zstd", "-q", "-d", "-c"], stdin=rest,
-                                      stdout=subprocess.DEVNULL, check=False).returncode:
-                        raise Cut("its compressed part ends too early")
+            compression = next((name for signature, name in COMPRESSED
+                                if magic.startswith(signature)), None)
+            if compression:
+                check_compressed(path, offset, compression)
                 return
             if magic not in CPIO_MAGIC:
-                return      # another compression: nothing known against it
+                raise Cut("an entry is damaged or uses an unknown compression")
+            f.seek(offset)
             skip_archive(f, end)
             skip_padding(f)
 

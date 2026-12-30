@@ -1,7 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """A cut start file is never reported as a good one to update-initramfs."""
+import bz2
+import gzip
+import lzma
 import os
 import pathlib
+import shutil
 import subprocess
 
 import pytest
@@ -30,13 +34,16 @@ def zstd(data):
 
 
 PLAIN = cpio({"kernel/x86/microcode/GenuineIntel.bin": b"m" * 5001}) + cpio({"a.ko.zst": b"k" * 7000})
-GOOD = PLAIN + zstd(cpio({"init": os.urandom(300000)}))
+HAS_ZSTD = shutil.which("zstd") is not None
+GOOD = PLAIN + (zstd(cpio({"init": os.urandom(300000)})) if HAS_ZSTD
+                else cpio({"init": os.urandom(300000)}))
 
 
 def check(tmp_path, data):
     p = tmp_path / "initrd"
     p.write_bytes(data)
-    return subprocess.run(["python3", "-I", str(CHECK), str(p)], capture_output=True, text=True, timeout=20)
+    return subprocess.run(["python3", "-I", str(CHECK), str(p)],
+                          capture_output=True, text=True, timeout=20)
 
 
 def test_a_whole_file_passes(tmp_path):
@@ -44,6 +51,7 @@ def test_a_whole_file_passes(tmp_path):
     assert r.returncode == 0, r.stderr
 
 
+@pytest.mark.skipif(not HAS_ZSTD, reason="zstd command is not installed")
 @pytest.mark.parametrize("cut", [1, 100, 150000, 299000, 306000, 310000, 312000])
 def test_a_cut_file_is_found(tmp_path, cut):
     assert check(tmp_path, GOOD[:-cut]).returncode == 3
@@ -57,8 +65,29 @@ def test_only_plain_archives_pass(tmp_path):
     assert check(tmp_path, PLAIN).returncode == 0
 
 
-def test_another_compression_is_left_alone(tmp_path):
-    assert check(tmp_path, PLAIN + b"\x1f\x8b" + b"x" * 100).returncode == 0
+@pytest.mark.skipif(not HAS_ZSTD, reason="zstd command is not installed")
+def test_a_truncated_zstd_layer_is_found(tmp_path):
+    assert check(tmp_path, GOOD[:-100]).returncode == 3
+
+
+def test_unknown_compression_is_rejected(tmp_path):
+    assert check(tmp_path, PLAIN + b"unknown compression").returncode == 3
+
+
+@pytest.mark.parametrize("compress", [gzip.compress, bz2.compress, lzma.compress])
+def test_supported_compressed_layers_are_read_to_the_end(tmp_path, compress):
+    layer = compress(cpio({"init": b"contents"}))
+    assert check(tmp_path, PLAIN + layer).returncode == 0
+
+
+@pytest.mark.parametrize("compress", [gzip.compress, bz2.compress, lzma.compress])
+def test_truncated_supported_compressed_layers_are_rejected(tmp_path, compress):
+    layer = compress(cpio({"init": b"contents"}))
+    assert check(tmp_path, PLAIN + layer[:-5]).returncode == 3
+
+
+def test_damaged_compressed_layer_is_not_accepted(tmp_path):
+    assert check(tmp_path, PLAIN + b"\x1f\x8b" + b"x" * 100).returncode == 3
 
 
 def wrap(tmp_path, body, out, args=("--create", "-C", "x"), checker=None):
@@ -77,39 +106,46 @@ def source(tmp_path, data=GOOD):
     return p
 
 
+@pytest.mark.skipif(os.name != "posix", reason="the wrapper tests need bash and /dev/full")
 def test_a_good_build_is_written_unchanged(tmp_path):
     r = wrap(tmp_path, f"cat {source(tmp_path)}", tmp_path / "out")
     assert r.returncode == 0, r.stderr
     assert (tmp_path / "out").read_bytes() == GOOD
 
 
+@pytest.mark.skipif(os.name != "posix", reason="the wrapper tests need bash and /dev/full")
 def test_a_full_disk_is_an_error_even_when_3cpio_says_success(tmp_path):
     r = wrap(tmp_path, f"cat {source(tmp_path)}; exit 0", "/dev/full")
     assert r.returncode != 0
     assert "No space left on device" in r.stderr
 
 
+@pytest.mark.skipif(os.name != "posix", reason="the wrapper tests need bash and /dev/full")
 def test_a_file_cut_by_3cpio_itself_is_an_error(tmp_path):
     r = wrap(tmp_path, f"head -c 100000 {source(tmp_path)}; exit 0", tmp_path / "out")
     assert r.returncode != 0
     assert "No space left" not in r.stderr
 
 
+@pytest.mark.skipif(os.name != "posix", reason="the wrapper tests need bash and /dev/full")
 def test_the_error_of_3cpio_is_kept(tmp_path):
     assert wrap(tmp_path, f"cat {source(tmp_path)}; exit 7", tmp_path / "out").returncode != 0
 
 
+@pytest.mark.skipif(os.name != "posix", reason="the wrapper tests need bash and /dev/full")
 def test_a_check_that_cannot_run_does_not_stop_the_build(tmp_path):
     broken = tmp_path / "no-such-check"
     assert wrap(tmp_path, f"cat {source(tmp_path)}", tmp_path / "out", checker=broken).returncode == 0
 
 
+@pytest.mark.skipif(os.name != "posix", reason="the wrapper tests need bash and /dev/full")
 def test_other_uses_of_3cpio_go_straight_through(tmp_path):
     r = wrap(tmp_path, 'echo "$@"; exit 5', tmp_path / "out", args=("-t", "a b"))
     assert r.returncode == 5
     assert (tmp_path / "out").read_text() == "-t a b\n"
 
 
+@pytest.mark.skipif(os.name != "posix", reason="mkinitramfs hook uses a POSIX shell")
 def test_mkinitramfs_finds_the_wrapper_first(tmp_path):
     r = subprocess.run(["sh", "-euc", f". {CONF}; echo $PATH"], env={"PATH": "/usr/bin:/sbin:/bin"},
                        capture_output=True, text=True)

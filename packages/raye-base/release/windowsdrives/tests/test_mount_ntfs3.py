@@ -16,6 +16,7 @@ class Guard(unittest.TestCase):
     def setUp(self):
         self.dir = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.dir)
+        self.guard = HERE / "mount.ntfs3"
         self.run_dir, self.log = self.dir / "run", self.dir / "log"
 
     def tool(self, name, body):
@@ -39,7 +40,7 @@ class Guard(unittest.TestCase):
             self.tool("id", "echo 0\n")
         env = {"RAYE_DRIVES_PATH": "%s:/usr/bin:/bin" % self.dir, "RAYE_DRIVES_RUN": str(self.run_dir)}
         self.tool("findmnt", '[ "$*" = "-nr -t ntfs3 -S %s -o FS-OPTIONS" ] || { echo rw; exit 0; }\nprintf "%%s" "%s"\n' % (real, opened))
-        done = subprocess.run(["sh", str(HERE / "mount.ntfs3"), device, "/folder", *before, "-o", options],
+        done = subprocess.run(["sh", str(self.guard), device, "/folder", *before, "-o", options],
                               env=env, capture_output=True, text=True)
         self.said = done.stderr
         note = self.run_dir / "sdx9"
@@ -157,6 +158,33 @@ class Guard(unittest.TestCase):
         rc, log, note = self.mount(0, "rw,user")
         self.assertEqual((rc, note, log), (1, None, ""))
         self.assertIn("root", self.said)
+
+    def damaged(self, lines):
+        self.guard = self.dir / "damaged"
+        self.guard.write_text("".join(lines))
+
+    def test_a_damaged_guard_never_writes_and_never_stops_the_start(self):
+        whole = (HERE / "mount.ntfs3").read_text().splitlines(True)
+        net = next(n for n, line in enumerate(whole) if line.endswith("' EXIT\n")) + 1
+        for n in range(1, len(whole)):
+            for rest in ([], ["if then fi (\n"], ["echo $not_set\n"]):
+                self.damaged(whole[:n] + rest)
+                with self.subTest(lines=n, then=rest):
+                    rc, log, _ = self.mount(14, "rw,uid=1000")
+                    mounts = [x for x in log.splitlines() if x.startswith("mount")]
+                    self.assertEqual([x for x in mounts if " -o ro -- " not in x], [])
+                    if n >= net:
+                        self.assertEqual((rc, mounts), (0, ["mount -i -t ntfs3 -o rw,uid=1000 -o ro -- /dev/sdx9 /folder"]))
+                        rc, log, _ = self.mount(14)
+                        self.assertNotEqual(rc, 0)
+                        self.assertNotIn("mount -i", log)
+
+    def test_a_no_stays_a_no(self):
+        # the net for a damaged file must not open what the file refused
+        rc, log, _ = self.mount(0, "remount,rw", opened="ro,uid=0")
+        self.assertEqual((rc, log), (32, ""))
+        self.tool("id", "echo 1000\n")
+        self.assertEqual(self.mount(0, "rw,user")[:2], (1, ""))
 
     def test_no_repair_tool_is_ever_called(self):
         code = "\n".join(x for x in (HERE / "mount.ntfs3").read_text().splitlines() if not x.startswith("#"))

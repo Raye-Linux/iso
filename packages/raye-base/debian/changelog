@@ -15,6 +15,8 @@ raye-base (1.1.1~dev1) resolute; urgency=medium
 
 raye-base (1.1.0) resolute; urgency=medium
 
+  * Check that the Recycle Bin desktop link has a name for every supported
+    Raye language.
   * Raye 4.0. The same as 1.1.0~dev17; the system calls itself Raye Linux 4.0
     (Moonbow).
 

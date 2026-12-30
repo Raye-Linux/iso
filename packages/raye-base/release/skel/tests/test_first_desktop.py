@@ -28,6 +28,7 @@ WANTS = "graphical-session-pre.target.wants"
 
 WINDOWS_EN = ["Desktop", "Documents", "Downloads", "Music", "Pictures", "Videos"]
 WINDOWS_FR = ["Bureau", "Documents", "Images", "Musique", "Téléchargements", "Vidéos"]
+LANGUAGES = {"de", "es", "fr", "hu", "it", "pt_BR", "ru", "uk"}
 
 HAVE_XDG = shutil.which("xdg-user-dirs-update") and shutil.which("xdg-user-dir")
 
@@ -177,6 +178,9 @@ class SkelTree(unittest.TestCase):
         self.assertEqual(d["URL"], "trash:/")
         self.assertEqual(d["Name"], "Recycle Bin")
         self.assertEqual(d["Name[fr]"], "Corbeille")
+        translated_names = {key[5:-1] for key in d if key.startswith("Name[") and key.endswith("]")}
+        self.assertEqual(translated_names, LANGUAGES)
+        self.assertTrue(all(d[f"Name[{language}]"] for language in LANGUAGES))
         self.assertEqual(d["Icon"], "user-trash-full")
         self.assertEqual(d["EmptyIcon"], "user-trash")
         self.assertIn("Comment[fr]", d)

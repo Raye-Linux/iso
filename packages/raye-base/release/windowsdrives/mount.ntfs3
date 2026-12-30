@@ -1,0 +1,106 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# mount calls this for every "-t ntfs3" (mount.<type>): Files, the drives
+# opened at sign-in and fstab lines all pass here.
+#
+#   mount.ntfs3 DEVICE FOLDER [-sfnv] [-N namespace] [-o options]
+#
+# The kernel's ntfs3 driver does not look for a Windows that sleeps on the
+# volume, and it empties the journal before it looks at the "not closed"
+# mark: it writes even to a volume that it then refuses. Written to in that
+# state, the volume is damaged when Windows wakes up. So ask first, and
+# never write, never force, never repair:
+#
+#   asked by udisks (Files)   refused; the reason is one word in
+#                             /run/raye/windows-drives/<device>, which
+#                             Files turns into a sentence
+#   anything else (fstab)     opened read-only, so that the PC still starts
+#
+# Reasons: hibernated, unclean (its journal is open: Fast Startup, or a PC
+# that lost power), dirty (Windows has to check it), unreadable (no clear
+# answer, whatever the cause: only a clear "closed" opens it for writing).
+set -u
+PATH=${RAYE_DRIVES_PATH:-/usr/sbin:/usr/bin:/sbin:/bin}
+LC_ALL=C
+export PATH LC_ALL
+run=${RAYE_DRIVES_RUN:-/run/raye/windows-drives}
+
+[ $# -ge 2 ] || { echo "usage: mount.ntfs3 DEVICE FOLDER [-o options]" >&2; exit 1; }
+dev=$1 dir=$2
+shift 2
+
+# for a "user" line in fstab, mount gives up its rights before it comes here
+if [ "$(id -u)" != 0 ]; then
+    echo "mount.ntfs3: only root can open this line of /etc/fstab: sudo mount $dir" >&2
+    exit 1
+fi
+
+options=
+take=
+for arg in "$@"; do
+    [ -n "$take" ] && options=$options,$arg
+    take=
+    [ "$arg" = -o ] && take=yes
+done
+has() { case ",$options," in *",$1,"*) return 0 ;; esac; return 1; }
+
+# the last of "ro" and "rw" counts
+write=yes
+set -f
+IFS=,
+for word in $options; do
+    case $word in ro) write= ;; rw) write=yes ;; esac
+done
+unset IFS
+set +f
+
+# the drive itself: a /dev/disk/by-* link could point elsewhere after the check
+real=$(readlink -f -- "$dev") || real=$dev
+note=$run/${real##*/}
+rm -f -- "$note" 2>/dev/null
+tell() {
+    mkdir -p -- "$run" 2>/dev/null && printf '%s\n' "$1" >"$note" 2>/dev/null
+    echo "mount.ntfs3: $dev is not opened for writing: $1" >&2
+}
+
+# read-only never writes; -i: mount itself, not this file again
+[ -z "$write" ] && exec mount -i -t ntfs3 "$@" -o ro -- "$real" "$dir"
+
+# open already: it was asked then, and the tools below cannot ask now
+opened=$(findmnt -nr -t ntfs3 -S "$real" -o FS-OPTIONS 2>/dev/null | head -n 1)
+case $opened in
+    rw*) exec mount -i -t ntfs3 "$@" -- "$real" "$dir" ;;
+    ro*)
+        # a second fstab line must not stop the start of the PC
+        has remount || has uhelper=udisks2 || exec mount -i -t ntfs3 "$@" -o ro -- "$real" "$dir"
+        echo "mount.ntfs3: $dev is open read-only: umount it first, then mount it for writing" >&2
+        exit 32 ;;
+esac
+
+# The mark first: ntfsinfo only reads (-f: it answers for a marked volume
+# too), the probe may tidy a volume where Windows does not sleep.
+ask() {
+    flags=$(ntfsinfo -f -m "$real" 2>/dev/null | sed -n 's/^[[:space:]]*Volume Flags:/flags/p')
+    case $flags in *DIRTY*) reason=dirty; return ;; esac
+    ntfs-3g.probe --readwrite "$real" >/dev/null 2>&1
+    case $? in
+        0) if [ -n "$flags" ]; then reason=; else reason=unreadable; fi ;;
+        # a PC that lost power while the drive was open: Windows can repair it
+        13) reason=dirty ;;
+        14) reason=hibernated ;;
+        15) reason=unclean ;;
+        *) reason=unreadable ;;
+    esac
+}
+# twice more if there is no clear answer: another check may be running
+ask
+for again in 1 2; do
+    [ "$reason" = unreadable ] || break
+    sleep 1
+    ask
+done
+[ -z "$reason" ] && exec mount -i -t ntfs3 "$@" -- "$real" "$dir"
+
+tell "$reason"
+has uhelper=udisks2 && exit 32
+exec mount -i -t ntfs3 "$@" -o ro -- "$real" "$dir"

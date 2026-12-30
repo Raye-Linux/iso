@@ -116,6 +116,8 @@ raye-system  release/dualboot/raye-dualboot              usr/libexec/raye-dualbo
 raye-system  release/dualboot/raye-restart-to-windows     usr/bin/raye-restart-to-windows
 raye-system  release/dualboot/raye-dualboot.service       usr/lib/systemd/system/raye-dualboot.service
 raye-system  release/dualboot/raye-restart-to-windows.desktop  usr/share/raye/dualboot/raye-restart-to-windows.desktop
+# asked before a Windows drive opens for writing
+raye-system  release/windowsdrives/mount.ntfs3               usr/sbin/mount.ntfs3
 raye-system  release/dualboot/org.raye.boot-windows.policy     usr/share/polkit-1/actions/org.raye.boot-windows.policy
 
 # Tuning (KP-3).

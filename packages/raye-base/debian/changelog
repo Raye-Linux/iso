@@ -1,3 +1,10 @@
+raye-base (1.1.1) resolute; urgency=medium
+
+  * Chrome and other Secret Service apps can unlock KWallet at sign-in on
+    Plasma 6; SDDM now starts KWallet's ksecretd service through PAM.
+
+ -- techoraye <techoraye@users.noreply.github.com>  Wed, 30 Dec 2026 22:41:42 +0000
+
 raye-base (1.1.0) resolute; urgency=medium
 
   * Raye 4.0. The same as 1.1.0~dev17; the system calls itself Raye Linux 4.0

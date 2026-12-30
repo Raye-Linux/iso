@@ -458,6 +458,9 @@ raye-desktop  release/xdg                     etc/xdg
 
 # No smartcard check on the lock screen (pam_sss is not shipped).
 raye-desktop  release/pam/kde-smartcard  etc/pam.d/kde-smartcard
+# Plasma 6 uses ksecretd for KWallet's Secret Service. SDDM's stock PAM
+# entry doesn't name it, so the PAM unlock reaches no wallet daemon.
+raye-desktop  release/pam/sddm  etc/pam.d/sddm  divert
 
 # Firefox as Raye's browser (GP-46). Default prefs only, no policies.json:
 # a policy makes Firefox say the browser is managed by an organization.

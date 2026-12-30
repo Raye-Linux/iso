@@ -51,6 +51,8 @@ class PC:
         (tmp / "list").write_text(LIST)
         # dpkg-query -W -f=FORMAT PATTERN...: answers from the "installed" file
         self.stub("dpkg-query", "#!/bin/sh\n" + log + f'cat {self.installed}\n')
+        # the newest driver fits the modules (test_driver_fit.py has the rest)
+        self.stub("raye-driver-fit", "#!/bin/sh\n" + log)
 
     def set_cards(self, cards):
         pci = self.sys / "bus" / "pci" / "devices"
@@ -79,7 +81,7 @@ class PC:
 
     def env(self, **extra):
         env = {"PATH": f"{self.bin}:/usr/bin:/bin", "RAYE_DRIVERS_STATE": str(self.state),
-               "RAYE_SYS": str(self.sys)}
+               "RAYE_SYS": str(self.sys), "RAYE_DRIVER_FIT": str(self.bin / "raye-driver-fit")}
         env.update(extra)
         return env
 
@@ -194,6 +196,58 @@ def test_on_the_raye_kernel_nvidia_comes_with_the_raye_kernel_s_own_modules(tmp_
     assert "generic" not in install and "dkms" not in install
     assert (pc.state / "drivers-done").exists()
     assert pc.calls("ubuntu-drivers") == ["ubuntu-drivers devices"]
+
+
+def test_ubuntu_is_ahead_so_the_driver_that_fits_the_modules_comes_in(tmp_path):
+    # 28 Dec 2026: Ubuntu had 595.112.13, Raye's modules were 595.112.07, and
+    # no new install of the driver worked
+    pc = PC(tmp_path)
+    raye_archive(pc, "linux-modules-nvidia-595-raye")
+    pc.stub("raye-driver-fit", '#!/bin/sh\n[ "$*" = "pin nvidia-driver-595 linux-modules-nvidia-595-raye" ] && echo CHOICE\n')
+    pc.stub("apt-get", f"""#!/bin/sh
+echo "apt-get $*" >> {pc.log}
+for a in "$@"; do case $a in Dir::Etc::preferences=*) cp "${{a#*=}}" {tmp_path}/used ;; esac; done
+""")
+    assert pc.drivers(release=RAYE).returncode == 0
+    [install] = pc.apt_installs()
+    assert "nvidia-driver-595 linux-modules-nvidia-595-raye nvidia-settings" in install
+    assert (tmp_path / "used").read_text() == "CHOICE\n"
+    # the choice counts for this install only
+    [used] = [a for a in install.split() if a.startswith("Dir::Etc::preferences=")]
+    assert not os.path.exists(used.split("=")[1])
+
+
+def test_the_newest_driver_fits_so_apt_is_told_nothing(tmp_path):
+    pc = PC(tmp_path)
+    raye_archive(pc, "linux-modules-nvidia-595-raye")
+    pc.drivers(release=RAYE)
+    [install] = pc.apt_installs()
+    assert "preferences" not in install
+
+
+def test_a_branch_without_a_driver_that_fits_is_passed_over(tmp_path):
+    pc = PC(tmp_path)
+    raye_archive(pc, "linux-modules-nvidia-595-raye", "linux-modules-nvidia-580-raye")
+    pc.stub("raye-driver-fit", '#!/bin/sh\n[ "$2" = nvidia-driver-580 ] || exit 3\n')
+    assert pc.drivers(release=RAYE).returncode == 0
+    [install] = pc.apt_installs()
+    assert "nvidia-driver-580 linux-modules-nvidia-580-raye" in install
+
+
+def test_no_driver_fits_so_the_next_start_looks_again(tmp_path):
+    pc = PC(tmp_path)
+    raye_archive(pc, "linux-modules-nvidia-595-raye", "linux-modules-nvidia-580-raye")
+    pc.stub("raye-driver-fit", "#!/bin/sh\nexit 3\n")
+    assert pc.drivers(release=RAYE).returncode == 0
+    assert pc.apt_installs() == []
+    assert pc.drivers("--needed", release=RAYE).returncode == 0
+
+
+def test_ubuntus_kernel_does_not_ask(tmp_path):
+    pc = PC(tmp_path)
+    pc.stub("raye-driver-fit", "#!/bin/sh\nexit 3\n")
+    assert pc.drivers().returncode == 0
+    assert "nvidia-driver-595" in pc.apt_installs()[0]
 
 
 def test_on_the_raye_kernel_without_its_modules_nothing_yet(tmp_path):

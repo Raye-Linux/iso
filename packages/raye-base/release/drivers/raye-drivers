@@ -44,6 +44,8 @@ release=${RAYE_UNAME_R:-$(uname -r)}
 problem_file=$state/drivers-problem
 # raye-hw-drivers or apt's daily run can hold the packages at the same start
 lock=DPkg::Lock::Timeout=600
+# which driver version fits the modules Raye has now
+fit=${RAYE_DRIVER_FIT:-/usr/libexec/raye-driver-fit}
 on_raye_kernel() { case $release in *-raye) return 0 ;; esac; return 1; }
 
 # the graphics cards of this PC, "vendor:device" one per line, sorted; without
@@ -257,9 +259,14 @@ modules_of() {
 list=$(candidates)
 driver=
 modules=
+# Ubuntu can be ahead with a driver Raye has no modules for yet: apt is told
+# to take the version that fits them, or the next branch when there is none
+choice=$(mktemp) || failed "no room for a temporary file"
+trap 'rm -f "$choice"' EXIT
 for d in $list; do
     modules=$(modules_of "$d")
     [ -n "$modules" ] || continue
+    if on_raye_kernel; then "$fit" pin "$d" "$modules" >"$choice" || continue; fi
     driver=$d
     break
 done
@@ -289,8 +296,10 @@ dpkg-query -W -f='${db:Status-Abbrev} ${Package}\n' 'nvidia-driver-*' 2>/dev/nul
 
 # nvidia-settings is only a Recommends of the driver; it is the NVIDIA
 # Control Panel in Start
+set --
+[ ! -s "$choice" ] || set -- -o "Dir::Etc::preferences=$choice"
 # shellcheck disable=SC2086  # $old is a list, often empty
-if ! DEBIAN_FRONTEND=noninteractive apt-get -o "$lock" install -y -q "$driver" "$modules" nvidia-settings $old; then
+if ! DEBIAN_FRONTEND=noninteractive apt-get -o "$lock" "$@" install -y -q "$driver" "$modules" nvidia-settings $old; then
     online || later
     failed "$driver was not installed"
 fi

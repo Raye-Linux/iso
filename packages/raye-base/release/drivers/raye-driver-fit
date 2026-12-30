@@ -1,0 +1,83 @@
+#!/bin/sh
+# raye-driver-fit pin|packages DRIVER MODULES [PACKAGE...]
+# The version of an NVIDIA driver that fits the kernel modules Raye signed.
+#
+# The two must have the same version. Ubuntu publishes a new driver before
+# Raye can build modules for it, and apt then finds no way to install both:
+# this asks for the newest driver that fits instead. The next update takes
+# driver and modules to the new version together.
+#
+#   pin        prints an apt preferences file that chooses it, for
+#              apt-get -o Dir::Etc::preferences=FILE; nothing for modules
+#              that are not Raye's
+#   packages   prints what an install brings, "name;version;arch" by line
+#
+# Reads apt's lists only and needs no rights. Ends with 3 when no driver in
+# the lists fits the modules, with 4 when apt cannot install them.
+set -eu
+export LC_ALL=C
+
+usage() { echo "usage: raye-driver-fit pin|packages DRIVER MODULES [PACKAGE...]" >&2; exit 2; }
+[ $# -ge 3 ] || usage
+what=$1 driver=$2 modules=$3
+shift 3
+for name in "$driver" "$modules" "$@"; do
+    case $name in ''|-*|*[!a-z0-9.+-]*) usage ;; esac
+done
+case $what in pin|packages) ;; *) usage ;; esac
+
+# only a name that is in the lists has one
+candidate() { apt-cache policy "$1" | sed -n 's/^  Candidate: //p' | grep -vx '(none)'; }
+
+# "7.3.8+raye1+nv595.112.07" -> "595.112.07"; Ubuntu's own modules name none,
+# and come out together with Ubuntu's driver
+built=$(candidate "$modules") || { echo "raye-driver-fit: no $modules in the lists" >&2; exit 3; }
+wanted=$(echo "$built" | sed -n 's/^.*+nv\([0-9][0-9.]*\)$/\1/p')
+version=$(candidate "$driver") || { echo "raye-driver-fit: no $driver in the lists" >&2; exit 3; }
+
+pin=
+if [ -n "$wanted" ]; then
+    # Raye's modules stand in for the package that builds them on the PC,
+    # which cannot build for Raye's kernel; apt would take it all the same
+    pin="Package: nvidia-dkms-${driver#nvidia-driver-}
+Pin: version *
+Pin-Priority: -1"
+    case $version in
+    "$wanted"-*) ;;
+    *)
+        version=$(apt-cache madison "$driver" | awk -v w="$wanted-" '{ if (index($3, w) == 1) { print $3; exit } }')
+        [ -n "$version" ] || { echo "raye-driver-fit: no $driver $wanted for $modules in the lists" >&2; exit 3; }
+        source=$(apt-cache show "$driver=$version" | sed -n 's/^Source: \([^ ]*\).*/\1/p' | head -n 1)
+        # the whole driver is one source package: all of it in one version
+        pin="$pin
+
+Package: src:${source:-$driver}
+Pin: version $version
+Pin-Priority: 1001"
+        ;;
+    esac
+fi
+
+# the choices the person made in that file still count
+own=${RAYE_APT_PREFERENCES:-/etc/apt/preferences}
+if [ -n "$pin" ] && [ -s "$own" ]; then
+    pin="$(cat "$own")
+
+$pin"
+fi
+
+if [ "$what" = pin ]; then
+    [ -z "$pin" ] || printf '%s\n' "$pin"
+    exit 0
+fi
+
+file=$(mktemp)
+trap 'rm -f "$file"' EXIT
+printf '%s\n' "$pin" >"$file"
+[ -z "$pin" ] || set -- -o "Dir::Etc::preferences=$file" "$@"
+plan=$(apt-get -s -q install "$driver" "$modules" "$@") || {
+    echo "raye-driver-fit: apt cannot install $driver $version with $modules" >&2
+    exit 4
+}
+# "Inst name [old] (version Ubuntu:26.04/resolute [amd64])"
+printf '%s\n' "$plan" | sed -nE 's/^Inst ([^ :]+)(:[a-z0-9]+)? (\[[^]]*\] )?\(([^ ]+) .*\[([a-z0-9]+)\]\).*$/\1;\4;\5/p'

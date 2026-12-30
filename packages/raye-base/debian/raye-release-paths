@@ -83,6 +83,7 @@ raye-system  release/snapshots/raye-snapshots-daily       usr/libexec/raye-snaps
 raye-system  release/snapshots/raye-snapshots-daily.service  usr/lib/systemd/system/raye-snapshots-daily.service
 raye-system  release/snapshots/raye-snapshots-daily.timer    usr/lib/systemd/system/raye-snapshots-daily.timer
 raye-system  release/drivers/raye-drivers                 usr/libexec/raye-drivers
+raye-system  release/drivers/raye-driver-fit              usr/libexec/raye-driver-fit
 raye-system  release/drivers/raye-mesa-fresh              usr/bin/raye-mesa-fresh
 raye-system  release/drivers/raye-drivers.service         usr/lib/systemd/system/raye-drivers.service  no-start
 raye-system  release/drivers/raye-drivers-check.service   usr/lib/systemd/system/raye-drivers-check.service

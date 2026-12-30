@@ -29,10 +29,17 @@ run=${RAYE_DRIVES_RUN:-/run/raye/windows-drives}
 dev=$1 dir=$2
 shift 2
 
+# If this file breaks off before it decided (damaged, a tool that is gone):
+# Files gets a no, and an fstab line opens read-only so that the PC starts.
+trap 'case "$*" in *uhelper=udisks2*) exit 32 ;; esac
+    echo "mount.ntfs3: the check of $dev broke off, it opens read-only" >&2
+    exec mount -i -t ntfs3 "$@" -o ro -- "${real:-$dev}" "$dir"' EXIT
+refuse() { trap - EXIT; exit "$1"; }
+
 # for a "user" line in fstab, mount gives up its rights before it comes here
 if [ "$(id -u)" != 0 ]; then
     echo "mount.ntfs3: only root can open this line of /etc/fstab: sudo mount $dir" >&2
-    exit 1
+    refuse 1
 fi
 
 options=
@@ -74,7 +81,7 @@ case $opened in
         # a second fstab line must not stop the start of the PC
         has remount || has uhelper=udisks2 || exec mount -i -t ntfs3 "$@" -o ro -- "$real" "$dir"
         echo "mount.ntfs3: $dev is open read-only: umount it first, then mount it for writing" >&2
-        exit 32 ;;
+        refuse 32 ;;
 esac
 
 # The mark first: ntfsinfo only reads (-f: it answers for a marked volume
@@ -102,5 +109,5 @@ done
 [ -z "$reason" ] && exec mount -i -t ntfs3 "$@" -- "$real" "$dir"
 
 tell "$reason"
-has uhelper=udisks2 && exit 32
+has uhelper=udisks2 && refuse 32
 exec mount -i -t ntfs3 "$@" -o ro -- "$real" "$dir"

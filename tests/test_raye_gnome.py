@@ -96,3 +96,14 @@ def test_the_lock_daemon_is_started_before_gnome_shell():
     assert "After=raye-gnome-lock-first.service" in drop_in
     install = (TOP / "debian/raye-gnome.install").read_text()
     assert "usr/lib/systemd/user/org.gnome.Shell@.service.d" in install
+
+
+def test_gnome_keeps_its_own_portals():
+    # Raye's /etc/xdg portals.conf is read before anything in /usr/share; only a
+    # desktop file in the same folder beats it, and GNOME gets KDE's dialogs without
+    conf = ini("gnome-portals.conf")["preferred"]
+    assert conf["default"] == "gnome;gtk;"
+    assert conf["org.freedesktop.impl.portal.Secret"] == "gnome-keyring;"
+    assert "kde" not in str(dict(conf))
+    install = (TOP / "debian/raye-gnome.install").read_text()
+    assert "gnome/gnome-portals.conf etc/xdg/xdg-desktop-portal" in install

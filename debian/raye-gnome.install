@@ -7,3 +7,4 @@ gnome/raye-only-in-gnome.conf usr/lib/systemd/user/app-org.gnome.Evolution\x2dal
 gnome/50_raye-gnome.gschema.override usr/share/glib-2.0/schemas
 gnome/raye-gnome-lock-first.service usr/lib/systemd/user
 gnome/lock-first.conf usr/lib/systemd/user/org.gnome.Shell@.service.d
+gnome/gnome-portals.conf etc/xdg/xdg-desktop-portal

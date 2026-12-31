@@ -1,0 +1,92 @@
+# Hungarian strings of the "Raye 4.0" window.
+msgid ""
+msgstr ""
+"Project-Id-Version: raye-new-year\n"
+"Language: hu\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+# Machine translation (2026-12), please review.
+msgid "Five looks for your desktop"
+msgstr "Öt stílus az asztalhoz"
+
+# Machine translation (2026-12), please review.
+msgid "Raye, Tiles, Glass, Retro and Blocks change Start, the taskbar, windows, menus and apps."
+msgstr "A Raye, a Tiles, a Glass, a Retro és a Blocks megváltoztatja a Startot, a tálcát, az ablakokat, a menüket és az alkalmazásokat."
+
+# Machine translation (2026-12), please review.
+msgid "Make it your own"
+msgstr "Alakítsa a saját ízlésére"
+
+# Machine translation (2026-12), please review.
+msgid "Set the colors, corners, icons and sounds you like, then save your own look."
+msgstr "Állítsa be a színeket, a sarkokat, az ikonokat és a hangokat, majd mentse a saját stílusát."
+
+# Machine translation (2026-12), please review.
+msgid "Press Win+G in a game"
+msgstr "Win+G játék közben"
+
+# Machine translation (2026-12), please review.
+msgid "The game bar takes screenshots, records the screen (without sound for now) and changes the volume."
+msgstr "A játéksáv képernyőképet készít, felveszi a képernyőt (egyelőre hang nélkül) és állítja a hangerőt."
+
+# Machine translation (2026-12), please review.
+msgid "A screen reader before you sign in"
+msgstr "Képernyőolvasó már a bejelentkezés előtt"
+
+# Machine translation (2026-12), please review.
+msgid "It works on the sign-in and lock screens, and it never speaks a password."
+msgstr "A bejelentkezési és a zárolási képernyőn is működik, és soha nem mond ki jelszót."
+
+msgid "Check my PC"
+msgstr "Számítógépem ellenőrzése"
+
+# Machine translation (2026-12), please review.
+msgid "It looks for the most common problems and repairs them. Your files are not touched."
+msgstr "Megkeresi és kijavítja a leggyakoribb hibákat. A fájljaihoz nem nyúl."
+
+# Machine translation (2026-12), please review.
+#, kde-format
+msgid "%1 of %2"
+msgstr "%1 / %2"
+
+msgid "Back"
+msgstr "Vissza"
+
+msgid "Next"
+msgstr "Tovább"
+
+msgid "Later"
+msgstr "Később"
+
+msgid "Restart now"
+msgstr "Újraindítás most"
+
+msgid "New Year"
+msgstr "Újév"
+
+msgid "Almost 2027"
+msgstr "Mindjárt 2027"
+
+msgid "The last ten seconds of 2026 will count down on the taskbar clock."
+msgstr "2026 utolsó tíz másodperce a tálca óráján számol vissza."
+
+msgid "Raye 4.0 comes at midnight."
+msgstr "A Raye 4.0 éjfélkor érkezik."
+
+msgid "Not this year"
+msgstr "Idén nem"
+
+msgid "Raye 4.0 is ready"
+msgstr "A Raye 4.0 készen áll"
+
+msgid "See what is new, and restart when you like."
+msgstr "Nézze meg az újdonságokat, és indítsa újra, amikor szeretné."
+
+msgid "Show me"
+msgstr "Mutasd"
+
+msgid "Happy New Year 2027"
+msgstr "Boldog új évet 2027"

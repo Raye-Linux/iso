@@ -1,0 +1,16 @@
+raye-new-year (1.0.1) resolute; urgency=medium
+
+  * The "Raye 4.0" window waits until nobody types, and its pages 3 and 5
+    have new pictures.
+  * The numbers sit over the clock in the Windows 10 look of Raye 3.9.
+  * A second screen has the numbers too.
+  * A PC with a wrong clock turns the year at the right moment.
+  * The notice and the window have the clock's icon.
+
+ -- techoraye <techoraye@users.noreply.github.com>  Thu, 31 Dec 2026 12:00:00 +0000
+
+raye-new-year (1.0) resolute; urgency=medium
+
+  * First version: the last ten seconds of 2026 on the taskbar's clock.
+
+ -- techoraye <techoraye@users.noreply.github.com>  Thu, 31 Dec 2026 11:00:00 +0000

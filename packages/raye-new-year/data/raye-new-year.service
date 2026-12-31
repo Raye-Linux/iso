@@ -1,0 +1,13 @@
+[Unit]
+Description=Countdown to 2027 on the taskbar clock
+PartOf=graphical-session.target
+After=graphical-session.target
+Requisite=graphical-session.target
+
+[Service]
+ExecStart=/usr/bin/raye-new-year --evening
+Restart=no
+# Settings, opened from the window, stays open
+KillMode=process
+RuntimeMaxSec=60min
+Slice=app.slice

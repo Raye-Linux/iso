@@ -1,0 +1,13 @@
+[Unit]
+Description=The turn to 2027 for a PC that was off at midnight
+PartOf=graphical-session.target
+After=graphical-session.target
+ConditionPathExists=!%S/raye-new-year/2027-shown
+
+[Service]
+ExecStart=/usr/bin/raye-new-year --sign-in
+Restart=no
+# Settings, opened from the window, stays open
+KillMode=process
+RuntimeMaxSec=60min
+Slice=app.slice

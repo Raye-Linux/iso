@@ -1,0 +1,92 @@
+# Italian strings of the "Raye 4.0" window.
+msgid ""
+msgstr ""
+"Project-Id-Version: raye-new-year\n"
+"Language: it\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+# Machine translation (2026-12), please review.
+msgid "Five looks for your desktop"
+msgstr "Cinque stili per il desktop"
+
+# Machine translation (2026-12), please review.
+msgid "Raye, Tiles, Glass, Retro and Blocks change Start, the taskbar, windows, menus and apps."
+msgstr "Raye, Tiles, Glass, Retro e Blocks cambiano Start, la barra delle applicazioni, le finestre, i menu e le app."
+
+# Machine translation (2026-12), please review.
+msgid "Make it your own"
+msgstr "Come piace a te"
+
+# Machine translation (2026-12), please review.
+msgid "Set the colors, corners, icons and sounds you like, then save your own look."
+msgstr "Scegli colori, angoli, icone e suoni, poi salva il tuo stile."
+
+# Machine translation (2026-12), please review.
+msgid "Press Win+G in a game"
+msgstr "Win+G durante un gioco"
+
+# Machine translation (2026-12), please review.
+msgid "The game bar takes screenshots, records the screen (without sound for now) and changes the volume."
+msgstr "La barra di gioco cattura schermate, registra lo schermo (per ora senza audio) e regola il volume."
+
+# Machine translation (2026-12), please review.
+msgid "A screen reader before you sign in"
+msgstr "L'assistente vocale prima dell'accesso"
+
+# Machine translation (2026-12), please review.
+msgid "It works on the sign-in and lock screens, and it never speaks a password."
+msgstr "Funziona nelle schermate di accesso e di blocco e non pronuncia mai una password."
+
+msgid "Check my PC"
+msgstr "Controlla il mio PC"
+
+# Machine translation (2026-12), please review.
+msgid "It looks for the most common problems and repairs them. Your files are not touched."
+msgstr "Cerca i problemi più comuni e li ripara. I tuoi file non vengono toccati."
+
+# Machine translation (2026-12), please review.
+#, kde-format
+msgid "%1 of %2"
+msgstr "%1 di %2"
+
+msgid "Back"
+msgstr "Indietro"
+
+msgid "Next"
+msgstr "Avanti"
+
+msgid "Later"
+msgstr "Più tardi"
+
+msgid "Restart now"
+msgstr "Riavvia ora"
+
+msgid "New Year"
+msgstr "Capodanno"
+
+msgid "Almost 2027"
+msgstr "Quasi 2027"
+
+msgid "The last ten seconds of 2026 will count down on the taskbar clock."
+msgstr "Gli ultimi dieci secondi del 2026 scorreranno sull'orologio della barra delle applicazioni."
+
+msgid "Raye 4.0 comes at midnight."
+msgstr "Raye 4.0 arriva a mezzanotte."
+
+msgid "Not this year"
+msgstr "Non quest'anno"
+
+msgid "Raye 4.0 is ready"
+msgstr "Raye 4.0 è pronto"
+
+msgid "See what is new, and restart when you like."
+msgstr "Guarda le novità e riavvia quando vuoi."
+
+msgid "Show me"
+msgstr "Mostra"
+
+msgid "Happy New Year 2027"
+msgstr "Buon anno 2027"

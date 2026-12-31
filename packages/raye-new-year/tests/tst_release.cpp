@@ -48,6 +48,16 @@ private Q_SLOTS:
         QVERIFY(!r.isHere(Midnight + 5000, Midnight));
     }
 
+    void turnsOnlyFrom39()
+    {
+        const Release r = Release::parse("4.0\n", json("true", "0.4"));
+        QVERIFY(r.turnsFrom39(QStringLiteral("3.9"), Midnight));
+        // a 4.0 from Beta: the year and the window, no leaves from 3.9
+        QVERIFY(!r.turnsFrom39(QStringLiteral("4.0"), Midnight));
+        QVERIFY(r.isHere(Midnight + 400, Midnight));
+        QVERIFY(!Release::parse({}, {}).turnsFrom39(QStringLiteral("3.9"), Midnight));
+    }
+
     void wrongClock()
     {
         QVERIFY(!Release::parse({}, {}).clockWrong());

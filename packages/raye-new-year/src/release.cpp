@@ -50,6 +50,11 @@ bool Release::comesAt(qint64 midnightMs) const
     return ready && clockOffset && !clockWrong() && qAbs(opensAtMs - midnightMs) <= SameMidnight;
 }
 
+bool Release::turnsFrom39(const QString &system, qint64 midnightMs) const
+{
+    return system == "3.9"_L1 && comesAt(midnightMs);
+}
+
 bool Release::isHere(qint64 nowMs, qint64 midnightMs) const
 {
     return comesAt(midnightMs) && nowMs - qint64(*clockOffset * 1000) >= opensAtMs;

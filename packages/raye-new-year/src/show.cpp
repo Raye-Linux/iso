@@ -17,6 +17,7 @@
 #include <QQmlComponent>
 #include <QQmlContext>
 #include <QQuickWindow>
+#include <QSysInfo>
 #include <QTimer>
 
 #include <algorithm>
@@ -120,7 +121,7 @@ int runShow(int &argc, char **argv, Showing what)
     const bool still = Bus::animationsOff();
     const qint64 midnight = Moments::midnight(*zone);
     // asked again at midnight: until then it is only on its way
-    const bool version = !still && Release::read().comesAt(midnight);
+    const bool version = !still && Release::read().turnsFrom39(QSysInfo::productVersion(), midnight);
     Stage stage(what, *zone);
     if (what == Showing::Countdown && Moments::step(stage.seconds()) != Moments::Step::Show)
         return 0;

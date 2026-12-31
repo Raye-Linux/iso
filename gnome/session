@@ -31,10 +31,13 @@ if [ "${1:-}" = restore ]; then restore; exit 0; fi
 # has one, else a file of ours that says the same as dconf's own default
 if [ -e /etc/dconf/profile/user ]; then back=user; else back=raye-default; fi
 
+keyring="gnome-keyring-daemon.socket gnome-keyring-daemon.service gcr-ssh-agent.socket gcr-ssh-agent.service"
+
 leave() {
     restore
+    systemctl --user stop $keyring 2>/dev/null
     dbus-update-activation-environment --systemd "DCONF_PROFILE=$back"
-    systemctl --user unset-environment DCONF_PROFILE
+    systemctl --user unset-environment DCONF_PROFILE XDG_CURRENT_DESKTOP
 }
 
 # finished before anything is set aside, so that it cannot undo that
@@ -43,5 +46,7 @@ trap leave EXIT
 trap 'exit 1' HUP INT TERM
 aside
 export DCONF_PROFILE=raye-gnome
-dbus-update-activation-environment --systemd DCONF_PROFILE=raye-gnome
+dbus-update-activation-environment --systemd DCONF_PROFILE=raye-gnome XDG_CURRENT_DESKTOP=GNOME
+# skipped at sign-in to the account, when no desktop was known yet
+systemctl --user start gnome-keyring-daemon.socket gcr-ssh-agent.socket 2>/dev/null
 gnome-session "$@"

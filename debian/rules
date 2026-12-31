@@ -20,6 +20,10 @@ override_dh_install:
 	install -D -m 644 gnome/dconf-profile debian/raye-gnome/etc/dconf/profile/raye-gnome
 	install -D -m 644 gnome/dconf-profile-default debian/raye-gnome/etc/dconf/profile/raye-default
 	chmod 755 debian/raye-gnome/usr/libexec/raye-gnome/session
+	# in /etc, so that they stay while GNOME's keyring stays (until a purge)
+	for u in gnome-keyring-daemon.service gnome-keyring-daemon.socket gcr-ssh-agent.service gcr-ssh-agent.socket; do \
+		install -D -m 644 gnome/keyring-only-in-gnome.conf debian/raye-gnome/etc/systemd/user/$$u.d/raye-only-in-gnome.conf; \
+	done
 
 execute_before_dh_fixperms:
 	chmod 755 debian/raye-gnome/usr/libexec/raye-gnome/session

@@ -184,3 +184,21 @@ def test_the_session_entry_and_the_two_safety_nets_are_installed():
     assert "raye-gnome-restore.service" in install and "plasma-workspace/env" in install
     assert "gnome.desktop" in (TOP / "debian/raye-gnome.preinst").read_text()
     assert "gnome.desktop" in (TOP / "debian/raye-gnome.postrm").read_text()
+
+
+def test_gnomes_keyring_stays_in_gnome(tmp_path):
+    drop = (GNOME / "keyring-only-in-gnome.conf").read_text()
+    assert "ConditionEnvironment=XDG_CURRENT_DESKTOP=GNOME" in drop
+    rules = (TOP / "debian/rules").read_text()
+    for unit in ("gnome-keyring-daemon.service", "gnome-keyring-daemon.socket",
+                 "gcr-ssh-agent.service", "gcr-ssh-agent.socket"):
+        assert unit in rules
+    preinst = (TOP / "debian/raye-gnome.preinst").read_text()
+    postrm = (TOP / "debian/raye-gnome.postrm").read_text()
+    for name in ("org.freedesktop.secrets.service", "org.gnome.keyring.service"):
+        assert name in preinst and name in postrm
+    session(tmp_path, None)
+    calls = (tmp_path / "calls").read_text()
+    assert "start gnome-keyring-daemon.socket gcr-ssh-agent.socket" in calls
+    assert "stop gnome-keyring-daemon.socket" in calls
+    assert "unset-environment DCONF_PROFILE XDG_CURRENT_DESKTOP" in calls

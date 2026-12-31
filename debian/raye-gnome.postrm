@@ -7,6 +7,14 @@ if [ "$1" = remove ] || [ "$1" = abort-install ] || [ "$1" = disappear ]; then
         dpkg-divert --package raye-gnome --remove --rename \
             --divert "/usr/share/raye-gnome/moved/${f##*/}" "$f"
     done
+    # GNOME's keyring may outlive raye-gnome: while it does, apps in the Raye
+    # desktop must not wake it
+    if [ "$(dpkg-query -W -f='${db:Status-Status}' gnome-keyring 2>/dev/null)" != installed ]; then
+        for f in org.freedesktop.secrets.service org.gnome.keyring.service; do
+            dpkg-divert --package raye-gnome --remove --rename \
+                --divert "/usr/share/raye-gnome/moved/$f" "/usr/share/dbus-1/services/$f"
+        done
+    fi
     rmdir /usr/share/raye-gnome/moved /usr/share/raye-gnome 2>/dev/null || true
 fi
 #DEBHELPER#

@@ -84,7 +84,9 @@ Place placeOn(const QScreen *screen, const QString &panels)
             return place;
         }
         const bool classic = look == "windows7"_L1 || look == "retro"_L1;
-        const bool bell = taskbar.readEntry("Bell", !classic);
+        // "auto" follows the look
+        const QString wanted = taskbar.readEntry("Bell", u"auto"_s);
+        const bool bell = wanted == "auto"_L1 ? !classic : wanted == "true"_L1;
         const bool ownBell = bell && look == "windows10"_L1 && edge == "bottom"_L1 && bellCanStandApart();
         const int strip = taskbar.readEntry("ShowDesktopCorner", true) ? (classic ? 15 : 8) : 0;
         place.top = edge == "top"_L1;

@@ -111,6 +111,8 @@ int runNews(int &argc, char **argv, bool asked)
             reason = Bus::badMoment();
         if (!reason.isEmpty()) {
             qInfo("raye-new-year: only the notice (%ls)", qUtf16Printable(reason));
+            // Raye Update's own notice stays away when this file is there
+            Marks::setOnThisPc();
             const QByteArray self = QCoreApplication::applicationFilePath().toLocal8Bit();
             ::execl(self.constData(), self.constData(), "--ready", static_cast<char *>(nullptr));
             return 0;

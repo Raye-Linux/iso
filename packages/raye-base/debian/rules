@@ -56,6 +56,8 @@ endif
 override_dh_install:
 	dh_install
 	$(RELEASE) install
+	# the install script gives this copy to older installs that kept an older start menu file
+	install -D -m 0644 release/grub/32_raye_other_systems debian/raye-system/usr/share/raye-system/32_raye_other_systems
 
 # A CUPS backend that writes into homes runs as root only when no one else
 # may run it.

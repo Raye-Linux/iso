@@ -12,4 +12,14 @@ override_dh_installsystemd:
 execute_after_dh_link:
 	dh_link -praye-gnome \
 		usr/share/icons/hicolor/96x96/apps/raye-eye.png usr/share/pixmaps/ubuntu-logo-text.svg \
-		usr/share/icons/hicolor/96x96/apps/raye-eye.png usr/share/pixmaps/ubuntu-logo-text-dark.svg
+		usr/share/icons/hicolor/96x96/apps/raye-eye.png usr/share/pixmaps/ubuntu-logo-text-dark.svg \
+		usr/lib/systemd/user/raye-gnome-restore.service usr/lib/systemd/user/default.target.wants/raye-gnome-restore.service
+
+override_dh_install:
+	dh_install
+	install -D -m 644 gnome/dconf-profile debian/raye-gnome/etc/dconf/profile/raye-gnome
+	install -D -m 644 gnome/dconf-profile-default debian/raye-gnome/etc/dconf/profile/raye-default
+	chmod 755 debian/raye-gnome/usr/libexec/raye-gnome/session
+
+execute_before_dh_fixperms:
+	chmod 755 debian/raye-gnome/usr/libexec/raye-gnome/session

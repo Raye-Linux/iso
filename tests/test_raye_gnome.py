@@ -2,6 +2,7 @@ import configparser
 import os
 import pathlib
 import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -107,3 +108,79 @@ def test_gnome_keeps_its_own_portals():
     assert "kde" not in str(dict(conf))
     install = (TOP / "debian/raye-gnome.install").read_text()
     assert "gnome/gnome-portals.conf etc/xdg/xdg-desktop-portal" in install
+
+
+KDE_CSS = "@import 'colors.css';\n@import 'window_decorations.css';\n"
+
+
+def session(tmp_path, gtk_css, gnome="exit 0", restore_only=False):
+    """Run the session wrapper with stand-ins; return (config folder, what GNOME saw)."""
+    conf = tmp_path / "config"
+    for v in ("gtk-3.0", "gtk-4.0"):
+        (conf / v).mkdir(parents=True, exist_ok=True)
+        if gtk_css is not None:
+            (conf / v / "gtk.css").write_text(gtk_css)
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir(exist_ok=True)
+    for name in ("dbus-update-activation-environment", "systemctl"):
+        (bin_dir / name).write_text('#!/bin/sh\necho "$0 $*" >> "%s"\n' % (tmp_path / "calls"))
+        (bin_dir / name).chmod(0o755)
+    seen = tmp_path / "seen"
+    fake = bin_dir / "gnome-session"
+    fake.write_text('#!/bin/sh\n{ echo "profile=$DCONF_PROFILE"; ls "%s/gtk-4.0"; } > "%s"\n%s\n' % (conf, seen, gnome))
+    fake.chmod(0o755)
+    env = {"HOME": str(tmp_path), "XDG_CONFIG_HOME": str(conf), "PATH": "%s:/usr/bin:/bin" % bin_dir}
+    args = ["sh", str(GNOME / "session")] + (["restore"] if restore_only else [])
+    subprocess.run(args, env=env, check=False, timeout=20)
+    return conf, seen.read_text() if seen.exists() else ""
+
+
+def test_gnome_has_its_own_settings_store_and_not_plasmas_css(tmp_path):
+    conf, seen = session(tmp_path, KDE_CSS)
+    assert "profile=raye-gnome" in seen
+    assert "gtk.css\n" not in seen  # set aside while GNOME runs
+    assert (conf / "gtk-4.0/gtk.css").read_text() == KDE_CSS  # back afterwards
+    assert (conf / "gtk-3.0/gtk.css").read_text() == KDE_CSS
+    # never left empty, never a profile that does not exist (dconf would then keep nothing)
+    back = "user" if Path("/etc/dconf/profile/user").exists() else "raye-default"
+    assert "DCONF_PROFILE=" + back in (tmp_path / "calls").read_text()
+    assert "raye-default" in (TOP / "debian/rules").read_text()
+
+
+def test_the_persons_own_css_is_not_touched(tmp_path):
+    own = "@import 'colors.css';\nwindow { border-radius: 0; }\n"
+    conf, seen = session(tmp_path, own)
+    assert "gtk.css\n" in seen
+    assert (conf / "gtk-4.0/gtk.css").read_text() == own
+
+
+def test_css_comes_back_after_a_crash_of_gnome(tmp_path):
+    conf, _ = session(tmp_path, KDE_CSS, gnome="kill -SEGV $$")
+    assert (conf / "gtk-4.0/gtk.css").read_text() == KDE_CSS
+
+
+def test_css_comes_back_after_a_power_cut(tmp_path):
+    conf, _ = session(tmp_path, None)
+    (conf / "gtk-4.0/gtk.css.raye-kde").write_text(KDE_CSS)  # left by a session that never ended
+    session(tmp_path, None, restore_only=True)
+    assert (conf / "gtk-4.0/gtk.css").read_text() == KDE_CSS
+    assert not (conf / "gtk-4.0/gtk.css.raye-kde").exists()
+
+
+def test_a_newer_css_is_never_overwritten_by_the_saved_one(tmp_path):
+    conf, _ = session(tmp_path, None)
+    (conf / "gtk-4.0/gtk.css.raye-kde").write_text(KDE_CSS)
+    (conf / "gtk-4.0/gtk.css").write_text("window {}\n")
+    session(tmp_path, None, restore_only=True)
+    assert (conf / "gtk-4.0/gtk.css").read_text() == "window {}\n"
+    assert (conf / "gtk-4.0/gtk.css.raye-kde").exists()  # nothing deleted
+
+
+def test_the_session_entry_and_the_two_safety_nets_are_installed():
+    install = (TOP / "debian/raye-gnome.install").read_text()
+    assert "gnome/session usr/libexec/raye-gnome" in install
+    assert "gnome/dconf-profile" in (TOP / "debian/rules").read_text() + install
+    assert "Exec=/usr/libexec/raye-gnome/session" in (GNOME / "gnome.desktop").read_text()
+    assert "raye-gnome-restore.service" in install and "plasma-workspace/env" in install
+    assert "gnome.desktop" in (TOP / "debian/raye-gnome.preinst").read_text()
+    assert "gnome.desktop" in (TOP / "debian/raye-gnome.postrm").read_text()

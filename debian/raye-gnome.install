@@ -8,3 +8,7 @@ gnome/50_raye-gnome.gschema.override usr/share/glib-2.0/schemas
 gnome/raye-gnome-lock-first.service usr/lib/systemd/user
 gnome/lock-first.conf usr/lib/systemd/user/org.gnome.Shell@.service.d
 gnome/gnome-portals.conf etc/xdg/xdg-desktop-portal
+gnome/session usr/libexec/raye-gnome
+gnome/gnome.desktop usr/share/wayland-sessions
+gnome/raye-gnome-restore.service usr/lib/systemd/user
+gnome/raye-gnome-plasma-env.sh etc/xdg/plasma-workspace/env

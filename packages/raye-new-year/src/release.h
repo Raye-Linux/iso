@@ -4,6 +4,7 @@
 #pragma once
 
 #include <QByteArray>
+#include <QString>
 
 #include <optional>
 
@@ -25,6 +26,8 @@ struct Release {
     bool clockWrong() const;
     // it may be named: it opens at this very midnight
     bool comesAt(qint64 midnightMs) const;
+    // the leaves turn from 3.9: not on a PC that already has a 4.0 before its last one
+    bool turnsFrom39(const QString &system, qint64 midnightMs) const;
     // and midnight is past, by the server's time
     bool isHere(qint64 nowMs, qint64 midnightMs) const;
 };

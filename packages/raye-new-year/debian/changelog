@@ -1,3 +1,10 @@
+raye-new-year (1.0.4) resolute; urgency=medium
+
+  * A PC that already has Raye 4.0 from Beta sees the year turn and then
+    the "Raye 4.0" window, without the turn from 3.9.
+
+ -- techoraye <techoraye@users.noreply.github.com>  Thu, 31 Dec 2026 13:50:00 +0000
+
 raye-new-year (1.0.2) resolute; urgency=medium
 
   * When only the small notice "Raye 4.0 is ready" comes, Raye Update's own

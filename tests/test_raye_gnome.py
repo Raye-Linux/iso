@@ -122,7 +122,7 @@ def session(tmp_path, gtk_css, gnome="exit 0", restore_only=False):
             (conf / v / "gtk.css").write_text(gtk_css)
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir(exist_ok=True)
-    for name in ("dbus-update-activation-environment", "systemctl"):
+    for name in ("dbus-update-activation-environment", "systemctl", "gnome-keyring-daemon"):
         (bin_dir / name).write_text('#!/bin/sh\necho "$0 $*" >> "%s"\n' % (tmp_path / "calls"))
         (bin_dir / name).chmod(0o755)
     seen = tmp_path / "seen"
@@ -199,6 +199,21 @@ def test_gnomes_keyring_stays_in_gnome(tmp_path):
         assert name in preinst and name in postrm
     session(tmp_path, None)
     calls = (tmp_path / "calls").read_text()
-    assert "start gnome-keyring-daemon.socket gcr-ssh-agent.socket" in calls
-    assert "stop gnome-keyring-daemon.socket" in calls
+    assert "start gcr-ssh-agent.socket" in calls
+    assert "stop gcr-ssh-agent.socket" in calls
     assert "unset-environment DCONF_PROFILE XDG_CURRENT_DESKTOP" in calls
+
+
+def test_the_keyring_opened_at_sign_in_is_the_one_gnome_uses(tmp_path):
+    # a second daemon from systemd would take the socket and have no password
+    session(tmp_path, None)
+    calls = (tmp_path / "calls").read_text().splitlines()
+
+    def line(end):
+        return next(i for i, c in enumerate(calls) if c.endswith(end))
+
+    units = "gnome-keyring-daemon.socket gnome-keyring-daemon.service"
+    start = line("gnome-keyring-daemon --start --components=pkcs11,secrets")
+    assert line("mask --runtime " + units) < line("XDG_CURRENT_DESKTOP=GNOME") < start
+    assert line("unmask --runtime " + units) > start
+    assert not any(" start " in c and "gnome-keyring-daemon." in c for c in calls)

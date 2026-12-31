@@ -31,11 +31,16 @@ if [ "${1:-}" = restore ]; then restore; exit 0; fi
 # has one, else a file of ours that says the same as dconf's own default
 if [ -e /etc/dconf/profile/user ]; then back=user; else back=raye-default; fi
 
-keyring="gnome-keyring-daemon.socket gnome-keyring-daemon.service gcr-ssh-agent.socket gcr-ssh-agent.service"
+# The sign-in screen has already started a keyring daemon and given it the
+# password. GNOME's own units would start a second one on the same socket, which
+# has no password, and the safe would stay closed: they are masked while GNOME runs.
+units="gnome-keyring-daemon.socket gnome-keyring-daemon.service"
+agent="gcr-ssh-agent.socket gcr-ssh-agent.service"
 
 leave() {
     restore
-    systemctl --user stop $keyring 2>/dev/null
+    systemctl --user stop $agent 2>/dev/null
+    systemctl --user unmask --runtime $units 2>/dev/null
     dbus-update-activation-environment --systemd "DCONF_PROFILE=$back"
     systemctl --user unset-environment DCONF_PROFILE XDG_CURRENT_DESKTOP
 }
@@ -46,7 +51,10 @@ trap leave EXIT
 trap 'exit 1' HUP INT TERM
 aside
 export DCONF_PROFILE=raye-gnome
+systemctl --user mask --runtime $units 2>/dev/null
 dbus-update-activation-environment --systemd DCONF_PROFILE=raye-gnome XDG_CURRENT_DESKTOP=GNOME
+# opens the daemon the sign-in screen started, or starts one if there is none
+gnome-keyring-daemon --start --components=pkcs11,secrets >/dev/null 2>&1
 # skipped at sign-in to the account, when no desktop was known yet
-systemctl --user start gnome-keyring-daemon.socket gcr-ssh-agent.socket 2>/dev/null
+systemctl --user start gcr-ssh-agent.socket 2>/dev/null
 gnome-session "$@"

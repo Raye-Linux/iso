@@ -360,11 +360,14 @@ def test_nothing_waits_in_recommends():
     and apt-get install never pulls a Recommends there. So a Recommends is
     not "installed unless you refuse it", it is "never installed", and
     nothing says so at build time. Whatever the image needs is a Depends.
+    The New Year countdown is for updated PCs only, no image is built from
+    3.9, and an update must never wait for it: it stays a Recommends.
     """
+    updates_only = {"raye-desktop": {"raye-new-year"}}
     text = (TOP / "debian/control").read_text()
     for para in control_paragraphs(text):
         name = re.search(r"^Package: (\S+)", para, re.M).group(1)
-        rec = depends_of(para, "Recommends")
+        rec = set(depends_of(para, "Recommends")) - updates_only.get(name, set())
         assert not rec, (
             f"{name} recommends {sorted(rec)}: the image build has "
             "Recommends off, so it would never be installed"

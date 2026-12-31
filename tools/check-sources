@@ -14,6 +14,7 @@ sources-before-check.txt: they pass, and are counted.
 from __future__ import annotations
 
 import argparse
+import functools
 import json
 import pathlib
 import re
@@ -43,6 +44,7 @@ def remote_tags(org, repo):
             if "refs/tags/" in line and not line.endswith("^{}")}
 
 
+@functools.cache  # one commit can have many packages, and GitHub answers 60 questions an hour
 def commit_public(org, repo, commit):
     """Is the commit on main or dev? (Asking for the commit alone is not enough: GitHub also answers for forks.)"""
     for base in ("dev", "main"):

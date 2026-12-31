@@ -91,6 +91,26 @@ if [ "$1" = configure ]; then
         rm -f "$DPKG_ROOT$OS_PROBER_OFF"
     fi
 
+    # start menu file: begin
+    # Some older installs kept an older start menu file of Raye's: dpkg took
+    # it for the person's own. Only a file with a checksum Raye shipped is
+    # replaced; the menu is written again below, because its sum changed.
+    menu="$DPKG_ROOT/etc/grub.d/32_raye_other_systems"
+    copy="$DPKG_ROOT/usr/share/raye-system/32_raye_other_systems"
+    if [ -f "$menu" ] && [ ! -L "$menu" ] && [ -f "$copy" ]; then
+        case $(md5sum < "$menu") in
+        0d3b7f33e5471eeffdf835922a2fbb9f*|7dd3f8d0dd2a26eccc495b9db7af37e3*)
+            # grub does not run *.dpkg-* files; the mode stays, also "turned off"
+            if cp "$copy" "$menu.dpkg-tmp" && chmod --reference="$menu" "$menu.dpkg-tmp" &&
+                mv -f "$menu.dpkg-tmp" "$menu"; then
+                rm -f "$menu.dpkg-dist"
+            else
+                rm -f "$menu.dpkg-tmp"
+            fi ;;
+        esac
+    fi
+    # start menu file: end
+
     # The kernel command line of 50-raye.cfg (no text on screen), the
     # boot picture and the safe graphics entry only reach the boot menu
     # through update-grub. Run it when one of them changed since the menu

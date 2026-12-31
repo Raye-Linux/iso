@@ -38,8 +38,9 @@ Depends: gnome-session,
          baobab,
          simple-scan,
          yelp,
-         raye-theme,
-         raye-settings (>= 2.2.0~),
+         raye-theme (>= 1.1.4~),
+         sddm-theme-raye (>= 1.1.4~),
+         raye-settings (>= 2.1.4~),
          raye-update,
          ${misc:Depends}
 # im-config would change how the keyboard is handled in the Raye desktop.

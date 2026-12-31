@@ -1,3 +1,12 @@
+raye-new-year (1.0.2) resolute; urgency=medium
+
+  * When only the small notice "Raye 4.0 is ready" comes, Raye Update's own
+    notice stays away.
+  * The numbers leave the speaker icon free in the Windows 7 and Retro
+    looks of Raye 4.0.
+
+ -- techoraye <techoraye@users.noreply.github.com>  Thu, 31 Dec 2026 12:30:00 +0000
+
 raye-new-year (1.0.1) resolute; urgency=medium
 
   * The "Raye 4.0" window waits until nobody types, and its pages 3 and 5

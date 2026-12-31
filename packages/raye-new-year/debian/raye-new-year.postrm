@@ -1,0 +1,7 @@
+#!/bin/sh
+set -e
+if [ "$1" = purge ]; then
+    rm -f /var/lib/raye-new-year/2027-news-shown
+    [ ! -d /var/lib/raye-new-year ] || rmdir --ignore-fail-on-non-empty /var/lib/raye-new-year
+fi
+#DEBHELPER#

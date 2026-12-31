@@ -1,0 +1,92 @@
+# Spanish strings of the "Raye 4.0" window.
+msgid ""
+msgstr ""
+"Project-Id-Version: raye-new-year\n"
+"Language: es\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+# Machine translation (2026-12), please review.
+msgid "Five looks for your desktop"
+msgstr "Cinco estilos para tu escritorio"
+
+# Machine translation (2026-12), please review.
+msgid "Raye, Tiles, Glass, Retro and Blocks change Start, the taskbar, windows, menus and apps."
+msgstr "Raye, Tiles, Glass, Retro y Blocks cambian Inicio, la barra de tareas, las ventanas, los menús y las aplicaciones."
+
+# Machine translation (2026-12), please review.
+msgid "Make it your own"
+msgstr "A tu gusto"
+
+# Machine translation (2026-12), please review.
+msgid "Set the colors, corners, icons and sounds you like, then save your own look."
+msgstr "Elige los colores, las esquinas, los iconos y los sonidos, y guarda tu propio estilo."
+
+# Machine translation (2026-12), please review.
+msgid "Press Win+G in a game"
+msgstr "Win+G durante un juego"
+
+# Machine translation (2026-12), please review.
+msgid "The game bar takes screenshots, records the screen (without sound for now) and changes the volume."
+msgstr "La barra de juego hace capturas, graba la pantalla (sin sonido por ahora) y cambia el volumen."
+
+# Machine translation (2026-12), please review.
+msgid "A screen reader before you sign in"
+msgstr "Un lector de pantalla antes de iniciar sesión"
+
+# Machine translation (2026-12), please review.
+msgid "It works on the sign-in and lock screens, and it never speaks a password."
+msgstr "Funciona en las pantallas de inicio de sesión y de bloqueo, y nunca dice una contraseña."
+
+msgid "Check my PC"
+msgstr "Comprobar mi PC"
+
+# Machine translation (2026-12), please review.
+msgid "It looks for the most common problems and repairs them. Your files are not touched."
+msgstr "Busca los problemas más comunes y los repara. Tus archivos no se tocan."
+
+# Machine translation (2026-12), please review.
+#, kde-format
+msgid "%1 of %2"
+msgstr "%1 de %2"
+
+msgid "Back"
+msgstr "Atrás"
+
+msgid "Next"
+msgstr "Siguiente"
+
+msgid "Later"
+msgstr "Más tarde"
+
+msgid "Restart now"
+msgstr "Reiniciar ahora"
+
+msgid "New Year"
+msgstr "Año Nuevo"
+
+msgid "Almost 2027"
+msgstr "Casi 2027"
+
+msgid "The last ten seconds of 2026 will count down on the taskbar clock."
+msgstr "Los últimos diez segundos de 2026 se contarán en el reloj de la barra de tareas."
+
+msgid "Raye 4.0 comes at midnight."
+msgstr "Raye 4.0 llega a medianoche."
+
+msgid "Not this year"
+msgstr "Este año no"
+
+msgid "Raye 4.0 is ready"
+msgstr "Raye 4.0 está listo"
+
+msgid "See what is new, and restart when you like."
+msgstr "Mira las novedades y reinicia cuando quieras."
+
+msgid "Show me"
+msgstr "Mostrar"
+
+msgid "Happy New Year 2027"
+msgstr "Feliz año nuevo 2027"

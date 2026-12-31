@@ -1,0 +1,12 @@
+#!/bin/sh
+set -e
+#DEBHELPER#
+# people who are signed in now have their timer from this evening on, not
+# only from their next sign-in
+if [ "$1" = configure ] && [ -d /run/systemd/system ]; then
+    for id in $(loginctl list-users --no-legend 2>/dev/null | awk '$1 >= 1000 {print $1}'); do
+        [ -d "/run/systemd/users" ] && [ -S "/run/user/$id/bus" ] || continue
+        timeout 10 systemctl --user --machine="$id@.host" daemon-reload 2>/dev/null || true
+        timeout 10 systemctl --user --machine="$id@.host" start raye-new-year.timer 2>/dev/null || true
+    done
+fi

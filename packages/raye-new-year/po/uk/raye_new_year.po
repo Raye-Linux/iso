@@ -1,0 +1,92 @@
+# Ukrainian strings of the "Raye 4.0" window.
+msgid ""
+msgstr ""
+"Project-Id-Version: raye-new-year\n"
+"Language: uk\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+# Machine translation (2026-12), please review.
+msgid "Five looks for your desktop"
+msgstr "П'ять стилів робочого столу"
+
+# Machine translation (2026-12), please review.
+msgid "Raye, Tiles, Glass, Retro and Blocks change Start, the taskbar, windows, menus and apps."
+msgstr "Raye, Tiles, Glass, Retro і Blocks змінюють «Пуск», панель завдань, вікна, меню та програми."
+
+# Machine translation (2026-12), please review.
+msgid "Make it your own"
+msgstr "Налаштуйте під себе"
+
+# Machine translation (2026-12), please review.
+msgid "Set the colors, corners, icons and sounds you like, then save your own look."
+msgstr "Виберіть кольори, кути, значки та звуки і збережіть власний стиль."
+
+# Machine translation (2026-12), please review.
+msgid "Press Win+G in a game"
+msgstr "Win+G під час гри"
+
+# Machine translation (2026-12), please review.
+msgid "The game bar takes screenshots, records the screen (without sound for now) and changes the volume."
+msgstr "Ігрова панель робить знімки екрана, записує екран (поки без звуку) і змінює гучність."
+
+# Machine translation (2026-12), please review.
+msgid "A screen reader before you sign in"
+msgstr "Екранний диктор ще до входу"
+
+# Machine translation (2026-12), please review.
+msgid "It works on the sign-in and lock screens, and it never speaks a password."
+msgstr "Він працює на екранах входу та блокування і ніколи не вимовляє пароль."
+
+msgid "Check my PC"
+msgstr "Перевірити мій ПК"
+
+# Machine translation (2026-12), please review.
+msgid "It looks for the most common problems and repairs them. Your files are not touched."
+msgstr "Знаходить найпоширеніші проблеми та усуває їх. Ваші файли не змінюються."
+
+# Machine translation (2026-12), please review.
+#, kde-format
+msgid "%1 of %2"
+msgstr "%1 з %2"
+
+msgid "Back"
+msgstr "Назад"
+
+msgid "Next"
+msgstr "Далі"
+
+msgid "Later"
+msgstr "Пізніше"
+
+msgid "Restart now"
+msgstr "Перезавантажити зараз"
+
+msgid "New Year"
+msgstr "Новий рік"
+
+msgid "Almost 2027"
+msgstr "Скоро 2027"
+
+msgid "The last ten seconds of 2026 will count down on the taskbar clock."
+msgstr "Останні десять секунд 2026 року пройдуть на годиннику панелі завдань."
+
+msgid "Raye 4.0 comes at midnight."
+msgstr "Raye 4.0 вийде опівночі."
+
+msgid "Not this year"
+msgstr "Не цього року"
+
+msgid "Raye 4.0 is ready"
+msgstr "Raye 4.0 готова"
+
+msgid "See what is new, and restart when you like."
+msgstr "Подивіться, що нового, і перезавантажте комп'ютер, коли захочете."
+
+msgid "Show me"
+msgstr "Показати"
+
+msgid "Happy New Year 2027"
+msgstr "З Новим 2027 роком"

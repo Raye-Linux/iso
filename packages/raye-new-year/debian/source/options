@@ -1,0 +1,6 @@
+tar-ignore=.git
+tar-ignore=.gitignore
+tar-ignore=./tools
+tar-ignore=tools
+tar-ignore=film
+tar-ignore=PICTURES.md

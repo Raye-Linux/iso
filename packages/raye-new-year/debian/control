@@ -1,0 +1,28 @@
+Source: raye-new-year
+Section: kde
+Priority: optional
+Maintainer: Raye Linux <techoraye@users.noreply.github.com>
+Build-Depends: debhelper-compat (= 13),
+               cmake,
+               gettext,
+               libkf6config-dev,
+               libkf6i18n-dev,
+               libkf6idletime-dev,
+               liblayershellqtinterface-dev,
+               qt6-base-dev,
+               qt6-declarative-dev
+Standards-Version: 4.7.0
+Rules-Requires-Root: no
+
+Package: raye-new-year
+Architecture: amd64
+Depends: fonts-inter,
+         pipewire-bin,
+         plasma-workspace,
+         ${misc:Depends},
+         ${shlibs:Depends}
+Description: countdown to 2027 on the taskbar clock
+ In the last ten seconds of 2026, in the PC's own time zone, small numbers
+ count down on the clock of the taskbar and the year turns over. It stays
+ away during full-screen windows, Do Not Disturb and screen sharing, and
+ does nothing after the first days of January 2027.

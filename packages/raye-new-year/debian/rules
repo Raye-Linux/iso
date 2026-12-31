@@ -1,0 +1,16 @@
+#!/usr/bin/make -f
+export DEB_BUILD_MAINT_OPTIONS = hardening=+all
+export CTEST_NO_TESTS_ACTION = error
+
+%:
+	dh $@ --buildsystem=cmake
+
+# started with each desktop, by a link in the package: nothing has to be
+# switched on, and removing the package leaves nothing behind
+execute_after_dh_auto_install:
+	install -d debian/raye-new-year/usr/lib/systemd/user/timers.target.wants
+	install -d debian/raye-new-year/usr/lib/systemd/user/graphical-session.target.wants
+	ln -s ../raye-new-year.timer debian/raye-new-year/usr/lib/systemd/user/timers.target.wants/raye-new-year.timer
+	ln -s ../raye-new-year-late.service debian/raye-new-year/usr/lib/systemd/user/graphical-session.target.wants/raye-new-year-late.service
+
+override_dh_installsystemduser:

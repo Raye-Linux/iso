@@ -1,0 +1,9 @@
+[Unit]
+Description=The last minutes of 2026
+
+[Timer]
+# local time, also after a change of the time zone; each minute, for
+# somebody who signs in after 23:55
+OnCalendar=2026-12-31 23:55..58:00
+AccuracySec=1s
+Persistent=false

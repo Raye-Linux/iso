@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=New Year
+Exec=/usr/bin/raye-new-year
+Icon=raye-clock
+NoDisplay=true
+StartupNotify=false
+# to lie on the taskbar's clock, and to see whether a window fills the screen
+X-KDE-Wayland-Interfaces=zwlr_layer_shell_v1,org_kde_plasma_window_management

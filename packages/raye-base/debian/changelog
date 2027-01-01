@@ -2,6 +2,7 @@ raye-base (1.1.1.4) resolute; urgency=medium
 
   * Raye Community, Clock and Recorder can be removed without removing Raye's
     desktop. An update does not bring them back. New PCs still have them.
+  * The system names itself Raye Linux 4.0.3.
 
  -- techoraye <techoraye@users.noreply.github.com>  Fri, 01 Jan 2027 14:50:00 +0000
 

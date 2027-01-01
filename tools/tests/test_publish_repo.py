@@ -40,14 +40,15 @@ NEEDED = ("dpkg-deb", "apt-ftparchive", "apt-get", "gpg", "gpgv")
 missing = [t for t in NEEDED if not shutil.which(t)]
 
 
-def make_deb(folder, name, version, payload="1", arch="all"):
+def make_deb(folder, name, version, payload="1", arch="all", depends=""):
     root = pathlib.Path(tempfile.mkdtemp(dir=folder))
     (root / "DEBIAN").mkdir()
     (root / "usr/share/demo").mkdir(parents=True)
     (root / "usr/share/demo" / name).write_text(payload)
     (root / "DEBIAN/control").write_text(
         f"Package: {name}\nVersion: {version}\nArchitecture: {arch}\n"
-        "Maintainer: Raye <bonjour@rayelinux.com>\nDescription: test package\n")
+        + (f"Depends: {depends}\n" if depends else "")
+        + "Maintainer: Raye <bonjour@rayelinux.com>\nDescription: test package\n")
     digest = subprocess.run(["md5sum", f"usr/share/demo/{name}"], cwd=root,
                             capture_output=True, text=True, check=True).stdout
     (root / "DEBIAN/md5sums").write_text(digest)
@@ -196,22 +197,32 @@ class PublishRepoTests(unittest.TestCase):
         self.assertIn("pool/main/r/raye-demo/raye-demo_1.0_all.deb", report["pruned"])
         self.assertIn("pool/main/r/raye-demo/raye-demo_1.1_all.deb", report["kept"])
 
-    def test_old_versions_never_push_the_tree_over_its_limit(self):
-        """GitHub Pages stays under its limit: the oldest old versions go first."""
-        make_deb(self.debs, "raye-demo", "1.0")
-        self.build()
-        newer = self.work / "newer"
-        newer.mkdir()
-        self.build([make_deb(newer, "raye-demo", "1.1", payload="2")])
-        old = self.out / "pool/main/r/raye-demo/raye-demo_1.0_all.deb"
-        size = old.stat().st_size
-        report = {}
-        files, _ = pr.build([make_deb(newer, "raye-demo", "1.2", payload="3")], self.out,
-                            self.conf, keyring=self.keyring, report=report,
-                            grace_budget=1)
-        self.assertFalse(old.exists())
-        self.assertTrue(report["pruned"])
-        self.assertGreater(size, 0)
+    def test_old_versions_stay_on_the_main_server_and_leave_github(self):
+        """A full GitHub copy or a short grace time there never takes a file
+        from the tree (R2) before its 72 hours; its time stays the same."""
+        rel = "pool/main/r/raye-demo/raye-demo_1.0_all.deb"
+        start = time.time()
+        folder = self.work / "versions"
+        folder.mkdir()
+
+        def publish(version, hours):
+            pr.build([make_deb(folder, "raye-demo", version, payload=version)], self.out, self.conf,
+                     keyring=self.keyring, now=start + hours * 3600)
+        publish("1.0", 0)
+        publish("1.1", 0)
+        self.assertNotIn(rel, rp.r2_only(self.out, start + 3600))
+        warn, rp.TREE_WARN = rp.TREE_WARN, 1
+        self.addCleanup(setattr, rp, "TREE_WARN", warn)
+        self.assertIn(rel, rp.r2_only(self.out, start + 3600))          # no room there
+        publish("1.2", 20)
+        self.assertTrue((self.out / rel).is_file())
+        self.assertAlmostEqual((self.out / rel).stat().st_mtime, start, delta=1)
+        rp.TREE_WARN = warn
+        self.assertIn(rel, rp.r2_only(self.out, start + 20 * 3600))     # 12 hours are over
+        publish("1.3", 71)
+        self.assertTrue((self.out / rel).is_file())
+        publish("1.4", 73)
+        self.assertFalse((self.out / rel).exists())
 
     def test_a_kept_file_is_never_listed_nor_a_source(self):
         make_deb(self.debs, "raye-demo", "1.0")

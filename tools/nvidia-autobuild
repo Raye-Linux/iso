@@ -297,6 +297,17 @@ def current_module(deb, candidates):
     return re.fullmatch(re.escape(candidates[match[1]]) + r"\+raye[0-9]+", deb.version) is not None
 
 
+def meta_for(pool, meta, module):
+    """The package in the pool that follows this very module: `meta`, or the
+    same one raised (+raye2) together with a module that was raised."""
+    for deb in pool.values():
+        if deb.name == meta.name and re.fullmatch(re.escape(meta.version) + r"(\+raye[0-9]+)?", deb.version):
+            depends = run("dpkg-deb", "-f", deb.path, "Depends", capture=True)
+            if depends.split(",", 1)[0].strip() == f"{module.name} (= {module.version})":
+                return deb
+    return None
+
+
 def execute(args, output, errors, counts):
     candidates, added_branches = select_branches(args)
     print("Branches:", ", ".join(f"{b}={v}" for b, v in candidates.items()) or "none")
@@ -349,19 +360,18 @@ def execute(args, output, errors, counts):
             ver = f"{version}+nv{upstream}"
             predicted.append(Deb(name, ver, "amd64", Path(f"{name}_{ver}_amd64.deb")))
         if args.dry_run:
-            metas[release, version] = [pool.get(deb[:3], deb) for deb in predicted]
+            metas[release, version] = [meta_for(pool, deb, module) or deb for module, deb in zip(active, predicted)]
             continue
         try:
             missing = {deb[:3] for deb in predicted if deb[:3] not in pool}
             available = []
             for module, meta in zip(active, predicted):
                 if meta[:3] in pool:
-                    old = pool[meta[:3]]
-                    depends = run("dpkg-deb", "-f", old.path, "Depends", capture=True)
-                    if depends.split(",", 1)[0].strip() == f"{module.name} (= {module.version})":
-                        available.append(old)
+                    ready = meta_for(pool, meta, module)
+                    if ready:
+                        available.append(ready)
                     else:
-                        errors.append(f"{old.path.name} already exists for a different module version")
+                        errors.append(f"{pool[meta[:3]].path.name} already exists for a different module version")
             if missing:
                 folder = Path(tempfile.mkdtemp(prefix=f"{release}-", dir=output))
                 for deb in meta_debs(args, folder, release, version, pool, latest):

@@ -38,9 +38,8 @@ read an older InRelease from a cache still finds the files it names.
 A version that leaves the index keeps its .deb in the pool for GRACE_HOURS
 (out of every index), so a PC that read the lists just before a publish
 still finishes its download; Raye Update then reads the lists again and
-takes the newest. The oldest of these go first if the tree would pass
-GRACE_BUDGET (GitHub Pages stays under 1 GB). A file's time is the time it
-left the index.
+takes the newest. The GitHub copy lets them go sooner (raye_publish.r2_only).
+A file's time is the time it left the index.
 """
 from __future__ import annotations
 
@@ -63,9 +62,6 @@ import raye_publish as rp  # noqa: E402
 
 BY_HASH_DAYS = 14
 GRACE_HOURS = 72
-# what the whole tree may weigh with the old versions in: under GitHub's
-# 1 GB for a Pages site, with room for the folder pages
-GRACE_BUDGET = rp.TREE_LIMIT - 50 * 1000 * 1000
 # SHA256 only: apt fetches by-hash files under the strongest hash it sees
 FTPARCHIVE = ["-o", "APT::FTPArchive::MD5=false", "-o", "APT::FTPArchive::SHA1=false",
               "-o", "APT::FTPArchive::SHA512=false"]
@@ -357,39 +353,19 @@ def retired_debs(out, conf, chosen, now=None):
     return sorted(keep, key=lambda k: k[2], reverse=True)       # the youngest first
 
 
-def tree_size(tree):
-    """What counts against GRACE_BUDGET: the GitHub copy (R2-only files are left out)."""
-    return rp.github_size(tree)
-
-
-def keep_retired(new, out, conf, chosen, budget=None, now=None):
+def keep_retired(new, out, conf, chosen, now=None):
     """Copies the old versions still in their grace time into the new tree,
     after its index is written (so no index names them). ([kept], [pruned])."""
-    budget = GRACE_BUDGET if budget is None else budget
-    room = budget - tree_size(new)
-    kept, pruned = [], []
-    candidates = retired_debs(out, conf, chosen, now)
-    young = {rel for rel, _, _ in candidates}
-    for rel, src, at in candidates:
-        size = src.stat().st_size
-        if rp.stays_on_r2(rel, size):
-            size = 0   # R2 only: the GitHub copy does not carry it
-        if size > room:
-            pruned.append(rel)
-            continue
+    kept = []
+    for rel, src, at in retired_debs(out, conf, chosen, now):
         dest = new / rel
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(src, dest)
         os.chmod(dest, 0o644)
         os.utime(dest, (at, at))
-        room -= size
         kept.append(rel)
-    if out.is_dir() and (out / "pool").is_dir():
-        for path in (out / "pool").rglob("*.deb"):
-            rel = path.relative_to(out).as_posix()
-            if rel not in chosen and rel not in young and rel not in pruned:
-                pruned.append(rel)
-    return kept, sorted(pruned)
+    there = [p.relative_to(out).as_posix() for p in (out / "pool").rglob("*.deb")]
+    return kept, sorted(rel for rel in there if rel not in chosen and rel not in kept)
 
 
 def shrink_problem(files, out, conf):
@@ -409,7 +385,7 @@ def shrink_problem(files, out, conf):
 
 
 def build(debs, out, conf, signed=True, keyring=rp.KEYRING, dscs=(), report=None,
-          grace_budget=None, now=None, allow_shrink=False):
+          now=None, allow_shrink=False):
     files, gone = plan(debs, out, conf)
     if not files:
         raise rp.PublishError("no packages to publish")
@@ -433,8 +409,7 @@ def build(debs, out, conf, signed=True, keyring=rp.KEYRING, dscs=(), report=None
     suite_dir = write_indexes(new, conf)
     add_by_hash(new, out, conf)
     carried = carry_other_suites(new, out, conf)
-    kept, pruned = keep_retired(new, out, conf, {rel for _, rel, _ in files} | carried,
-                                grace_budget, now)
+    kept, pruned = keep_retired(new, out, conf, {rel for _, rel, _ in files} | carried, now)
     if report is not None:
         report.update(kept=kept, pruned=pruned)
     if signed:

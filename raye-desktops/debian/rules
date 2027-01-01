@@ -1,0 +1,29 @@
+#!/usr/bin/make -f
+
+%:
+	dh $@
+
+override_dh_auto_test:
+	python3 -m pytest -q -p no:cacheprovider tests
+
+# the unit starts only when GNOME asks for it over D-Bus
+override_dh_installsystemd:
+
+execute_after_dh_link:
+	dh_link -praye-gnome \
+		usr/share/icons/hicolor/96x96/apps/raye-eye.png usr/share/pixmaps/ubuntu-logo-text.svg \
+		usr/share/icons/hicolor/96x96/apps/raye-eye.png usr/share/pixmaps/ubuntu-logo-text-dark.svg \
+		usr/lib/systemd/user/raye-gnome-restore.service usr/lib/systemd/user/default.target.wants/raye-gnome-restore.service
+
+override_dh_install:
+	dh_install
+	install -D -m 644 gnome/dconf-profile debian/raye-gnome/etc/dconf/profile/raye-gnome
+	install -D -m 644 gnome/dconf-profile-default debian/raye-gnome/etc/dconf/profile/raye-default
+	chmod 755 debian/raye-gnome/usr/libexec/raye-gnome/session
+	# in /etc, so that they stay while GNOME's keyring stays (until a purge)
+	for u in gnome-keyring-daemon.service gnome-keyring-daemon.socket gcr-ssh-agent.service gcr-ssh-agent.socket; do \
+		install -D -m 644 gnome/keyring-only-in-gnome.conf debian/raye-gnome/etc/systemd/user/$$u.d/raye-only-in-gnome.conf; \
+	done
+
+execute_before_dh_fixperms:
+	chmod 755 debian/raye-gnome/usr/libexec/raye-gnome/session

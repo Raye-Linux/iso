@@ -1,0 +1,60 @@
+#!/bin/sh
+# GNOME as GNOME ships it, for somebody who also uses the Raye desktop.
+# Plasma writes its icons, fonts, window buttons and colours where GTK reads
+# them. So GNOME gets a settings store of its own, and Plasma's gtk.css is set
+# aside while GNOME runs. "session restore" puts it back and does nothing else.
+# A file is Plasma's only when it holds nothing but Plasma's two @import lines;
+# nothing is ever deleted.
+conf=${XDG_CONFIG_HOME:-$HOME/.config}
+
+plasmas() {
+    [ -f "$1" ] && grep -q . "$1" &&
+        ! grep -v '^[[:space:]]*$' "$1" |
+            grep -qvE "^@import ['\"](colors|window_decorations)\.css['\"];[[:space:]]*$"
+}
+
+aside() {
+    for f in "$conf/gtk-3.0/gtk.css" "$conf/gtk-4.0/gtk.css"; do
+        if plasmas "$f"; then mv -f "$f" "$f.raye-kde"; fi
+    done
+}
+
+restore() {
+    for f in "$conf/gtk-3.0/gtk.css" "$conf/gtk-4.0/gtk.css"; do
+        if [ -e "$f.raye-kde" ] && [ ! -e "$f" ]; then mv "$f.raye-kde" "$f"; fi
+    done
+}
+
+if [ "${1:-}" = restore ]; then restore; exit 0; fi
+
+# what a desktop other than GNOME reads: the system's "user" profile if it
+# has one, else a file of ours that says the same as dconf's own default
+if [ -e /etc/dconf/profile/user ]; then back=user; else back=raye-default; fi
+
+# The sign-in screen has already started a keyring daemon and given it the
+# password. GNOME's own units would start a second one on the same socket, which
+# has no password, and the safe would stay closed: they are masked while GNOME runs.
+units="gnome-keyring-daemon.socket gnome-keyring-daemon.service"
+agent="gcr-ssh-agent.socket gcr-ssh-agent.service"
+
+leave() {
+    restore
+    systemctl --user stop $agent 2>/dev/null
+    systemctl --user unmask --runtime $units 2>/dev/null
+    dbus-update-activation-environment --systemd "DCONF_PROFILE=$back"
+    systemctl --user unset-environment DCONF_PROFILE XDG_CURRENT_DESKTOP
+}
+
+# finished before anything is set aside, so that it cannot undo that
+systemctl --user start raye-gnome-restore.service 2>/dev/null
+trap leave EXIT
+trap 'exit 1' HUP INT TERM
+aside
+export DCONF_PROFILE=raye-gnome
+systemctl --user mask --runtime $units 2>/dev/null
+dbus-update-activation-environment --systemd DCONF_PROFILE=raye-gnome XDG_CURRENT_DESKTOP=GNOME
+# opens the daemon the sign-in screen started, or starts one if there is none
+gnome-keyring-daemon --start --components=pkcs11,secrets >/dev/null 2>&1
+# skipped at sign-in to the account, when no desktop was known yet
+systemctl --user start gcr-ssh-agent.socket 2>/dev/null
+gnome-session "$@"

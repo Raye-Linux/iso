@@ -1,0 +1,8 @@
+# Puts Plasma's gtk.css back if a GNOME session never ended (crash, power cut).
+[Unit]
+Description=Put the Raye desktop's GTK styling back
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/raye-gnome/session restore

@@ -1,0 +1,35 @@
+raye-desktops (1.0.4) resolute; urgency=medium
+
+  * A password changed in the Raye desktop also reaches GNOME's saved
+    passwords.
+
+ -- techoraye <techoraye@users.noreply.github.com>  Fri, 01 Jan 2027 02:25:00 +0000
+
+raye-desktops (1.0.3) resolute; urgency=medium
+
+  * What is changed in GNOME is saved: its settings store has a usable name.
+  * gdm3 can be removed and updated after GNOME's lock screen was used.
+  * After GNOME is removed, automatic sign-in opens the Raye desktop.
+
+ -- techoraye <techoraye@users.noreply.github.com>  Fri, 01 Jan 2027 01:35:00 +0000
+
+raye-desktops (1.0.2) resolute; urgency=medium
+
+  * GNOME's keyring opens with the password typed at sign-in: GNOME no longer
+    starts a second keyring daemon that never got it.
+
+ -- techoraye <techoraye@users.noreply.github.com>  Thu, 31 Dec 2026 23:55:00 +0000
+
+raye-desktops (1.0.1) resolute; urgency=medium
+
+  * With GNOME installed, the Raye desktop keeps its saved passwords in KDE's
+    wallet and keeps its own SSH agent: GNOME's keyring stays in GNOME.
+
+ -- techoraye <techoraye@users.noreply.github.com>  Thu, 31 Dec 2026 23:00:00 +0000
+
+raye-desktops (1.0) resolute; urgency=medium
+
+  * First version: raye-gnome, GNOME as GNOME ships it, next to the Raye
+    desktop.
+
+ -- techoraye <techoraye@users.noreply.github.com>  Sun, 27 Dec 2026 05:40:00 +0000

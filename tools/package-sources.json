@@ -13,6 +13,7 @@
     "linux-*": "kernel",
     "raye-kernel-v3*": "kernel",
     "powerdevil": "desktop",
+    "raye-desktops": "iso",
     "raye-base": "iso",
     "raye-scx": "iso",
     "raye-speed-test": "iso",

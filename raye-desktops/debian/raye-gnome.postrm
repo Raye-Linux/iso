@@ -1,0 +1,26 @@
+#!/bin/sh
+set -e
+if [ "$1" = remove ] || [ "$1" = abort-install ] || [ "$1" = disappear ]; then
+    for f in /usr/share/pixmaps/ubuntu-logo-text.svg /usr/share/pixmaps/ubuntu-logo-text-dark.svg \
+             /usr/share/dbus-1/services/org.freedesktop.FileManager1.service \
+             /usr/share/wayland-sessions/gnome.desktop; do
+        dpkg-divert --package raye-gnome --remove --rename \
+            --divert "/usr/share/raye-gnome/moved/${f##*/}" "$f"
+    done
+    # GNOME's keyring may outlive raye-gnome: while it does, apps in the Raye
+    # desktop must not wake it
+    if [ "$(dpkg-query -W -f='${db:Status-Status}' gnome-keyring 2>/dev/null)" != installed ]; then
+        for f in org.freedesktop.secrets.service org.gnome.keyring.service; do
+            dpkg-divert --package raye-gnome --remove --rename \
+                --divert "/usr/share/raye-gnome/moved/$f" "/usr/share/dbus-1/services/$f"
+        done
+    fi
+    # automatic sign-in must not ask for a desktop that is gone
+    for f in /etc/sddm.conf /etc/sddm.conf.d/*.conf; do
+        if [ -f "$f" ] && grep -qE '^Session=gnome(\.desktop)?$' "$f"; then
+            sed -i -E 's/^Session=gnome(\.desktop)?$/Session=plasma.desktop/' "$f"
+        fi
+    done
+    rmdir /usr/share/raye-gnome/moved /usr/share/raye-gnome 2>/dev/null || true
+fi
+#DEBHELPER#

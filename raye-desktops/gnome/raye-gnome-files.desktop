@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Files (background)
+Name[fr]=Fichiers (arrière-plan)
+Exec=/usr/bin/nautilus --gapplication-service
+OnlyShowIn=GNOME;
+NoDisplay=true

@@ -1,0 +1,17 @@
+#!/bin/sh
+set -e
+# Two logos of base-files (GNOME Settings shows them on About) and the file
+# manager's D-Bus file of nautilus (in the Raye desktop, "show in folder"
+# must keep opening the Raye file manager) are moved aside.
+if [ "$1" = install ] || [ "$1" = upgrade ]; then
+    mkdir -p /usr/share/raye-gnome/moved
+    for f in /usr/share/pixmaps/ubuntu-logo-text.svg /usr/share/pixmaps/ubuntu-logo-text-dark.svg \
+             /usr/share/dbus-1/services/org.freedesktop.FileManager1.service \
+             /usr/share/wayland-sessions/gnome.desktop \
+             /usr/share/dbus-1/services/org.freedesktop.secrets.service \
+             /usr/share/dbus-1/services/org.gnome.keyring.service; do
+        dpkg-divert --package raye-gnome --add --rename \
+            --divert "/usr/share/raye-gnome/moved/${f##*/}" "$f"
+    done
+fi
+#DEBHELPER#

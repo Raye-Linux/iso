@@ -1,0 +1,3 @@
+# "Switch user" opens GDM's sign-in screen, which Raye does not run.
+[org.gnome.desktop.lockdown:GNOME]
+disable-user-switching=true

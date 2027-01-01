@@ -1,0 +1,18 @@
+#!/bin/sh
+set -e
+# SDDM stays the sign-in screen. gdm3's scripts write the display manager link
+# from /etc/X11/default-display-manager and remove it when that file is
+# missing: put SDDM back if the link is gone or points at GDM. Another choice
+# made by the person stays.
+root=${RAYE_ROOT:-}
+if [ "$1" = configure ] && [ -x "$root/usr/bin/sddm" ]; then
+    link=$root/etc/systemd/system/display-manager.service
+    case "$(readlink "$link" 2>/dev/null || true)" in
+        ''|*/gdm.service|*/gdm3.service)
+            mkdir -p "$root/etc/systemd/system" "$root/etc/X11"
+            echo /usr/bin/sddm > "$root/etc/X11/default-display-manager"
+            ln -sfn /usr/lib/systemd/system/sddm.service "$link"
+            ;;
+    esac
+fi
+#DEBHELPER#

@@ -6,6 +6,7 @@ from __future__ import annotations
 import hashlib
 import html
 import json
+import math
 import os
 import pathlib
 import re
@@ -294,8 +295,10 @@ TOO_FULL = ", too full: this will be refused"
 
 def github_room(tree, more=()):
     """One line for whoever publishes: how full the GitHub copy is, with the
-    files of `more` [(file, its path in the tree)] added. Never too low, but
-    about 20 MB too high for a new NVIDIA branch that Stable does not get."""
+    files of `more` [(file, its path in the tree)] added. The
+    old versions in the copy do not count when something comes: they make
+    room for it. About 20 MB too high for a new NVIDIA branch that Stable
+    does not get, too low by the modules of a new kernel for Stable."""
     tree = pathlib.Path(tree)
     coming = {rel: pathlib.Path(src).stat().st_size for src, rel in more if not (tree / rel).is_file()}
     kernel, modules = github_nvidia(listed_packages(tree))
@@ -307,7 +310,7 @@ def github_room(tree, more=()):
             # a newer one takes the place of the one there
             return max(0, n - (tree / modules[name]).stat().st_size) if name in modules else n
         return 0 if stays_on_r2(rel, n) else n
-    size = github_size(tree) + sum(added(rel, n) for rel, n in coming.items())
+    size = github_size(tree, old_versions=not coming) + sum(added(rel, n) for rel, n in coming.items())
     line = f"GitHub copy: {human(size)} of {human(TREE_LIMIT)}"
     if size >= TREE_LIMIT:
         return line + TOO_FULL
@@ -319,9 +322,10 @@ def _files(tree):
     return [(p.relative_to(tree).as_posix(), p.stat().st_size) for p in tree.rglob("*") if p.is_file()]
 
 
-def github_size(tree):
-    """What the GitHub Pages copy of the tree weighs: the tree without r2_only()."""
-    left_out = set(r2_only(tree))
+def github_size(tree, old_versions=True):
+    """What the GitHub Pages copy of the tree weighs: the tree without
+    r2_only(), and without any old version when `old_versions` is False."""
+    left_out = set(r2_only(tree, None if old_versions else math.inf))
     return sum(size for rel, size in _files(tree) if rel not in left_out)
 
 

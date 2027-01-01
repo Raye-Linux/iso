@@ -536,6 +536,19 @@ class GithubCarriesWhatPcsNeedTests(unittest.TestCase):
         self.assertEqual({n for n in self.left_out() if n.startswith("raye-old")}, {"raye-old_1_all.deb"})
         self.assertEqual(rp.github_size(self.out), size + 10_000)
 
+    def test_old_versions_never_make_a_dry_run_fail(self):
+        size = rp.github_size(self.out)
+        pool = self.out / "pool/main/r/raye-old"
+        pool.mkdir(parents=True)
+        (pool / "raye-old_1_all.deb").write_bytes(b"x" * 9000)
+        limit, rp.TREE_LIMIT = rp.TREE_LIMIT, size + 10_000
+        self.addCleanup(setattr, rp, "TREE_LIMIT", limit)
+        new = self.work / "raye-new_1_all.deb"
+        new.write_bytes(b"n" * 5000)
+        self.assertNotIn("will be refused", rp.github_room(self.out, [(new, "pool/main/r/raye-new/raye-new_1_all.deb")]))
+        new.write_bytes(b"n" * 10_000)
+        self.assertIn("will be refused", rp.github_room(self.out, [(new, "pool/main/r/raye-new/raye-new_1_all.deb")]))
+
     def test_a_listed_package_never_leaves_the_copy_for_its_age(self):
         names = {p.name for p in (self.out / "pool").rglob("raye-demo*.deb")}
         for name in names:

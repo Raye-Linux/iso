@@ -146,7 +146,7 @@ indexed in `dists/resolute/main/source/Sources`.
 GitHub refuses a file of 100 MB or more, so the Raye kernel image and Raye Proton cannot go
 in the GitHub Pages copy. Such a package goes in the tree and on R2 as usual; publish-github
 lists them (`raye_publish.r2_only`), removes them from its copy before the push, and checks
-that nothing of 100 MB or more is left. The 950 MB limit (GitHub itself stops at 1 GB), and the 72-hour budget, count the
+that nothing of 100 MB or more is left. The 950 MB limit (GitHub itself stops at 1 GB) counts the
 GitHub copy only. The x86-64-v3 kernel (`linux-image-`, `linux-headers-` and
 `linux-modules-` packages whose name carries `v3-raye_`) of 10 MB or more stays on R2 too, and so do
 every kernel's NVIDIA modules, so that limit is not hit. One exception: the newest open modules of Stable's

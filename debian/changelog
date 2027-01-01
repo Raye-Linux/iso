@@ -1,3 +1,10 @@
+raye-desktops (1.0.4) resolute; urgency=medium
+
+  * A password changed in the Raye desktop also reaches GNOME's saved
+    passwords.
+
+ -- techoraye <techoraye@users.noreply.github.com>  Fri, 01 Jan 2027 02:25:00 +0000
+
 raye-desktops (1.0.3) resolute; urgency=medium
 
   * What is changed in GNOME is saved: its settings store has a usable name.

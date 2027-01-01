@@ -232,3 +232,19 @@ def test_the_settings_store_has_a_name_dconf_can_write():
 def test_automatic_sign_in_leaves_gnome_when_it_is_removed():
     post = (DEBIAN / "raye-gnome.postrm").read_text()
     assert "Session=plasma.desktop" in post
+
+
+def test_the_idle_keyring_daemon_ends_in_plasma(tmp_path):
+    # left running, it made a password change miss GNOME's safe
+    stub = tmp_path / "pkill"
+    stub.write_text('#!/bin/sh\nprintf "%%s\\n" "$@" > "%s"\n' % (tmp_path / "args"))
+    stub.chmod(0o755)
+    subprocess.run(["sh", "-c", ". ./gnome/raye-gnome-plasma-env.sh"], check=True,
+                   cwd=TOP, env={"PATH": "%s:/usr/bin:/bin" % tmp_path})
+    args = (tmp_path / "args").read_text().splitlines()
+    assert args[:2] == ["-u", str(os.getuid())] and args[2] == "-f"
+    pattern = re.compile(args[3])
+    assert pattern.search("/usr/bin/gnome-keyring-daemon --daemonize --login")
+    for gnomes in ("/usr/bin/gnome-keyring-daemon --start --components=pkcs11,secrets",
+                   "/usr/bin/gnome-keyring-daemon --foreground --components=pkcs11,secrets"):
+        assert not pattern.search(gnomes)

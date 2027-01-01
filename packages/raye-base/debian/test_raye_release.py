@@ -368,20 +368,25 @@ def staged_lines(paragraph):
     return [l for l in paragraph.splitlines() if re.match(r"^#\s{2,}\S", l)]
 
 
-def test_nothing_waits_in_recommends():
-    """The image build sets APT::Install-Recommends "false" (iso/build.sh),
-    and apt-get install never pulls a Recommends there. So a Recommends is
-    not "installed unless you refuse it", it is "never installed", and
-    nothing says so at build time. Whatever the image needs is a Depends.
-    """
+def live_list():
+    """What the image and Net Install install by name (config/live.list)."""
+    path = HERE.parent.parent.parent / "config/live.list"
+    if not path.is_file():
+        pytest.skip(f"no {path}: built outside the iso repository")
+    return {line.split("#")[0].strip() for line in path.read_text().splitlines()} - {""}
+
+
+def test_what_is_recommended_is_in_the_image_by_name():
+    """The image build and Net Install have Recommends off, so a Recommends
+    alone is never installed there, and nothing says so at build time.
+    config/live.list names it too: new PCs have the app, and a person can
+    still remove it without losing Raye's desktop."""
+    installed = live_list()
     text = (TOP / "debian/control").read_text()
     for para in control_paragraphs(text):
         name = re.search(r"^Package: (\S+)", para, re.M).group(1)
-        rec = depends_of(para, "Recommends")
-        assert not rec, (
-            f"{name} recommends {sorted(rec)}: the image build has "
-            "Recommends off, so it would never be installed"
-        )
+        missing = depends_of(para, "Recommends") - installed
+        assert not missing, f"{name} recommends {sorted(missing)}: not in config/live.list, no new PC would have it"
 
 
 def test_the_spice_agent_is_a_hard_dependency():
@@ -970,14 +975,15 @@ def test_the_release_files_say_the_release():
     assert f'PRETTY_NAME="Raye Linux {full}"' in (HERE.parent / "release/os-release").read_text()
 
 
-def test_desktop_brings_the_community_app_the_taskbar_pins():
-    """The taskbar pins raye-community.desktop by default: a Suggests left it
-    uninstalled and the pin showed a blank icon. Depends, since the image is
-    built without Recommends."""
+@pytest.mark.parametrize("app", ["raye-community", "kclock", "krecorder"])
+def test_an_app_a_person_can_do_without_is_not_held_by_the_desktop(app):
+    """As a Depends, removing the app removed raye-desktop with it, and the
+    Store refused (a member, 2027-01-01). Not a Suggests either: apt would
+    then take the app away as unused from people who keep it."""
     text = (TOP / "debian/control").read_text()
     para = [p for p in control_paragraphs(text) if "Package: raye-desktop" in p][0]
-    assert "raye-community" in depends_of(para)
-    assert "raye-community" not in depends_of(para, "Suggests")
+    assert app not in depends_of(para)
+    assert app in depends_of(para, "Recommends")
 
 
 def test_a_stock_autostart_file_moves_out_of_the_folder_kde_starts(tmp_path):

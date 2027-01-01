@@ -1,6 +1,11 @@
 # Installed on top of raye-desktop in the live image. The installer
 # removes the live-only ones (casper, calamares) from the new system.
 raye-desktop
+# The apps raye-desktop only recommends, so that a person can remove them
+# (its debian/control). Recommends are off here: each one is named.
+raye-community
+kclock
+krecorder
 # New installs leave out what a PC does not use (build.sh, LEFT_OUT): these
 # take its place. PCs that already have the real packages keep them.
 raye-firmware-pc

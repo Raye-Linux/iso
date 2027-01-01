@@ -22,8 +22,8 @@ something else since.
 What it never touches: graphics cards, audio (clicks and pops), USB
 controllers, network cards, PCIe ports, keyboards and mice, storage and
 printers on USB, Bluetooth, anything that can be unplugged, Wi-Fi power
-saving that NetworkManager is told to keep off, and every PC that is not a
-laptop.
+saving that NetworkManager is told to keep off or of a card known to drop
+with it, and every PC that is not a laptop.
 Wi-Fi power saving is off otherwise (raye-wifi-powersave.conf): some cards
 drop off the network with it. NetworkManager turns it off again at each
 connection, so its hook calls wifi-up to turn it back on while on battery.
@@ -54,6 +54,10 @@ NM_CONF_DIRS = ("usr/lib/NetworkManager/conf.d", "etc/NetworkManager/conf.d")
 USB_KEEP_CLASSES = {0x01, 0x02, 0x03, 0x07, 0x08, 0x0A, 0xE0, 0xFF}
 # NetworkManager files that are defaults, not someone's choice
 NM_DEFAULT_FILES = {"default-wifi-powersave-on.conf", "raye-wifi-powersave.conf"}
+# Wi-Fi drivers (Intel, MediaTek, Realtek) with reports of a connection that
+# drops while the card saves power: awake on battery too. The Realtek names
+# end in the card's own (rtw89_8852be).
+WIFI_AWAKE_DRIVERS = ("iwlwifi", "mt7921e", "mt7925e", "rtw89_")
 
 
 def path(*parts):
@@ -155,6 +159,12 @@ def wifi_kept_awake():
     return value == "2"
 
 
+def wifi_drops(name):
+    """True when this card's driver is one of WIFI_AWAKE_DRIVERS."""
+    driver = os.path.realpath(path("sys/class/net", name, "device/driver"))
+    return os.path.basename(driver).startswith(WIFI_AWAKE_DRIVERS)
+
+
 def wanted_changes(run=subprocess.run):
     """[(key, setting file or command, current, wanted)], what battery mode sets."""
     changes = []
@@ -190,7 +200,7 @@ def wanted_changes(run=subprocess.run):
 
     net = path("sys/class/net")
     for name in sorted(os.listdir(net)) if os.path.isdir(net) and not wifi_kept_awake() else []:
-        if not os.path.isdir(os.path.join(net, name, "wireless")):
+        if not os.path.isdir(os.path.join(net, name, "wireless")) or wifi_drops(name):
             continue
         shown = run(["iw", "dev", name, "get", "power_save"], capture_output=True, text=True).stdout \
             if _have("iw") else ""
@@ -355,6 +365,8 @@ def wifi_up(name, run=subprocess.run):
     if not os.path.isdir(path("sys/class/net", name, "wireless")) or not _have("iw"):
         return False
     if not is_laptop() or os.path.exists(path(OFF_FILE)) or not on_battery() or wifi_kept_awake():
+        return False
+    if wifi_drops(name):
         return False
     shown = run(["iw", "dev", name, "get", "power_save"], capture_output=True, text=True).stdout
     if "Power save: off" not in shown or not set_wifi(name, "on", run):

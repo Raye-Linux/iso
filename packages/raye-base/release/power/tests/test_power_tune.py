@@ -90,6 +90,11 @@ class Machine:
         self.put("sys/class/power_supply/AC/online", "1" if charger else "0")
         self.put("sys/class/power_supply/BAT0/status", "Charging" if charger else "Discharging")
 
+    def wifi_driver(self, name):
+        (self.root / "sys/bus/pci/drivers" / name).mkdir(parents=True)
+        self.put("sys/class/net/wlan0/device/vendor", "0x0000")
+        (self.root / "sys/class/net/wlan0/device/driver").symlink_to(self.root / "sys/bus/pci/drivers" / name)
+
     def run(self, command, **kwargs):
         """The iw stand-in."""
         self.iw_calls.append(command)
@@ -170,6 +175,21 @@ class PowerTune(unittest.TestCase):
         m.put("etc/NetworkManager/conf.d/90-on.conf", "[connection]\nwifi.powersave=3")
         m.apply()
         self.assertEqual(m.wifi, "on")
+
+    def test_cards_reported_to_drop_stay_awake_on_battery(self):
+        for driver in ("iwlwifi", "mt7921e", "mt7925e", "rtw89_8852be"):
+            m = Machine()
+            m.wifi_driver(driver)
+            self.assertEqual(m.apply(), "battery")
+            self.assertFalse(tune.wifi_up("wlan0", run=m.run), driver)
+            self.assertEqual(m.wifi, "off", driver)
+
+    def test_other_cards_save_power_on_battery(self):
+        for driver in ("ath10k_pci", "rtw88_8822ce"):
+            m = Machine()
+            m.wifi_driver(driver)
+            m.apply()
+            self.assertEqual(m.wifi, "on", driver)
 
     def test_raye_and_ubuntu_defaults_are_not_a_choice(self):
         m = Machine()

@@ -142,6 +142,18 @@ class NvidiaAutobuildTests(unittest.TestCase):
         self.assertEqual(added, [new])
         self.assertEqual([deb.path.name for deb in files], ["old.deb", "meta.deb", new.path.name])
 
+    def test_a_raised_module_goes_with_its_raised_meta(self):
+        name, meta = nv.module_name("620-open", R5), nv.module_name("620-open", "raye")
+        old, new = (self.deb(meta, v) for v in ("7.3.8+raye1+nv620.85.02", "7.3.8+raye1+nv620.85.02+raye2"))
+        other = self.deb(meta, "7.3.8+raye1+nv620.85.020")
+        pool = {deb[:3]: deb for deb in (other, old, new)}
+        depends = {old.path: f"{name} (= 620.85.02+raye1), x", new.path: f"{name} (= 620.85.02+raye2), x",
+                   other.path: f"{name} (= 620.85.02+raye3)"}
+        with patch.object(nv, "run", side_effect=lambda *command, capture: depends[command[2]]):
+            for revision, found in (("raye1", old), ("raye2", new), ("raye3", None)):
+                module = nv.Deb(name, f"620.85.02+{revision}", "amd64", Path("m.deb"))
+                self.assertEqual(nv.meta_for(pool, old, module), found)
+
     def test_disk_guard_stops_before_any_build(self):
         errors = []
         counts = {}

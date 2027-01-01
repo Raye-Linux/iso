@@ -1,7 +1,7 @@
-PRETTY_NAME="Raye Linux 4.0.1 (Moonbow)"
+PRETTY_NAME="Raye Linux 4.0.2 (Moonbow)"
 NAME="Raye Linux"
-VERSION_ID="4.0.1"
-VERSION="4.0.1 (Moonbow)"
+VERSION_ID="4.0.2"
+VERSION="4.0.2 (Moonbow)"
 VERSION_CODENAME=resolute
 ID=raye
 ID_LIKE="ubuntu debian"

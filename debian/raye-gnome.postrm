@@ -15,6 +15,12 @@ if [ "$1" = remove ] || [ "$1" = abort-install ] || [ "$1" = disappear ]; then
                 --divert "/usr/share/raye-gnome/moved/$f" "/usr/share/dbus-1/services/$f"
         done
     fi
+    # automatic sign-in must not ask for a desktop that is gone
+    for f in /etc/sddm.conf /etc/sddm.conf.d/*.conf; do
+        if [ -f "$f" ] && grep -qE '^Session=gnome(\.desktop)?$' "$f"; then
+            sed -i -E 's/^Session=gnome(\.desktop)?$/Session=plasma.desktop/' "$f"
+        fi
+    done
     rmdir /usr/share/raye-gnome/moved /usr/share/raye-gnome 2>/dev/null || true
 fi
 #DEBHELPER#

@@ -7,8 +7,9 @@ Description=Password check for GNOME's lock screen
 After=systemd-logind.service
 
 [Service]
-Type=dbus
-BusName=org.gnome.DisplayManager
+# no BusName: gdm.service has that name already, and systemd then refuses to
+# handle gdm.service at all, so gdm3 could not be removed or updated
+Type=simple
 ExecStartPre=/usr/share/gdm/generate-config
 ExecStart=/usr/sbin/gdm3
 BindReadOnlyPaths=/usr/share/raye-gnome/no-greeter-seats:/run/systemd/seats

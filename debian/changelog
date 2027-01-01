@@ -1,3 +1,11 @@
+raye-desktops (1.0.3) resolute; urgency=medium
+
+  * What is changed in GNOME is saved: its settings store has a usable name.
+  * gdm3 can be removed and updated after GNOME's lock screen was used.
+  * After GNOME is removed, automatic sign-in opens the Raye desktop.
+
+ -- techoraye <techoraye@users.noreply.github.com>  Fri, 01 Jan 2027 01:35:00 +0000
+
 raye-desktops (1.0.2) resolute; urgency=medium
 
   * GNOME's keyring opens with the password typed at sign-in: GNOME no longer

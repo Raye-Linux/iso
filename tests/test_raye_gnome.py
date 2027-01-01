@@ -1,6 +1,7 @@
 import configparser
 import os
 import pathlib
+import re
 import subprocess
 from pathlib import Path
 
@@ -34,8 +35,10 @@ def test_lock_daemon_can_draw_no_screen():
 
 def test_lock_daemon_starts_only_when_asked():
     bus = ini("org.gnome.DisplayManager.service")["D-BUS Service"]
-    assert bus["Name"] == ini("raye-gnome-lock.service")["Service"]["BusName"]
+    assert bus["Name"] == "org.gnome.DisplayManager"
     assert bus["SystemdService"] == "raye-gnome-lock.service"
+    # a second unit with gdm.service's bus name breaks gdm3's own service
+    assert "BusName" not in ini("raye-gnome-lock.service")["Service"]
 
 
 def test_software_updates_opens_raye_update(tmp_path):
@@ -217,3 +220,15 @@ def test_the_keyring_opened_at_sign_in_is_the_one_gnome_uses(tmp_path):
     assert line("mask --runtime " + units) < line("XDG_CURRENT_DESKTOP=GNOME") < start
     assert line("unmask --runtime " + units) > start
     assert not any(" start " in c and "gnome-keyring-daemon." in c for c in calls)
+
+
+def test_the_settings_store_has_a_name_dconf_can_write():
+    # the name becomes a D-Bus object path: with a hyphen, nothing was ever saved
+    for name in ("dconf-profile", "dconf-profile-default"):
+        for line in (GNOME / name).read_text().split():
+            assert re.fullmatch(r"(user|system)-db:[A-Za-z0-9_]+", line), line
+
+
+def test_automatic_sign_in_leaves_gnome_when_it_is_removed():
+    post = (DEBIAN / "raye-gnome.postrm").read_text()
+    assert "Session=plasma.desktop" in post

@@ -8,8 +8,10 @@ import html
 import json
 import os
 import pathlib
+import re
 import shlex
 import subprocess
+import time
 import urllib.parse
 
 import raye_pages
@@ -128,7 +130,9 @@ R2_ONLY_MIN = 10 * 1000 * 1000        # from this size, for the folders above
 R2_ONLY_SOURCE_MIN = 1000 * 1000      # from this size, for every source file
 R2_ONLY_FILES = ("linux-image-", "linux-headers-", "linux-modules-")   # with R2_ONLY_MARK in the name:
 R2_ONLY_MARK = "v3-raye_"                                              # the x86-64-v3 kernel and its modules
-R2_ONLY_NVIDIA = "linux-modules-nvidia-"   # about 95 MB more with each kernel
+R2_ONLY_NVIDIA = "linux-modules-nvidia-"   # about 95 MB more with each kernel, but for:
+GITHUB_NVIDIA = re.compile(r"linux-modules-nvidia-\d+-open-(\d.+-raye)")   # the newest for Stable's kernel, 20 MB each
+GITHUB_GRACE_HOURS = 12               # a .deb no list names any more leaves the GitHub copy then (R2 keeps it longer)
 SECRET_MARKERS = (b"PRIVATE KEY BLOCK-----", b"PRIVATE KEY-----",
                   b"OPENSSH PRIVATE KEY", b"R2_SECRET_ACCESS_KEY")
 SECRET_PARTS = {"private-keys-v1.d", "openpgp-revocs.d", "pubring.kbx", "trustdb.gpg",
@@ -179,19 +183,81 @@ def channel_suites(suite):
     return [base + ending for ending in CHANNEL_ENDINGS]
 
 
-def r2_only(tree):
-    """The package files the GitHub copy leaves out (stays_on_r2), relative
-    to the tree: R2 keeps them. A PC reads R2 first; while R2 is down,
-    only these few fail to download."""
+def listed_packages(tree):
+    """{suite: [the fields of each package its lists name]}."""
+    found = {}
+    for path in sorted(pathlib.Path(tree).glob("dists/*/*/binary-*/Packages")):
+        suite = path.relative_to(tree).parts[1]
+        for text in path.read_text(encoding="utf-8").split("\n\n"):
+            fields = dict(line.split(": ", 1) for line in text.splitlines()
+                          if ": " in line and not line.startswith(" "))
+            if "Filename" in fields:
+                found.setdefault(suite, []).append(fields)
+    return found
+
+
+def _newest(packages):
+    """{name: the fields of its newest version}."""
+    newest = {}
+    for fields in packages:
+        have = newest.get(fields["Package"])
+        if have is None or subprocess.run(["dpkg", "--compare-versions", fields["Version"],
+                                           "gt", have["Version"]]).returncode == 0:
+            newest[fields["Package"]] = fields
+    return newest
+
+
+def github_nvidia(listed):
+    """(Stable's kernel or "", {package: file} of its newest open NVIDIA
+    modules). The GitHub copy has these: without them a PC that cannot reach
+    R2 never finishes an update of its driver that was cut half way."""
+    stable = [suite for suite in listed if not suite.endswith(CHANNEL_ENDINGS[1:])]
+    modules, kernel = {}, ""
+    for suite in stable:
+        wanted = [f for f in listed[suite] if f["Package"] == "linux-image-raye" or GITHUB_NVIDIA.fullmatch(f["Package"])]
+        newest = _newest(wanted)
+        depends = newest.pop("linux-image-raye", {}).get("Depends", "")
+        match = re.match(r"linux-image-(\S+-raye)\b", depends)
+        kernel = match[1] if match else ""
+        modules.update((name, f["Filename"]) for name, f in newest.items()
+                       if GITHUB_NVIDIA.fullmatch(name)[1] == kernel)
+    return kernel, modules
+
+
+def r2_only(tree, now=None):
+    """The package files the GitHub copy leaves out, relative to the tree: R2
+    keeps them. They are the ones of stays_on_r2, but for github_nvidia, and
+    the .debs no channel lists any more: GITHUB_GRACE_HOURS after they left
+    the lists (their file's time), or sooner, the oldest first, when the copy
+    would pass TREE_WARN with them. So an old version never stops a publish.
+    A PC reads R2 first; while R2 is down, only these fail to download."""
     tree = pathlib.Path(tree)
-    pool = tree / "pool"
-    if not pool.is_dir():
+    if not (tree / "pool").is_dir():
         return []
-    return sorted(rel for rel, size in _files(tree) if stays_on_r2(rel, size))
+    listed = listed_packages(tree)
+    named = {f["Filename"] for packages in listed.values() for f in packages}
+    carried = set(github_nvidia(listed)[1].values())
+    oldest = (time.time() if now is None else now) - GITHUB_GRACE_HOURS * 3600
+
+    left_out, retired, total = [], [], 0
+    for rel, size in _files(tree):
+        if stays_on_r2(rel, size) and not (rel in carried and size < GITHUB_FILE_LIMIT):
+            left_out.append(rel)
+        elif named and rel.startswith("pool/") and rel.endswith(".deb") and rel not in named:
+            retired.append(((tree / rel).stat().st_mtime, rel, size))
+        else:
+            total += size
+    for at, rel, size in sorted(retired, reverse=True):     # the youngest first
+        if at < oldest or total + size > TREE_WARN:
+            left_out.append(rel)
+        else:
+            total += size
+    return sorted(left_out)
 
 
 def stays_on_r2(rel, size):
-    """True for a pool file the GitHub Pages copy leaves out: 100 MB or more,
+    """True for a pool file the GitHub Pages copy leaves out for its name and
+    size (r2_only has the whole rule): 100 MB or more,
     one of Raye WinLayer's big packages (R2_ONLY_POOLS, R2_ONLY_MIN), a big
     package of the x86-64-v3 kernel (R2_ONLY_FILES, R2_ONLY_MARK), a kernel's
     NVIDIA modules (R2_ONLY_NVIDIA), or a source file (anything in the pool
@@ -218,7 +284,7 @@ def moved_page(rels, base):
     body = ("<h1>Not in this copy</h1>\n"
             f'<p>This is the second copy of the Raye package archive. The full one is <a href="{base}/">{base}</a>. '
             f"{html.escape(sources_line(base))}</p>\n"
-            "<p>These big files are only there:</p>\n"
+            "<p>These files are only there:</p>\n"
             f"<ul>\n{rows}\n</ul>")
     return raye_pages.page("Not in this copy", body)
 
@@ -228,10 +294,20 @@ TOO_FULL = ", too full: this will be refused"
 
 def github_room(tree, more=()):
     """One line for whoever publishes: how full the GitHub copy is, with the
-    files of `more` [(file, its path in the tree)] added."""
+    files of `more` [(file, its path in the tree)] added. Never too low, but
+    about 20 MB too high for a new NVIDIA branch that Stable does not get."""
     tree = pathlib.Path(tree)
     coming = {rel: pathlib.Path(src).stat().st_size for src, rel in more if not (tree / rel).is_file()}
-    size = github_size(tree) + sum(n for rel, n in coming.items() if not stays_on_r2(rel, n))
+    kernel, modules = github_nvidia(listed_packages(tree))
+
+    def added(rel, n):
+        name = rel.rsplit("/", 1)[-1].split("_", 1)[0]
+        match = GITHUB_NVIDIA.fullmatch(name)
+        if match and match[1] == kernel and n < GITHUB_FILE_LIMIT:
+            # a newer one takes the place of the one there
+            return max(0, n - (tree / modules[name]).stat().st_size) if name in modules else n
+        return 0 if stays_on_r2(rel, n) else n
+    size = github_size(tree) + sum(added(rel, n) for rel, n in coming.items())
     line = f"GitHub copy: {human(size)} of {human(TREE_LIMIT)}"
     if size >= TREE_LIMIT:
         return line + TOO_FULL
@@ -245,7 +321,8 @@ def _files(tree):
 
 def github_size(tree):
     """What the GitHub Pages copy of the tree weighs: the tree without r2_only()."""
-    return sum(size for rel, size in _files(tree) if not stays_on_r2(rel, size))
+    left_out = set(r2_only(tree))
+    return sum(size for rel, size in _files(tree) if rel not in left_out)
 
 
 def audit_channels(tree, conf, keyring=None):
@@ -275,6 +352,7 @@ def audit_tree(tree, suite, keyring=KEYRING, signed=True):
     problems, total = [], 0
     if not tree.is_dir():
         return [f"{tree}: no such folder"]
+    left_out = set(r2_only(tree))
     for top in sorted(tree.iterdir()):
         if top.name not in TREE_TOP:
             problems.append(f"{top.name}: not part of an apt tree")
@@ -291,7 +369,7 @@ def audit_tree(tree, suite, keyring=KEYRING, signed=True):
         if not path.is_file():
             continue
         size = path.stat().st_size
-        if not stays_on_r2(rel, size):
+        if rel not in left_out:
             total += size   # what the GitHub copy weighs: r2_only() stays out of it
         if low.endswith((".iso", ".img", ".qcow2")) or ".iso." in parts[-1]:
             problems.append(f"{rel}: an image file name")
@@ -312,7 +390,8 @@ def audit_tree(tree, suite, keyring=KEYRING, signed=True):
             problems.append(f"{rel}: secret key material")
     if total >= TREE_LIMIT:
         problems.append(f"the GitHub copy of the tree is {human(total)}, it "
-                        f"must stay under {human(TREE_LIMIT)} (GitHub stops at 1 GB)")
+                        f"must stay under {human(TREE_LIMIT)} (GitHub stops at 1 GB): "
+                        "take a package out, or keep a big one on R2 (r2_only)")
     if not signed:
         return problems
     suite_dir = tree / "dists" / suite

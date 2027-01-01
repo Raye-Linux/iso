@@ -114,10 +114,9 @@ A version that leaves the index keeps its `.deb` in the pool for
 `GRACE_HOURS` (72), out of every index: a PC that read the lists just
 before a publish still finishes its download, then Raye Update reads the
 lists again and takes the newest (it never installs a version its lists no
-longer name). Both mirrors copy the tree as it is, so they keep these files
-too, and drop them at the first publish after the 72 hours. A kept file's
-time is the time it left the index. If the tree would weigh more than
-`GRACE_BUDGET` (900 MB, the GitHub copy stays under 950 MB) the oldest go first.
+longer name). R2 keeps these files too and drops them at the first publish after the 72 hours. The
+GitHub copy drops them after 12 hours (`GITHUB_GRACE_HOURS`), or sooner, the oldest first, when it would pass
+900 MB with them. A kept file's time is the time it left the index.
 A kept version cannot come back with other contents: raise its version.
 
 ## What may go out
@@ -150,7 +149,8 @@ lists them (`raye_publish.r2_only`), removes them from its copy before the push,
 that nothing of 100 MB or more is left. The 950 MB limit (GitHub itself stops at 1 GB), and the 72-hour budget, count the
 GitHub copy only. The x86-64-v3 kernel (`linux-image-`, `linux-headers-` and
 `linux-modules-` packages whose name carries `v3-raye_`) of 10 MB or more stays on R2 too, and so do
-every kernel's NVIDIA modules, so that limit is not hit. A PC reads R2 first: while R2 is down, the other packages still come from
+every kernel's NVIDIA modules, so that limit is not hit. One exception: the newest open modules of Stable's
+kernel (about 20 MB each) go to GitHub, so that a PC that cannot reach R2 can finish a driver update that was cut. A PC reads R2 first: while R2 is down, the other packages still come from
 GitHub and only these few fail to download until R2 answers again. Source files of 1 MB or more
 (`.tar.*`, `.diff.gz`) stay on R2 too: `apt source` reads them there, and the GitHub copy's
 "not found" page (`404.html`) lists every file it leaves out with a link to R2. Its `README.md` and that page say where the

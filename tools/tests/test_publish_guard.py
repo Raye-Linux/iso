@@ -16,6 +16,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 TOOLS = pathlib.Path(__file__).resolve().parents[1]
@@ -438,6 +439,129 @@ class V3KernelStaysOnR2Tests(unittest.TestCase):
 
     def test_only_the_pool_is_concerned(self):
         self.assertFalse(rp.stays_on_r2("dists/x/linux-image-7.3.8-r1v3-raye_x_amd64.deb", rp.R2_ONLY_MIN))
+
+
+@unittest.skipIf(missing, f"missing {', '.join(missing)}")
+class GithubCarriesWhatPcsNeedTests(unittest.TestCase):
+    """The GitHub copy has the newest open NVIDIA modules of Stable's kernel,
+    so a PC that cannot reach R2 can finish an update cut half way. It leaves
+    out the .debs that no channel lists any more, after a short grace time."""
+
+    KERNEL = "7.3.8-r1-raye"
+
+    setUpClass = classmethod(GuardTests.setUpClass.__func__)
+    tearDownClass = classmethod(GuardTests.tearDownClass.__func__)
+
+    def setUp(self):
+        self.work = pathlib.Path(tempfile.mkdtemp(dir=self.tmp))
+        self.out = self.work / "apt"
+        size, rp.R2_ONLY_MIN = rp.R2_ONLY_MIN, 20_000
+        self.addCleanup(setattr, rp, "R2_ONLY_MIN", size)
+        self.publish(("620-open", "620.9"), ("620-open", "620.85"), ("580", "580.1"))
+
+    def module(self, branch, version, kernel=None):
+        return f"linux-modules-nvidia-{branch}-{kernel or self.KERNEL}", version
+
+    def publish(self, *modules, suites=None):
+        """A set with two kernels, the rolling kernel package and these modules."""
+        debs = pathlib.Path(tempfile.mkdtemp(dir=self.work))
+        make_deb(debs, "raye-demo", "1.0")
+        for version, kernel in (("7.0.0-44", "7.0.14-44r5-raye"), ("7.3.8+raye1", self.KERNEL)):
+            make_deb(debs, "linux-image-raye", version, arch="amd64",
+                     depends=f"linux-image-{kernel} (= {version})")
+        for branch, version in modules:
+            for kernel in (self.KERNEL, "7.3.8-r1v3-raye", "7.0.14-44r5-raye"):
+                make_deb(debs, *self.module(branch, version, kernel), arch="amd64",
+                         payload=os.urandom(20_000).hex())
+        for suite in suites or reversed(pr.channel_suites(self.conf)):
+            pr.build(sorted(debs.glob("*.deb")), self.out, pr.with_suite(self.conf, suite),
+                     keyring=self.keyring, allow_shrink=True)
+
+    def names(self, rels):
+        return {rel.rsplit("/", 1)[1] for rel in rels}
+
+    def left_out(self):
+        return self.names(rp.r2_only(self.out))
+
+    def age(self, name, hours):
+        path = next((self.out / "pool").rglob(name))
+        when = time.time() - hours * 3600
+        os.utime(path, (when, when))
+
+    def test_the_newest_open_module_of_stables_kernel_goes_to_github(self):
+        left = self.left_out()
+        self.assertNotIn(f"linux-modules-nvidia-620-open-{self.KERNEL}_620.85_amd64.deb", left)
+        for name in (f"620-open-{self.KERNEL}_620.9", f"580-{self.KERNEL}_580.1",
+                     "620-open-7.3.8-r1v3-raye_620.85", "620-open-7.0.14-44r5-raye_620.85"):
+            self.assertIn(f"linux-modules-nvidia-{name}_amd64.deb", left)
+
+    def test_a_module_only_a_beta_has_stays_on_r2(self):
+        self.publish(("620-open", "620.90"), suites=[self.conf["SUITE"] + "-dev"])
+        left = self.left_out()
+        self.assertIn(f"linux-modules-nvidia-620-open-{self.KERNEL}_620.90_amd64.deb", left)
+        self.assertNotIn(f"linux-modules-nvidia-620-open-{self.KERNEL}_620.85_amd64.deb", left)
+
+    def test_the_modules_count_in_the_size_of_the_copy(self):
+        left = rp.r2_only(self.out)
+        every = sum(p.stat().st_size for p in self.out.rglob("*") if p.is_file())
+        gone = sum((self.out / rel).stat().st_size for rel in left)
+        self.assertEqual(rp.github_size(self.out), every - gone)
+        limit, rp.TREE_LIMIT = rp.TREE_LIMIT, rp.github_size(self.out)
+        self.addCleanup(setattr, rp, "TREE_LIMIT", limit)
+        problems = rp.audit_tree(self.out, self.conf["SUITE"], self.keyring)
+        self.assertTrue(any("must stay under" in p for p in problems), problems)
+
+    def test_an_old_version_leaves_the_copy_after_its_grace_time(self):
+        old = "raye-old_1.0_all.deb"
+        pool = self.out / "pool/main/r/raye-old"
+        pool.mkdir(parents=True)
+        (pool / old).write_bytes(b"x" * 5000)
+        self.age(old, rp.GITHUB_GRACE_HOURS - 1)
+        self.assertNotIn(old, self.left_out())
+        size = rp.github_size(self.out)
+        self.age(old, rp.GITHUB_GRACE_HOURS + 1)
+        self.assertIn(old, self.left_out())
+        self.assertEqual(rp.github_size(self.out), size - 5000)
+        self.assertIn(f"raye-old/{old}", pg.apt_job(self.conf, self.out, "today", rp.r2_only(self.out)))
+
+    def test_the_oldest_old_version_leaves_first_when_the_copy_is_full(self):
+        pool = self.out / "pool/main/r/raye-old"
+        pool.mkdir(parents=True)
+        size = rp.github_size(self.out)
+        for version, hours in ((1, 3), (2, 2), (3, 1)):
+            (pool / f"raye-old_{version}_all.deb").write_bytes(b"x" * 5000)
+            self.age(f"raye-old_{version}_all.deb", hours)
+        warn, rp.TREE_WARN = rp.TREE_WARN, size + 11_000
+        self.addCleanup(setattr, rp, "TREE_WARN", warn)
+        self.assertEqual({n for n in self.left_out() if n.startswith("raye-old")}, {"raye-old_1_all.deb"})
+        self.assertEqual(rp.github_size(self.out), size + 10_000)
+
+    def test_a_listed_package_never_leaves_the_copy_for_its_age(self):
+        names = {p.name for p in (self.out / "pool").rglob("raye-demo*.deb")}
+        for name in names:
+            self.age(name, 9000)
+        self.assertTrue(names)
+        self.assertFalse(names & self.left_out())
+
+    def test_a_tree_without_lists_keeps_its_packages(self):
+        out = self.work / "bare"
+        (out / "pool/main/x").mkdir(parents=True)
+        (out / "pool/main/x/x_1_all.deb").write_bytes(b"x")
+        os.utime(out / "pool/main/x/x_1_all.deb", (0, 0))
+        self.assertEqual(rp.r2_only(out), [])
+
+    def test_a_dry_run_counts_a_new_branch_and_not_a_newer_version(self):
+        size = rp.github_size(self.out)
+        limit, rp.TREE_LIMIT = rp.TREE_LIMIT, size + 10_000
+        self.addCleanup(setattr, rp, "TREE_LIMIT", limit)
+        deb = self.work / "m.deb"
+        deb.write_bytes(b"m" * 20_000)
+
+        def room(name, kernel=self.KERNEL):
+            return rp.github_room(self.out, [(deb, f"pool/main/l/x/linux-modules-nvidia-{name}-{kernel}_999_amd64.deb")])
+        self.assertIn("will be refused", room("700-open"))
+        for name, kernel in (("620-open", self.KERNEL), ("700", self.KERNEL), ("700-open", "7.3.8-r1v3-raye")):
+            self.assertNotIn("will be refused", room(name, kernel))
 
 
 if __name__ == "__main__":

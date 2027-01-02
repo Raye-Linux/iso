@@ -55,6 +55,12 @@ def copy_tree(dest):
 
 
 class TheTree(unittest.TestCase):
+    def test_bugs_go_where_people_can_write_them(self):
+        # Raye-Linux/releases has no page for them
+        address = "https://github.com/Raye-Linux/handbook/issues"
+        self.assertIn(f'BUG_REPORT_URL="{address}"\n', (ISO / rn.RELEASE_DIR / "os-release").read_text())
+        self.assertIn(f"Bugs: {address}\n", (ISO / rn.RELEASE_DIR / "dpkg/raye").read_text())
+
     def test_every_file_says_the_release(self):
         out = io.StringIO()
         drift = rn.run(ISO, stream=out)

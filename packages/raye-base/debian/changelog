@@ -1,7 +1,8 @@
 raye-base (1.1.1.5) resolute; urgency=medium
 
-  * On battery, Wi-Fi power saving stays off for Intel, MediaTek and Realtek
-    cards with reports of a connection that drops.
+  * On battery, Wi-Fi power saving stays off for some Intel, MediaTek and
+    Realtek cards.
+  * The address for reporting a bug leads to a page that exists.
   * The system names itself Raye Linux 4.0.4.
 
  -- techoraye <techoraye@users.noreply.github.com>  Sat, 02 Jan 2027 13:45:00 +0000

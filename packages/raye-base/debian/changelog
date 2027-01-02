@@ -1,3 +1,11 @@
+raye-base (1.1.1.5) resolute; urgency=medium
+
+  * On battery, Wi-Fi power saving stays off for Intel, MediaTek and Realtek
+    cards with reports of a connection that drops.
+  * The system names itself Raye Linux 4.0.4.
+
+ -- techoraye <techoraye@users.noreply.github.com>  Sat, 02 Jan 2027 13:45:00 +0000
+
 raye-base (1.1.1.4) resolute; urgency=medium
 
   * Raye Community, Clock and Recorder can be removed without removing Raye's

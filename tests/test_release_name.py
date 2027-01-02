@@ -61,12 +61,12 @@ class TheTree(unittest.TestCase):
         self.assertEqual(drift, [], out.getvalue())
 
     def test_the_release_is_raye_linux_4_0_1(self):
-        self.assertEqual(rn.release(), ("4.0.3", "Moonbow", "4.0.3 (Moonbow)"))
+        self.assertEqual(rn.release(), ("4.0.4", "Moonbow", "4.0.4 (Moonbow)"))
         text = (ISO / rn.RELEASE_DIR / "os-release").read_text()
-        self.assertIn('PRETTY_NAME="Raye Linux 4.0.3 (Moonbow)"\n', text)
+        self.assertIn('PRETTY_NAME="Raye Linux 4.0.4 (Moonbow)"\n', text)
         # programs compare this one: a number, nothing else
-        self.assertIn('VERSION_ID="4.0.3"\n', text)
-        self.assertIn("DISTRIB_RELEASE=4.0.3\n", (ISO / rn.RELEASE_DIR / "lsb-release").read_text())
+        self.assertIn('VERSION_ID="4.0.4"\n', text)
+        self.assertIn("DISTRIB_RELEASE=4.0.4\n", (ISO / rn.RELEASE_DIR / "lsb-release").read_text())
 
     def test_the_public_release_is_not_a_dev_one(self):
         # the publish tools write it in the index of every channel

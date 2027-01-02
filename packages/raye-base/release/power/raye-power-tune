@@ -324,8 +324,20 @@ def set_wifi(name, value, run=subprocess.run):
     return run(["iw", "dev", name, "set", "power_save", value], capture_output=True).returncode == 0
 
 
+def wake_wifi_that_drops(state, run=subprocess.run):
+    """Put back a card that an older version told to save power."""
+    kept = []
+    for change in state["changed"]:
+        if change["kind"] == "wifi" and wifi_drops(change["target"]) \
+                and set_wifi(change["target"], change["before"], run):
+            print(f"battery: {change['target']} power save back {change['before']}")
+            continue
+        kept.append(change)
+    return {**state, "changed": kept}
+
+
 def go_battery(run=subprocess.run):
-    state = load_state()
+    state = wake_wifi_that_drops(load_state(), run)
     done = {(c["kind"], c["target"]) for c in state["changed"]}
     for kind, target, before, after in wanted_changes(run):
         if (kind, target) in done:

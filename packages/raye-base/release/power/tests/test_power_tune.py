@@ -184,6 +184,16 @@ class PowerTune(unittest.TestCase):
             self.assertFalse(tune.wifi_up("wlan0", run=m.run), driver)
             self.assertEqual(m.wifi, "off", driver)
 
+    def test_a_card_an_older_raye_put_to_sleep_wakes_on_battery(self):
+        m = Machine()
+        m.apply()
+        self.assertEqual(m.wifi, "on")
+        m.wifi_driver("iwlwifi")  # the update knows this card now
+        m.apply()
+        self.assertEqual(m.wifi, "off")
+        self.assertEqual([c for c in tune.load_state()["changed"] if c["kind"] == "wifi"], [])
+        self.assertEqual(m.get("sys/bus/pci/devices/0000:01:00.0/power/control"), "auto")
+
     def test_other_cards_save_power_on_battery(self):
         for driver in ("ath10k_pci", "rtw88_8822ce"):
             m = Machine()
